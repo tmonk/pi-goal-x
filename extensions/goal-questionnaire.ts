@@ -231,10 +231,11 @@ export async function showProposalDialog(
 	confirmationText: string,
 	focus: GoalDraftingFocus,
 	defaultAuditorEnabled?: boolean,
+	revision = false,
 ): Promise<{ decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean }> {
-	const headerTitle = focus === "sisyphus" ? t("Confirm Sisyphus Goal Draft") : t("Confirm Goal Draft");
-	const englishOptions = ["Confirm — create this goal now", "Continue chatting — keep refining", "Cancel — discard this draft"];
-	const options = [t("Confirm — create this goal now"), t("Continue chatting — keep refining"), t("Cancel — discard this draft")];
+	const headerTitle = revision ? t("Confirm Goal Revision") : focus === "sisyphus" ? t("Confirm Sisyphus Goal Draft") : t("Confirm Goal Draft");
+	const englishOptions = [revision ? "Confirm — revise this goal" : "Confirm — create this goal now", "Continue chatting — keep refining", "Cancel — discard this draft"];
+	const options = [revision ? t("Confirm — revise this goal") : t("Confirm — create this goal now"), t("Continue chatting — keep refining"), t("Cancel — discard this draft")];
 	const result = await runGoalQuestionnaire(ctx, [{
 		id: "confirm",
 		question: headerTitle,
@@ -242,11 +243,11 @@ export async function showProposalDialog(
 		options,
 		recommended: 0,
 		allowCustom: false,
-	}], defaultAuditorEnabled !== undefined ? { defaultEnabled: defaultAuditorEnabled } : undefined);
+	}], !revision && defaultAuditorEnabled !== undefined ? { defaultEnabled: defaultAuditorEnabled } : undefined);
 	const decision = proposalDecisionFromQuestionnaireResult({
 		cancelled: result.cancelled,
 		// Decide on the English option text, whatever language the dialog showed.
 		answer: englishOptions[options.indexOf(result.answers[0]?.answer ?? "")] ?? result.answers[0]?.answer,
 	});
-	return { decision, auditorEnabled: result.auditorEnabled ?? true, unavailable: result.unavailable === true };
+	return { decision, auditorEnabled: result.auditorEnabled ?? defaultAuditorEnabled ?? true, unavailable: result.unavailable === true };
 }

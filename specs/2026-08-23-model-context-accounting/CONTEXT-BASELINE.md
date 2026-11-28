@@ -53,3 +53,10 @@ items × 240 chars), which adds +136 tool-schema bytes per request
 (7,262 → 7,398). This is the deliberate cost of the opt-in blocker Oracle's
 input surface; no other component changed. Steady-state non-Oracle requests
 carry this parameter only in the schema, never in prompt text.
+
+## `update_goal` revise and archive (#193)
+
+Reusing `update_goal` adds 81 tool-definition characters in all 24 fixtures.
+The active and paused goal prompts also explain the new path. Measured total
+request growth is 81–162 characters, depending on the fixture. The tool list
+stays fixed; the schema change itself changes the cached prefix on upgrade.

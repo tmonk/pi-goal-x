@@ -86,13 +86,18 @@ The tool list is fixed, because it sits at the start of the cached prompt:
 |---|---|
 | `create_goal` | Create and focus a goal after an explicit user request |
 | `get_goal` | Read the goal: summary, or paged objective, tasks and history |
-| `update_goal` | `complete` (audited), `blocked` (needs the same blocker three turns running), `paused` (with a reason) |
+| `update_goal` | `complete` (audited), `blocked` (needs the same blocker three turns running), `paused` (with a reason), plus user-requested `revise` and `archive` (both require confirmation) |
 | `set_goal_tasks` | Create or replace the task tree, after confirmation |
 | `update_goal_task` | Start, complete, skip or reopen one task, or a batch |
 | `goal_questionnaire`, `propose_goal_draft` | Drafting only |
 
-Only `disableTasks` removes the two task tools. Pause, resume, clear, focus and
-settings are user commands, not tools. A wrong call, such as `blocked` from a
+When the user asks in chat to revise the focused goal, `update_goal` takes the
+change in `reason` and starts a tweak draft. `propose_goal_draft` then shows the
+revision for confirmation. When the user asks to abandon the goal, `archive`
+opens the same confirmation as `/goal-clear` and files the goal without marking
+it complete. Tool-started revisions never auto-confirm.
+
+Only `disableTasks` removes the two task tools. The user commands still work. A wrong call, such as `blocked` from a
 paused goal, is rejected with a short explanation instead of hiding the tool.
 
 The `tool_call` handler:

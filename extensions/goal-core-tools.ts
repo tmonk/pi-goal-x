@@ -1,4 +1,5 @@
-import { planUpdateGoal } from "./goal-tool-inputs.ts";
+import { GOAL_UPDATE_STATUSES, planUpdateGoal } from "./goal-tool-inputs.ts";
+import { hasActiveDraft, startToolTweakDraft } from "./goal-drafting.ts";
 import { commandHint } from "./goal-controls.ts";
 import { schedulerSummary } from "./goal-scheduler-state.ts";
 import { goalDetailPage, type GoalDetailSection } from "./goal-detail.ts";
@@ -27,7 +28,7 @@ import type {
 	ServiceSlice,
 	ViewSlice,
 } from "./goal-core-types.ts";
-import type { GoalUpdateFlowsCore } from "./goal-update-flows.ts";
+import { confirmGoalArchive, runGoalAgentPauseFlow, runGoalBlockedFlow, type GoalArchiveCore, type GoalUpdateFlowsCore } from "./goal-update-flows.ts";
 
 /**
  * What the goal tools read and change. The completion and update flows run
@@ -35,15 +36,15 @@ import type { GoalUpdateFlowsCore } from "./goal-update-flows.ts";
  */
 type CoreToolsCore = GoalCompletionCore &
 	GoalUpdateFlowsCore &
+	GoalArchiveCore &
 	GoalPoolAccess &
 	GoalDiskSync &
 	GoalLoadedCommands &
-	HostSlice<"registerTool"> &
+	HostSlice<"registerTool" | "appendEntry"> &
 	ServiceSlice<"flushTurn"> &
 	LifecycleSlice<"create" | "syncPromptFromDisk"> &
 	SchedulerSlice<"declare"> &
 	ViewSlice<"goalForDisplay">;
-import { runGoalAgentPauseFlow, runGoalBlockedFlow } from "./goal-update-flows.ts";
 
 /** Current + first-pending (excluding current) task pointers for concise get_goal. */
 function conciseTaskPointers(goal: GoalRecord): { findCurrentTask?: GoalTask; firstPendingTask?: GoalTask } {
@@ -254,16 +255,16 @@ export function registerCoreTools(
 	pi.registerTool(defineTool({
 		name: "update_goal",
 		label: "Update Goal",
-		description: "Update lifecycle status or optionally save continuation. New waits require strictExecutionContract opt-in. Wait: future ISO deadline; reuse wait_id/deadline without polling on recheck. Completion is audited.",
+		description: "Update lifecycle status or optionally save continuation. New waits require strictExecutionContract opt-in. Wait: future ISO deadline; reuse wait_id/deadline without polling on recheck. Completion is audited. Revise or archive only on user request; confirmation required.",
 		promptSnippet: "Complete, block, pause, or optionally save a scheduling decision.",
 		promptGuidelines: [],
 		parameters: Type.Object({
-			status: Type.Optional(StringEnum(["complete", "blocked", "paused"] as const, { description: "Exclusive with continuation." })),
+			status: Type.Optional(StringEnum(GOAL_UPDATE_STATUSES, { description: "Exclusive with continuation." })),
 			continuation: Type.Optional(Type.Union([
 				Type.Object({ kind: Type.Literal("ready") }, { additionalProperties: false }),
 				Type.Object({ kind: Type.Literal("wait"), reason: Type.String({ minLength: 1, maxLength: 2000 }), deadline: Type.String(), wait_id: Type.Optional(Type.String()), polling: Type.Optional(Type.Object({ interval_seconds: Type.Integer({ minimum: 1 }), max_checks: Type.Integer({ minimum: 1 }) }, { additionalProperties: false })) }, { additionalProperties: false }),
 			])),
-			reason: Type.Optional(Type.String({ description: "Required when status is paused or blocked: describe the concrete blocker." })),
+			reason: Type.Optional(Type.String({ description: "Required for blocked, paused, or revise (describe the requested change)." })),
 			attempted_actions: Type.Optional(Type.Array(Type.String({ maxLength: 240 }), { maxItems: 8, description: "Actions attempted against the blocker." })),
 			suggested_action: Type.Optional(Type.String({ description: "Optional suggested next step when status is paused." })),
 			completion_summary: Type.Optional(Type.String({ description: "Untrusted completion claim; never evidence." })),
@@ -272,8 +273,24 @@ export function registerCoreTools(
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const planned = planUpdateGoal(params);
 			if (!planned.ok) return {isError: true, content: [{type: "text", text: planned.message}], details: {}, terminate: false};
-			core.goalService.flushTurn(ctx);
 			const plan = planned.plan;
+			if (plan.action === "revise" || plan.action === "archive") {
+				const reply = (text: string) => goalTextResult(text, core.state.goal);
+				if (hasActiveDraft(core)) return reply("A goal draft is already open. Finish or cancel it first.");
+				if (_signal?.aborted) return reply("Goal update cancelled.");
+				if (plan.action === "archive") {
+					const result = await confirmGoalArchive(core, ctx, _signal);
+					return goalTextResult(result.text, core.state.goal, result.archived);
+				}
+				if (!ctx.hasUI) return reply("Goal revision requires an interactive confirmation. The goal was not changed.");
+				core.reconcileFocusedGoalFromDisk(ctx);
+				const target = core.state.goal;
+				if (!target || target.status === "complete") return reply("No open goal is focused to revise.");
+				const max = loadGoalSettings(ctx.cwd).objectiveMaxChars ?? 0;
+				if (max > 0 && plan.reason.trim().length > max) return reply(`Requested change exceeds ${max} characters.`);
+				return reply(startToolTweakDraft(core, ctx, plan.reason.trim(), target));
+			}
+			core.goalService.flushTurn(ctx);
 			switch (plan.action) {
 				case "continuation": return core.scheduler.declare(ctx, plan.continuation);
 				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions);
