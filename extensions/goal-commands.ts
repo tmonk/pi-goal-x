@@ -13,7 +13,7 @@ import {
 	goalSelectorLabel,
 	otherOpenGoalCount,
 } from "./goal-pool.ts";
-import { clearGoalCommandMessage } from "./goal-policy.ts";
+import { confirmGoalArchive, type GoalArchiveCore } from "./goal-update-flows.ts";
 import { invalidateGoalLedgerCache, readGoalLedger } from "./goal-ledger.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings, effectiveSettingsReport } from "./settings/resolve.ts";
@@ -44,7 +44,7 @@ import type { SettingsMenuCore } from "./goal-settings-menu.ts";
 import type { GoalDraftingCore } from "./goal-drafting.ts";
 
 /** What the slash commands read and change. */
-type GoalCommandsCore = SettingsMenuCore &
+type GoalCommandsCore = SettingsMenuCore & GoalArchiveCore &
 	GoalDraftingCore &
 	GoalCommandInvoker &
 	GoalControlWarnings &
@@ -409,37 +409,8 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 	async function handleGoalClear(ctx: ExtensionContext): Promise<void> {
 		core.reconcileFocusedGoalFromDisk(ctx);
 		if (await pickWhenUnfocused(ctx, t("Clear which open goal?")) === "cancelled") return;
-		if (!core.state.goal) {
-			ctx.ui.notify(clearGoalCommandMessage({ archived: false }), "warning");
-			return;
-		}
-		// Snapshot the selected goal id and focus revision before asking.
-		const target = core.state.goal;
-		const focusToken = core.state.focusToken(target.id);
-		// Headless behavior is explicit: guidance without mutation. Clearing
-		// requires an interactive confirmation (follow-up Stage 2).
-		if (!ctx.hasUI) {
-			ctx.ui.notify(t("Run {command} in an interactive session to confirm clearing: {summary}", { command: uiCommandHint("goal-clear", core.loadedCommands), summary: oneLineSummary(target) }), "warning");
-			return;
-		}
-		const confirmed = await ctx.ui.confirm(t("Clear goal?"), oneLineSummary(target));
-		if (!confirmed) {
-			ctx.ui.notify(t("Goal clear cancelled."), "info");
-			return;
-		}
-		// Reconcile and validate the same focus token after confirmation, then
-		// archive. Cancellation above changes no file, focus entry, ledger
-		// entry, or runtime state.
-		core.reconcileFocusedGoalFromDisk(ctx);
-		if (!core.state.isTokenCurrent(focusToken) || !core.state.goal || core.state.goal.id !== target.id) {
-			ctx.ui.notify(t("Goal changed while confirming; nothing was cleared."), "warning");
-			return;
-		}
-		const archived = core.lifecycle.archive(ctx, "user");
-		const didArchive = !!archived;
-		core.focus.setGoal(null, ctx, true, "cleared");
-		const msg = clearGoalCommandMessage({ archived: didArchive });
-		ctx.ui.notify(msg, didArchive ? "info" : "warning");
+		const result = await confirmGoalArchive(core, ctx);
+		ctx.ui.notify(result.text, result.level);
 	}
 
 	async function runGoalTweak(replacement: string, ctx: ExtensionContext): Promise<void> {
