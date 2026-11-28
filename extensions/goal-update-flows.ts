@@ -1,24 +1,19 @@
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { commandHint, uiCommandHint } from "./goal-controls.ts";
-import { goalDetails, goalTextResult, oneLineSummary } from "./goal-format.ts";
-import { clearGoalCommandMessage, validateGoalAgentPause, validateGoalBlock } from "./goal-policy.ts";
-import { t } from "./i18n/index.ts";
+import { commandHint } from "./goal-controls.ts";
+import { goalDetails, goalTextResult } from "./goal-format.ts";
+import { validateGoalAgentPause, validateGoalBlock } from "./goal-policy.ts";
 import { goalOracleState, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { nowIso } from "./goal-record.ts";
 import type {
-	FocusSlice,
 	GoalDiskSync,
 	GoalFocusedGoalAccess,
 	GoalLoadedCommands,
-	GoalModalAccess,
 	GoalOperationGuard,
 	GoalProgressCharge,
 	GoalRecordWriter,
 	GoalRunControl,
 	GoalTurnStopMarker,
 	GoalUiRefresh,
-	LifecycleSlice,
-	ServiceSlice,
 } from "./goal-core-types.ts";
 
 /** What the blocked and agent-pause flows read and change. */
@@ -42,40 +37,6 @@ import {
 } from "./goal-oracle.ts";
 import { type ResolvedGoalOracleSettings } from "./settings/schema.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
-
-export type GoalArchiveCore = GoalDiskSync & GoalFocusedGoalAccess & GoalLoadedCommands &
-	GoalModalAccess & GoalOperationGuard & GoalTurnStopMarker & FocusSlice<"setGoal"> &
-	LifecycleSlice<"archive"> & ServiceSlice<"flushForAudit" | "isTurnBuffered">;
-
-/** Shared by /goal-clear and update_goal(archive). This never completes a goal. */
-export async function confirmGoalArchive(core: GoalArchiveCore, ctx: ExtensionContext, signal?: AbortSignal) {
-	const warn = (text: string) => ({ text, level: "warning" as const, archived: false });
-	core.reconcileFocusedGoalFromDisk(ctx);
-	const target = core.state.goal;
-	if (!target) return warn(clearGoalCommandMessage({ archived: false }));
-	if (!ctx.hasUI || typeof ctx.ui.confirm !== "function") {
-		return warn(t("Run {command} in an interactive session to confirm clearing: {summary}", { command: uiCommandHint("goal-clear", core.loadedCommands), summary: oneLineSummary(target) }));
-	}
-	const focusToken = core.state.focusToken(target.id);
-	core.state.enterModal();
-	let confirmed: boolean;
-	try {
-		confirmed = await ctx.ui.confirm(t("Clear goal?"), oneLineSummary(target));
-	} finally {
-		core.state.exitModal();
-	}
-	if (confirmed !== true || signal?.aborted) return { text: t("Goal clear cancelled."), level: "info" as const, archived: false };
-	const flushError = core.goalService.flushForAudit(ctx);
-	core.reconcileFocusedGoalFromDisk(ctx);
-	if (flushError || core.goalService.isTurnBuffered() || !core.state.isTokenCurrent(focusToken) || core.state.goal?.id !== target.id || core.state.goal.revision !== target.revision) {
-		return warn(t("Goal changed while confirming; nothing was cleared."));
-	}
-	const archived = core.lifecycle.archive(ctx, "user");
-	if (!archived) return warn(t("Goal could not be archived; nothing was cleared."));
-	core.focus.setGoal(null, ctx, true, "cleared");
-	if (!ctx.isIdle()) core.runtime.markTurnStopped(target.id);
-	return { text: clearGoalCommandMessage({ archived: true }), level: "info" as const, archived: true };
-}
 
 /** Append ledger events without letting a ledger failure change the tool outcome. */
 function appendBestEffort(core: GoalUpdateFlowsCore, ctx: ExtensionContext, event: GoalLedgerEvent): void {

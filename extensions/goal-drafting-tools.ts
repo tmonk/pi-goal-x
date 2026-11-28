@@ -109,7 +109,7 @@ interface ConfirmedProposal {
 	/** The proposed token budget; undefined means none (or retained, for a tweak). */
 	proposedBudget: number | undefined;
 	budgetProvided: boolean;
-	skipAuditor: boolean | undefined;
+	skipAuditor: boolean;
 	/** The durable proposal summary shown on every outcome. */
 	summary: string;
 }
@@ -349,8 +349,6 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			const draft = activeDraft(core);
 			if (!draft) return reply(commandInstructions("No guided goal draft is active. Do not create a goal without the user starting /goal or /sisyphus.", core.loadedCommands));
-			const requiresConfirmation = draft.requireConfirmation === true;
-			if (requiresConfirmation && !ctx.hasUI) return reply("Goal revision requires an interactive confirmation. The goal was not changed.");
 			if (params.token_budget !== undefined && params.token_budget !== null) {
 				const validation = validateTokenBudgetInput(params.token_budget);
 				if (!validation.ok) return reply(validation.message);
@@ -373,21 +371,18 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			const budgetSummary = target ? `Current ${formatGoalBudget(target.tokenBudget)}\nProposed ${formatGoalBudget(proposedBudget)}` : formatGoalBudget(proposedBudget);
 			if (draft.mode === "sisyphus" && !sisyphusObjectiveSufficient(objective)) return reply("A Sisyphus goal needs ordered steps with explicit per-step done criteria. Refine the objective with numbered steps (1) ..., 2) ...) or Step N: blocks before proposing again.");
 			let confirmation: { decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean };
-			if (!requiresConfirmation && shouldAutoConfirmProposal({ hasUI: ctx.hasUI, autoConfirmEnv: process.env.PI_GOAL_AUTO_CONFIRM })) {
+			if (shouldAutoConfirmProposal({ hasUI: ctx.hasUI, autoConfirmEnv: process.env.PI_GOAL_AUTO_CONFIRM })) {
 				confirmation = { decision: "confirm" as const, auditorEnabled: draft.auditorEnabled, unavailable: false };
 			} else {
 				core.state.enterModal();
 				try {
-					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled, requiresConfirmation);
+					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled);
 				} catch (error) {
-					if (requiresConfirmation) return reply("Goal revision confirmation failed. The goal was not changed; do not retry until the host issue is resolved.");
 					return reply(`${proposalDialogFailureMessage(error)} Do not retry the dialog until the host issue is resolved.`);
 				} finally {
 					core.state.exitModal();
 				}
 			}
-			if (requiresConfirmation && (_signal?.aborted || activeDraft(core) !== draft)) return reply("Goal revision was interrupted. The goal was not changed.");
-			if (requiresConfirmation && confirmation.unavailable) return reply("This host could not show the revision confirmation. The goal was not changed.");
 			const settings = loadGoalSettings(ctx.cwd);
 			const extracted = settings.disableContracts ? { objective, verificationContract: undefined } : extractVerificationContract(objective);
 			// The durable proposal summary is part of the transcript for EVERY
@@ -402,7 +397,6 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			});
 			if (confirmation.decision === "cancel") {
 				clearGoalDrafting(core, ctx);
-				if (requiresConfirmation) return reply(`${summary}\n\nRevision cancelled; the goal was not changed.`);
 				return reply(`${summary}\n\nDraft cancelled; no goal was created. Run ${commandHint("goal", core.loadedCommands)} or ${commandHint("sisyphus", core.loadedCommands)} to start a new draft.`);
 			}
 			if (confirmation.unavailable) {
@@ -422,7 +416,7 @@ function registerProposeTool(core: DraftingToolsCore): void {
 				autoContinue: params.auto_continue !== false,
 				proposedBudget,
 				budgetProvided: params.token_budget !== undefined,
-				skipAuditor: requiresConfirmation ? target?.skipAuditor : confirmation.auditorEnabled === false,
+				skipAuditor: confirmation.auditorEnabled === false,
 				summary,
 			};
 			if (draft.mode !== "tweak") return createGoalFromDraft(core, ctx, proposal);
