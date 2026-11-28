@@ -223,7 +223,7 @@ test("a reload keeps the retained blocks, and so does a restart that finds them 
 		forgetSharedRetention();
 		const other = createExtensionHarness(options);
 		await other.sessionStart("resume");
-		const rewritten = [msg("user", "something else", 1), msg("assistant", "started", 2), msg("assistant", "more", 3)];
+		const rewritten = [msg("user", "something else", 11), msg("assistant", "started", 12), msg("assistant", "more", 13)];
 		const clean = await ask(other, rewritten);
 		assert.equal(clean.findIndex(m => String(m.content).includes("[PI GOAL ")), rewritten.length, "changed history starts clean");
 	} finally {

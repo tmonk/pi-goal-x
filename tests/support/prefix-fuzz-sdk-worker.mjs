@@ -1,0 +1,187 @@
+/**
+ * A random walk through a real SDK session: goals, pauses, tasks, tool loops,
+ * steering, aborts, provider errors, model switches, compaction, tree moves and
+ * restarts, against a local fake provider. Every request must start with the
+ * one before it, except after the few things that rewrite the history on purpose.
+ *
+ * Usage: node prefix-fuzz-sdk-worker.mjs <seed> [steps]
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
+import goalExtension from '../../extensions/goal.ts';
+
+const seed = Number(process.argv[2] ?? 1);
+const steps = Number(process.argv[3] ?? 25);
+let a = seed >>> 0;
+const rand = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = items => items[Math.floor(rand() * items.length)];
+
+const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prefix-fuzz-'));
+fs.mkdirSync(path.join(cwd, '.pi'));
+fs.writeFileSync(path.join(cwd, 'sample.txt'), 'hello');
+fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 6, disabled: true }));
+process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = path.join(cwd, 'absent-global');
+
+let core, session, compacting = false, stamp = 0;
+const requests = [];
+const queue = [];
+const behavior = { failNext: 0, delayNext: 0 };
+const server = http.createServer(async (req, res) => {
+	let body = ''; for await (const chunk of req) body += chunk;
+	const parsed = JSON.parse(body);
+	requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
+	pendingTags.clear();
+	if (behavior.delayNext) { const ms = behavior.delayNext; behavior.delayNext = 0; await delay(ms); }
+	if (behavior.failNext) { behavior.failNext--; res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'fixture failure' } })); return; }
+	const call = queue.shift();
+	res.writeHead(200, { 'content-type': 'text/event-stream' });
+	const emit = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: 'f', object: 'chat.completion.chunk', created: 1, model: parsed.model, choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } } : {}) })}\n\n`);
+	if (call) { emit({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] }); emit({}, 'tool_calls'); }
+	else { emit({ role: 'assistant', content: `Step ${requests.length} done.` }); emit({}, 'stop'); }
+	res.end('data: [DONE]\n\n');
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+
+/** Why the next request may legitimately not start with the one before. */
+const pendingTags = new Set();
+
+let manager = SessionManager.create(cwd, path.join(cwd, 'sessions'));
+const runtime = await ModelRuntime.create({ authPath: path.join(cwd, 'auth'), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
+const model = id => ({ id, name: id, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512 });
+runtime.registerProvider('fixture', { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, api: 'openai-completions', apiKey: 'fixture', models: [model('fixture'), model('fixture2')] });
+
+async function openSession(sessionManager, modelId = 'fixture') {
+	const loader = new DefaultResourceLoader({ cwd, agentDir: cwd, noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true, extensionFactories: [pi => {
+		// Another extension that adds a note to the newest message on every request, on some seeds.
+		if (seed % 3 === 0) pi.on('context', e => {
+			const m = e.messages.at(-1);
+			const blocks = typeof m?.content === 'string' ? [{ type: 'text', text: m.content }] : Array.isArray(m?.content) ? m.content : null;
+			if (!blocks || blocks.at(-1)?.type !== 'text') return;
+			return { messages: [...e.messages.slice(0, -1), { ...m, content: [...blocks.slice(0, -1), { ...blocks.at(-1), text: `${blocks.at(-1).text} [stamp ${stamp++}]` }] }] };
+		});
+		goalExtension(pi); core = pi._goalCore;
+	}] });
+	await loader.reload();
+	({ session } = await createAgentSession({ cwd, agentDir: cwd, modelRuntime: runtime, model: runtime.getModel('fixture', modelId), resourceLoader: loader, sessionManager, settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false, keepRecentTokens: 1, reserveTokens: 512 } }) }));
+	await session.bindExtensions({});
+}
+await openSession(manager);
+
+const ctx = () => session.extensionRunner.createContext();
+/** Wait until nothing has been streaming for a while, so goal continuations have had time to start. */
+async function settle() {
+	for (let quiet = 0; quiet < 8;) {
+		await delay(100);
+		quiet = session.isStreaming || session.isCompacting ? 0 : quiet + 1;
+	}
+}
+const log = [];
+const read = ['read', { path: 'sample.txt' }];
+const actions = ['prompt', 'prompt', 'prompt', 'goal', 'goal', 'pause', 'resume', 'tasks', 'complete', 'steer', 'abort', 'error', 'model', 'compact', 'tree', 'restart', 'settings'];
+
+for (let step = 0; step < steps; step++) {
+	const action = pick(actions);
+	log.push(`${step}:${action}`);
+	try {
+		switch (action) {
+			case 'prompt': { if (rand() < 0.6) queue.push(read); await session.prompt(`question ${step}`); break; }
+			case 'goal': core.lifecycle.create({ objective: `Goal number ${step}.`, autoContinue: rand() < 0.5, sisyphus: false }, ctx()); break;
+			case 'pause': core.lifecycle.pause(ctx()); break;
+			case 'resume': core.scheduler.resume(ctx()); break;
+			case 'tasks': {
+				if (!core.state.goal) break;
+				core.goalService.apply(ctx(), { mutate: g => ({ ...g, taskList: { tasks: [{ id: 'a', title: 'Task A', status: 'pending' }, { id: 'b', title: 'Task B', status: 'pending' }], blockCompletion: false, proposedAt: new Date().toISOString() } }) });
+				queue.push(['update_goal_task', { task_id: 'a', status: 'complete', evidence: 'ok' }], read);
+				await session.prompt(`work on tasks ${step}`);
+				break;
+			}
+			case 'complete': if (core.state.goal) { queue.push(['update_goal', { status: 'complete', completion_summary: 'done' }]); await session.prompt(`finish ${step}`); } break;
+			case 'steer': {
+				behavior.delayNext = 250; queue.push(read);
+				const running = session.prompt(`long ${step}`);
+				await delay(80);
+				await session.steer(`also this ${step}`).catch(() => {});
+				await running;
+				break;
+			}
+			case 'abort': {
+				behavior.delayNext = 400;
+				const running = session.prompt(`to be aborted ${step}`);
+				await delay(120);
+				await session.abort();
+				await running.catch(() => {});
+				break;
+			}
+			case 'error': behavior.failNext = 1; await session.prompt(`this one fails ${step}`).catch(() => {}); break;
+			case 'model': {
+				const next = session.model?.id === 'fixture' ? 'fixture2' : 'fixture';
+				await session.setModel(runtime.getModel('fixture', next));
+				pendingTags.add('model');
+				break;
+			}
+			case 'compact': {
+				if (session.messages.length < 4) break;
+				manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'Keep the latest state.' }], timestamp: Date.now() });
+				compacting = true;
+				try { await session.compact('Summarize the fixture state.'); } finally { compacting = false; }
+				pendingTags.add('compact');
+				break;
+			}
+			case 'tree': {
+				const entries = manager.getBranch().filter(e => e.type === 'message' && e.message.role === 'user');
+				if (entries.length < 2) break;
+				compacting = true;
+				try { await session.navigateTree(pick(entries.slice(0, -1)).id, { summarize: false }); } finally { compacting = false; }
+				pendingTags.add('tree');
+				break;
+			}
+			case 'restart': {
+				await session.dispose?.();
+				delete globalThis[Symbol.for('pi-goal-x.liveRetention')];
+				manager = SessionManager.open(manager.getSessionFile());
+				await openSession(manager, session.model?.id ?? 'fixture');
+				pendingTags.add('restart');
+				break;
+			}
+			case 'settings': fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 3 + Math.floor(rand() * 10), disabled: true })); await delay(200); break;
+		}
+	} catch (error) {
+		if (!/Wait for|aborted|fixture failure|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step} (${action}): ${error?.stack ?? error}\n${log.join(' ')}`);
+	}
+	await settle();
+}
+await settle();
+
+// Every request must start with the one before it, except after the few things that rewrite the history.
+const REWRITES = new Set(['compact', 'tree', 'model']);
+const view = r => ({ tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) });
+let prev, breaks = 0, checked = 0;
+for (const [i, r] of requests.entries()) {
+	if (r.compaction) continue;
+	const v = view(r);
+	if (prev) {
+		let shared = 0;
+		while (shared < Math.min(prev.msgs.length, v.msgs.length) && prev.msgs[shared] === v.msgs[shared]) shared++;
+		const allowed = r.tags.some(tag => REWRITES.has(tag));
+		const where = `seed ${seed} request ${i + 1} (tags ${r.tags.join(',') || 'none'})`;
+		if (!allowed) {
+			assert.equal(v.tools, prev.tools, `${where}: the tool list changed\n${log.join(' ')}`);
+			if (!r.tags.includes('model')) assert.equal(v.system, prev.system, `${where}: the system prompt changed\n${log.join(' ')}`);
+			// With another extension stamping the newest message, that message differs from where it changes.
+			const stamped = seed % 3 === 0 ? prev.msgs.findLastIndex(text => text.includes('[stamp ')) : -1;
+			const needed = stamped >= 0 ? stamped : prev.msgs.length - 1;
+			assert.ok(shared >= needed, `${where} stopped matching the request before at message ${shared} of ${prev.msgs.length}: ${prev.msgs[shared]?.slice(0, 160)}\n${log.join(' ')}`);
+			checked++;
+		} else breaks++;
+	}
+	prev = v;
+}
+console.log(JSON.stringify({ passed: true, seed, requests: requests.length, checked, allowedBreaks: breaks, ops: log.map(x => x.split(":")[1]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) }));
+await session.dispose?.();
+server.close();
+process.exit(0);
