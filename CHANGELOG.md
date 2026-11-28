@@ -8,6 +8,8 @@ All notable changes to pi-goal-x are documented here.
 
 Includes #188 to #194 (prompt cache fixes for #187) and #197.
 
+Thanks to @svalaskevicius (the cache report and fork commits, #187), @Djony21x (the auditor and Oracle report, #196) and @selimerunkut (the revise and archive proposal, #193, which we decided not to ship).
+
 ### Fixed
 
 - `auditorProjectResources` and `oracle.projectResources` did not load anything: the option we passed is not part of the Pi SDK, so the child session fell back to an empty settings manager and never found the packages registered in `settings.json`. A permission extension therefore never applied to the auditor or the Oracle. They now load the same packages and extensions as the main session and start them. The default (off) is unchanged and still loads no extensions; the docs now say plainly that this is not a sandbox. Reported by @Djony21x (#196).
