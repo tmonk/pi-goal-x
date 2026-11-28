@@ -66,6 +66,9 @@ export const MAX_RETAINED_POINTERS = 200;
 /** Said once at the top of every policy block that follows an earlier one. */
 export const POLICY_SUPERSEDED_NOTE = "[This is the current goal policy. It supersedes every earlier [PI GOAL …] block above; follow only this one.]";
 
+/** Stands in for the saved record of a session whose saved blocks are no longer tracked (a failed save, an eviction). */
+export const UNKNOWN_SAVED = "unknown";
+
 /** Sent while a draft or a hidden reminder is in charge, so the blocks already sent stay in place. */
 export const GOAL_ON_HOLD_STATE = "[PI GOAL ON HOLD]\nThe goal is on hold. Ignore every earlier [PI GOAL …] block and task list above until a new goal policy block arrives.";
 
@@ -453,7 +456,7 @@ export class LiveTailRetention {
 		if (this.sessions.size >= MAX_TRACKED_SESSIONS) {
 			const oldest = this.sessions.keys().next();
 			// What was saved for it goes too, so a later start writes a full set after a reset.
-			if (!oldest.done) { this.sessions.delete(oldest.value); this.saved.delete(oldest.value); }
+			if (!oldest.done) { this.sessions.delete(oldest.value); if (this.saved.has(oldest.value)) this.saved.set(oldest.value, UNKNOWN_SAVED); }
 		}
 		this.sessions.set(sessionKey, session);
 	}

@@ -1,5 +1,5 @@
 import { hash } from "node:crypto";
-import { POLICY_SUPERSEDED_NOTE, identityOf, type LiveTailRetention, type RetainedState } from "./goal-live-retention.ts";
+import { POLICY_SUPERSEDED_NOTE, UNKNOWN_SAVED, identityOf, type LiveTailRetention, type RetainedState } from "./goal-live-retention.ts";
 
 /**
  * Saves the retained goal blocks with the session, so that a restart or /resume
@@ -55,10 +55,12 @@ const sameTail = (a: Saved, b: Saved): boolean => a.anchorIndex === b.anchorInde
 export function saveLiveTails(retention: LiveTailRetention, key: string, model: string, base: readonly unknown[], append: (type: string, data: unknown) => void): void {
 	const now = retention.exportState(key);
 	const before = retention.saved.get(key);
-	const known: RetainedState | undefined = before ? JSON.parse(before) : undefined;
+	// After a failed save the session may hold blocks nobody tracks, so the next save must start with a reset.
+	const dirty = before === UNKNOWN_SAVED;
+	const known: RetainedState | undefined = before && !dirty ? JSON.parse(before) : undefined;
 	const ops: Op[] = [];
 	if (!now) {
-		if (known) ops.push({ v: 1, model, op: "reset" });
+		if (known || dirty) ops.push({ v: 1, model, op: "reset" });
 		retention.saved.delete(key);
 	} else {
 		let common = 0;
@@ -81,9 +83,29 @@ export function saveLiveTails(retention: LiveTailRetention, key: string, model: 
 			const last = now.lastFresh;
 			ops.push({ v: 1, model, op: "fresh", state: short(last.state), ...(last.counters === undefined ? {} : { counters: short(last.counters) }), ...(last.countersState === undefined ? {} : { countersState: short(last.countersState) }), ...(last.scope === undefined ? {} : { scope: last.scope }), interim: now.interim });
 		}
-		retention.saved.set(key, JSON.stringify(now));
 	}
-	for (const op of ops) append(LIVE_RETENTION_ENTRY, op);
+	try {
+		for (const op of ops) append(LIVE_RETENTION_ENTRY, op);
+	} catch (error) {
+		// Some of the entries may be missing from the session. Forget what was saved, so the next
+		// save starts with a reset and writes everything again instead of building on a gap.
+		retention.saved.set(key, UNKNOWN_SAVED);
+		throw error;
+	}
+	if (now) retention.saved.set(key, JSON.stringify(now));
+}
+
+const KINDS = new Set(["goal-state", "goal-counters", "goal-pointer"]);
+const optionalText = (value: unknown): boolean => value === undefined || typeof value === "string";
+
+/** A damaged or unknown entry is skipped, so it cannot throw or put a block in a wrong place. */
+function wellFormed(op: Op): boolean {
+	switch (op.op) {
+		case "reset": return true;
+		case "tail": return Number.isInteger(op.anchorIndex) && op.anchorIndex >= 0 && KINDS.has(op.kind) && typeof op.text === "string" && typeof op.prefixHash === "string";
+		case "fresh": return typeof op.state === "string" && optionalText(op.counters) && optionalText(op.countersState) && optionalText(op.scope) && typeof op.interim === "boolean";
+		default: return false;
+	}
 }
 
 /** Rebuild the saved blocks from the session's entries, if the history still matches. */
@@ -91,7 +113,7 @@ export function restoreLiveTails(retention: LiveTailRetention, key: string, mode
 	const ops = entries.flatMap(entry => {
 		const record = entry as { type?: string; customType?: string; data?: Op } | null;
 		const data = record?.type === "custom" && record.customType === LIVE_RETENTION_ENTRY ? record.data : undefined;
-		return data && data.v === 1 && data.model === model ? [data] : [];
+		return data && data.v === 1 && data.model === model && wellFormed(data) ? [data] : [];
 	});
 	if (!ops.length) return;
 	let tails: Array<Saved & { prefixHash: string }> = [];
@@ -110,6 +132,8 @@ export function restoreLiveTails(retention: LiveTailRetention, key: string, mode
 	const interim = last?.interim ?? false;
 	// Only the blocks still standing have to match the history.
 	if (!lastFresh || !tails.length || tails.some(tail => tail.anchorIndex > base.length)) return;
+	// Blocks are always saved in the order they sit in the history; a different order means the entries were damaged.
+	if (tails.some((tail, i) => i > 0 && tail.anchorIndex < tails[i - 1]!.anchorIndex)) return;
 	const hashes = prefixHashes(base, Math.max(...tails.map(tail => tail.anchorIndex)));
 	if (tails.some(tail => hashes[tail.anchorIndex] !== tail.prefixHash)) return;
 	const state: RetainedState = { tails: tails.map(({ prefixHash: _hash, ...tail }) => tail), generation: 0, lastFresh, interim };
