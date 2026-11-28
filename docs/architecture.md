@@ -153,6 +153,8 @@ All files are in `extensions/`.
 | `prompts/goal-draft-prompts.ts` | Drafting prompt and confirmation text |
 | `goal-prompt-cache.ts` | Moves the explicit cache breakpoint before the request-only tail |
 | `goal-live-retention.ts` | Keeps earlier request-only tails so implicit-cache prefixes stay stable |
+| `goal-message-snapshot.ts` | Copies a message cheaply and tells later whether it changed (used by the retention) |
+| `goal-live-persist.ts` | Saves the retained tails in the session file and restores them after a restart |
 
 ### Settings
 

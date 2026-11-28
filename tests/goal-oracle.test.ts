@@ -108,6 +108,25 @@ describe("isolated oracle session", () => {
 		assert.equal(disposed, 1);
 	});
 
+	it("builds a loader from the real settings and starts extensions only with project resources (#196)", async () => {
+		for (const projectResources of [false, true]) {
+			let captured: any;
+			let bound = 0;
+			await runBlockerOracle({
+				ctx: { cwd: "/tmp/goal-oracle", modelRegistry: { runtime: {}, find: () => ({ provider: "fixture", id: "fixture" }) } } as any,
+				goal: goal(), reason: "stuck", attemptedActions: [], recentEvidence: "",
+				settings: { enabled: true, provider: "fixture", model: "fixture", projectResources, maxFailedAttemptsPerBlocker: 2 },
+				createSession: async (options: any) => {
+					captured = options;
+					return { session: { prompt: async () => {}, abort: () => {}, bindExtensions: async () => { bound++; } } };
+				},
+			});
+			assert.match(captured.resourceLoader.getSystemPrompt(), /blocker adviser/);
+			assert.equal(bound, projectResources ? 1 : 0);
+			assert.equal(captured.resourceLoader.options?.settingsManager.fromDisk, projectResources ? true : undefined);
+		}
+	});
+
 	it("exposes ONLY read-only tools plus the submit tool; no bash/write/edit", async () => {
 		let capturedTools: unknown;
 		let capturedCustomTools: Array<{ name?: string }> | undefined;

@@ -2,6 +2,8 @@ import type { Model } from "@earendil-works/pi-ai";
 import {
 	createAgentSession,
 	createExtensionRuntime,
+	DefaultResourceLoader,
+	getAgentDir,
 	SessionManager,
 	SettingsManager,
 	type AgentSessionEvent,
@@ -78,11 +80,13 @@ const READ_ONLY_TOOL_PROGRESS: Record<string, { label: string; percentage: numbe
 	bash: { label: "Running verification commands...", percentage: 75 },
 };
 
-export function makeAuditorResourceLoader(systemPrompt = [
+const AUDITOR_SYSTEM_PROMPT = [
 	"You are a read-only completion auditor running in an isolated pi agent session.",
 	"Inspect the repository and decide whether the claimed goal completion is genuinely satisfied.",
 	"Never modify files. Never approve unless the actual user objective is complete.",
-].join("\n")): ResourceLoader {
+].join("\n");
+
+function makeAuditorResourceLoader(systemPrompt: string): ResourceLoader {
 	return {
 		getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
 		getSkills: () => ({ skills: [], diagnostics: [] }),
@@ -96,6 +100,22 @@ export function makeAuditorResourceLoader(systemPrompt = [
 		extendResources: () => {},
 		reload: async () => {},
 	};
+}
+
+/**
+ * What a child session (auditor or Oracle) loads. By default nothing: no
+ * extensions, skills or context files, so a permission extension in the main
+ * session does not apply to the child. That is isolation from our own tools,
+ * not a sandbox. With project resources on, the child loads the same packages and
+ * extensions as the main session, read from the real settings files, and the
+ * caller must call `bindExtensions` so they get their start event.
+ */
+export async function childSessionResources(cwd: string, projectResources: boolean, systemPrompt = AUDITOR_SYSTEM_PROMPT): Promise<{ resourceLoader: ResourceLoader }> {
+	if (!projectResources) return { resourceLoader: makeAuditorResourceLoader(systemPrompt) };
+	const agentDir = getAgentDir();
+	const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager: SettingsManager.create(cwd, agentDir), systemPrompt });
+	await resourceLoader.reload();
+	return { resourceLoader };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pi SDK types Model<any> idiomatically (pi-coding-agent sdk.d.ts)
@@ -288,16 +308,12 @@ export async function runGoalCompletionAuditor(args: {
 			model,
 			thinkingLevel,
 			...resolveAuditorSessionModelOptions(args.ctx),
-			// E3: default = the empty isolated loader (deliberate isolation);
-			// when auditorProjectResources is on, let the runtime build its own
-			// loader so the project's skills/extensions reach the auditor.
-			...(projectResources
-				? { resourceLoaderOptions: { noExtensions: false, noSkills: false, noPromptTemplates: false, noThemes: false, noContextFiles: false } }
-				: { resourceLoader: makeAuditorResourceLoader() }),
+			...await childSessionResources(args.ctx.cwd, projectResources, AUDITOR_SYSTEM_PROMPT),
 			sessionManager: SessionManager.inMemory(args.ctx.cwd),
 			settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } }),
 			tools: ["read", "grep", "find", "ls", "bash"],
-		} as Parameters<typeof createAgentSession>[0]);
+		});
+		if (projectResources) await session.bindExtensions({});
 		// Optional limits, both off by default: stop an audit at a time limit or after too many tool calls.
 		let limitHit: string | undefined;
 		let toolCalls = 0;

@@ -1,5 +1,6 @@
 import { hash } from "node:crypto";
-import { POLICY_SUPERSEDED_NOTE, UNKNOWN_SAVED, identityOf, type LiveTailRetention, type RetainedState } from "./goal-live-retention.ts";
+import { identityOf } from "./goal-message-snapshot.ts";
+import { POLICY_SUPERSEDED_NOTE, UNKNOWN_SAVED, type LiveTailRetention, type RetainedState } from "./goal-live-retention.ts";
 
 /**
  * Saves the retained goal blocks with the session, so that a restart or /resume
@@ -11,7 +12,7 @@ import { POLICY_SUPERSEDED_NOTE, UNKNOWN_SAVED, identityOf, type LiveTailRetenti
  * new block records a hash of the history before it. On restore a block is kept only
  * if that history is unchanged, so a compaction, a branch or an edit just starts clean.
  */
-export const LIVE_RETENTION_ENTRY = "pi-goal-live-tails";
+const LIVE_RETENTION_ENTRY = "pi-goal-live-tails";
 
 type Saved = RetainedState["tails"][number];
 type Fresh = RetainedState["lastFresh"];

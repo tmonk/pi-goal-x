@@ -20,22 +20,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GOAL_ENDED_STATE, LiveTailRetention, MAX_RETAINED_LIVE_TAILS, MAX_RETAINED_POINTERS, TASK_LIST_NONE } from "../extensions/goal-live-retention.ts";
 import { saveLiveTails, restoreLiveTails } from "../extensions/goal-live-persist.ts";
+import { random } from "./support/cache-walk.ts";
+import { isLive, sharedPrefix } from "./support/retention-helpers.ts";
 
 const SEEDS = Number(process.env.FUZZ_SEEDS ?? 150);
 const STEPS = Number(process.env.FUZZ_STEPS ?? 90);
-
-function random(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
-
-const isLive = (message: any): boolean => message?.customType === "pi-goal-live-context";
 
 interface Goal { id: string; version: number; tasks: number; status: "active" | "paused" | "blocked" | "ended" }
 
@@ -56,12 +45,6 @@ function anchorsOf(messages: any[], stableLength: number): Array<[string, number
 		else real++;
 	}
 	return out;
-}
-
-function sharedPrefix(a: any[], b: any[]): number {
-	let i = 0;
-	while (i < a.length && i < b.length && JSON.stringify(a[i]) === JSON.stringify(b[i])) i++;
-	return i;
 }
 
 const EXPECTED_RESTARTS = /size limit|task list was removed/;

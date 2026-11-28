@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 
 import { defineTool, SessionManager, SettingsManager, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { makeAuditorResourceLoader, resolveAuditorSessionModelOptions } from "./goal-auditor.ts";
+import { childSessionResources, resolveAuditorSessionModelOptions } from "./goal-auditor.ts";
 import type { ResolvedGoalOracleSettings } from "./settings/schema.ts";
 import { safeIdPart, type GoalRecord } from "./goal-record.ts";
 
@@ -83,6 +83,8 @@ export interface OracleConsultState {
 }
 
 // ── structured advice + isolated session ────────────────────────────────────
+
+const ORACLE_SYSTEM_PROMPT = "You are a read-only blocker adviser. Inspect evidence and suggest concrete alternative paths. Never modify files or decide goal outcomes. Return advice through submit_goal_oracle_advice.";
 
 const OracleAdviceSchema = Type.Object({
 	diagnosis: Type.String({ maxLength: 2000 }),
@@ -225,13 +227,12 @@ export async function runBlockerOracle(args: {
 			...resolveAuditorSessionModelOptions(args.ctx),
 			sessionManager: SessionManager.inMemory(args.ctx.cwd),
 			settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } }),
-			...(!args.settings.projectResources ? { resourceLoader: makeAuditorResourceLoader(
-				"You are a read-only blocker adviser. Inspect evidence and suggest concrete alternative paths. Never modify files or decide goal outcomes. Return advice through submit_goal_oracle_advice.",
-			) } : {}),
+			...await childSessionResources(args.ctx.cwd, args.settings.projectResources, ORACLE_SYSTEM_PROMPT),
 			tools: ["read", "grep", "find", "ls", "submit_goal_oracle_advice"],
 			customTools: [submitTool],
 		});
 
+		if (args.settings.projectResources) await session.bindExtensions?.({});
 		const abort = () => session.abort();
 		args.signal?.addEventListener("abort", abort, { once: true });
 		try {
@@ -262,6 +263,7 @@ type OracleSessionFactory = {
 	prompt: (promptText: string) => Promise<void>;
 	abort: () => void;
 	dispose?: () => void;
+	bindExtensions?: (bindings: Record<string, never>) => Promise<void>;
 	subscribe?: (listener: (event: unknown) => void) => () => void;
 };
 
