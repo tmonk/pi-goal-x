@@ -56,7 +56,11 @@ export class AnthropicCacheModel {
 
 	/** Returns the usage numbers for one request, or { error } when the request is not allowed. */
 	process(body) {
-		const blocks = blocksOf(body);
+		return this.processBlocks(blocksOf(body));
+	}
+
+	/** The same, for a prompt already split into blocks ({ text, tokens, control }), as other providers' payloads are. */
+	processBlocks(blocks) {
 		const breakpoints = blocks.flatMap((block, index) => block.control ? [index] : []);
 		if (breakpoints.length > this.maxBreakpoints) return { error: `A maximum of ${this.maxBreakpoints} blocks with cache_control may be provided. Found ${breakpoints.length}.` };
 

@@ -17,6 +17,7 @@ import { hasActiveDraft } from "../extensions/goal-drafting.ts";
 /** What a new process starts with: nothing retained in memory. */
 const forgetSharedRetention = () => { delete (globalThis as any)[Symbol.for("pi-goal-x.liveRetention")]; };
 import { GOAL_ENDED_STATE, TASK_LIST_NONE, LiveTailRetention, MAX_RETAINED_LIVE_TAILS } from "../extensions/goal-live-retention.ts";
+import { saveLiveTails, restoreLiveTails } from "../extensions/goal-live-persist.ts";
 
 const ENDED = { state: GOAL_ENDED_STATE, interim: true, onlyIfSent: true };
 const msg = (role: string, content: string, timestamp: number): any => ({ role, content, timestamp });
@@ -357,4 +358,66 @@ test("opening a draft while a goal is active keeps the blocks and puts the goal 
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
+});
+
+/** The retained blocks of a goal that went through a few states, saved into `entries`. */
+function savedWalk(entries: any[], failOn?: number) {
+	const retention = new LiveTailRetention();
+	const history = [msg("user", "start", 1)];
+	const key = "k";
+	let appended = 0;
+	const append = (type: string, data: unknown) => {
+		if (failOn !== undefined && appended++ === failOn) throw new Error("disk full");
+		entries.push({ type: "custom", customType: type, data });
+	};
+	const step = (state: string, ts: number) => {
+		history.push(msg("assistant", `a${ts}`, ts));
+		retention.apply(key, history, { state, scope: state });
+		try { saveLiveTails(retention, key, "m", history, append); } catch { /* best effort, as in the extension */ }
+	};
+	return { retention, history, key, step };
+}
+
+test("after a failed save the next save rewrites everything, so a restart restores what is live", () => {
+	const entries: any[] = [];
+	const walk = savedWalk(entries, 1);
+	walk.step("[PI GOAL ACTIVE goalId=a]\none", 2);
+	walk.step("[PI GOAL ACTIVE goalId=b]\ntwo", 3);
+	walk.step("[PI GOAL ACTIVE goalId=c]\nthree", 4);
+	const restored = new LiveTailRetention();
+	restoreLiveTails(restored, walk.key, "m", entries, walk.history);
+	const strip = (state: any) => JSON.parse(JSON.stringify({ ...state, generation: 0 }));
+	assert.deepEqual(strip(restored.exportState(walk.key)), strip(walk.retention.exportState(walk.key)));
+});
+
+test("a failed save followed by dropped blocks still clears what the session file holds", () => {
+	const entries: any[] = [];
+	const walk = savedWalk(entries);
+	walk.step("[PI GOAL ACTIVE goalId=a]\none", 2);
+	// The next save fails half way, then the blocks are dropped and that is saved.
+	const failing = (type: string, data: unknown) => { if ((data as any).op === "tail") throw new Error("disk full"); entries.push({ type: "custom", customType: type, data }); };
+	walk.history.push(msg("assistant", "a3", 3));
+	walk.retention.apply(walk.key, walk.history, { state: "[PI GOAL ACTIVE goalId=b]\ntwo", scope: "b" });
+	assert.throws(() => saveLiveTails(walk.retention, walk.key, "m", walk.history, failing));
+	walk.retention.clear(walk.key);
+	saveLiveTails(walk.retention, walk.key, "m", walk.history, (type, data) => entries.push({ type: "custom", customType: type, data }));
+	const restored = new LiveTailRetention();
+	restoreLiveTails(restored, walk.key, "m", entries, walk.history);
+	assert.equal(restored.has(walk.key), false, "nothing stale comes back");
+});
+
+test("damaged or reordered saved entries are skipped or ignored, never thrown on or put in the wrong place", () => {
+	const entries: any[] = [];
+	const walk = savedWalk(entries);
+	walk.step("[PI GOAL ACTIVE goalId=a]\none", 2);
+	walk.step("[PI GOAL ACTIVE goalId=b]\ntwo", 3);
+	const tails = entries.filter(entry => entry.data.op === "tail");
+	assert.ok(tails.length >= 2);
+	const restore = (list: any[]) => { const retention = new LiveTailRetention(); restoreLiveTails(retention, walk.key, "m", list, walk.history); return retention; };
+	assert.doesNotThrow(() => restore([...entries, { type: "custom", customType: "pi-goal-live-tails", data: { v: 1, model: "m", op: "tail", anchorIndex: 1, kind: "goal-state", text: 42, prefixHash: 7 } }]));
+	assert.doesNotThrow(() => restore([...entries, { type: "custom", customType: "pi-goal-live-tails", data: null }]));
+	const swapped = [...entries];
+	const [i, j] = [entries.indexOf(tails[0]), entries.indexOf(tails[1])];
+	[swapped[i], swapped[j]] = [swapped[j], swapped[i]];
+	assert.equal(restore(swapped).has(walk.key), false, "blocks out of order are not restored");
 });

@@ -24,6 +24,9 @@ All notable changes to pi-goal-x are documented here.
 - Opening a goal draft while a goal was active (or hiding the unfocused reminder) dropped every retained block and lost the cache. The blocks now stay and a `[PI GOAL ON HOLD]` block says to set them aside, as the docs already said.
 - A session pushed out of the tracked set no longer keeps its saved-state record, so its next start writes a full, clean set.
 - Tests: `tests/support/mock-anthropic-cache.mjs` models Anthropic's cache (breakpoints, 20-block lookback, 1024-token minimum, 5-minute and 1-hour lifetimes, hits renewing them) and reports `cache_read_input_tokens` and `cache_creation_input_tokens`. Real SDK sessions run against it, in random walks, and assert that what one request cached the next one reads.
+- A failed save (a full disk, say) could leave the session file out of step with what was live: later saves built on a gap, and a restart brought back blocks that had been dropped or missed ones that were current. The next save now starts over with a reset.
+- Damaged session entries (a wrong type, a reordered block) could throw while restoring or put a block inside a tool batch. They are now skipped, and blocks saved out of order are not restored.
+- Tests: long random walks through models of OpenAI, Gemini, DeepSeek, xAI, Bedrock and OpenRouter caching as well as Anthropic's, with shrinking to the shortest failing list, plus random walks of the goal tools and commands. See `docs/prompt-caching.md`.
 
 ## [0.35.3] — 2026-11-26
 

@@ -59,3 +59,11 @@ Validation now includes advancing SDK request chains, combined effort-marker/ret
 `/goal-status verbose` shows how much of each request the provider read from its cache this session, taken from the usage record on every assistant message (requests under 2,000 tokens are ignored). If the rate falls to nearly zero on two requests in a row after working well, a warning says so and adds whether the goal blocks were restarted and why. The verbose status shows the same line. Something early in the prompt changed: another extension, a model or provider switch, compaction, or the cache expired. Providers that do not report cache reads show nothing.
 
 The usage line (`Goal snapshot: …`) is only sent with a token budget or when `showContextUsage` is on. It changes every request and is never cached, and a bare running total can read like context exhaustion.
+
+## Testing without an API key
+
+`tests/support/provider-cache-models.mjs` models how each provider caches a prompt and builds the payload Pi sends it: Anthropic, Bedrock and OpenRouter-to-Anthropic with their breakpoints (a 20-block lookback, at most four, a 1,024-token minimum, 5-minute or 1-hour lifetimes that a hit renews); OpenAI (a 1,024-token minimum, 128-token steps, a cache key), Gemini, DeepSeek and xAI as automatic prefix caches. Where a provider documents no number (the step and lifetime of Gemini, xAI's minimum), the value is an assumption and is marked in the file.
+
+- `tests/goal-cache-provider-fuzz.test.ts` runs long random walks through each model: goals, pauses, tasks, tool batches (including parallel calls), huge, Unicode and image content, compaction, branches, restarts, clock jumps past a lifetime, failed saves and damaged session files. Each request must start with the stable part of the one before and the model must report the read that implies. A failure prints the seed and the shortest list of operations that still fails. Scale it up with `FUZZ_FROM`, `FUZZ_TO`, `FUZZ_STEPS` and `FUZZ_PROVIDER`.
+- `tests/goal-lifecycle-fuzz.test.ts` does the same for goal tools, commands, reloads and restarts, checking state, files on disk and task lists.
+- `tests/support/prefix-fuzz-sdk-worker.mjs` runs real Pi sessions against local servers that apply a model (`API=anthropic|openai|deepseek|xai|google`).
