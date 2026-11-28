@@ -6,6 +6,8 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- Another extension that edits the newest message on every request (to add a time stamp, for example) made the goal blocks jump to the end of the conversation each time. The cache was lost from the first goal block on, so a long conversation missed almost entirely on every request while a goal was active. A message that is the same message with new text now leaves the blocks where they are. Many edited messages at once, or a different message in the same place, still count as a rewrite.
+- `/goal-status verbose` and the cache-drop warning now say when the goal blocks were last restarted and why, so a cache problem can be traced to its cause.
 - Pause and resume cycles no longer reset the prompt cache every sixth time. Each cycle repeated the full policy block, and at 12 blocks the retained blocks were dropped, so the whole conversation went uncached once. A policy that returns to an earlier text now adds a one-line pointer to the block already in history.
 - A `/reload` no longer drops the retained goal blocks. The next request keeps the cached prefix when the conversation is unchanged.
 - A process restart or `/resume` no longer drops the retained goal blocks. They are saved in the session file and checked against the history before reuse.

@@ -19,3 +19,8 @@
 - Done: goal blocks are saved with the session (`goal-live-persist.ts`), so restart and /resume keep the cache; a mismatch with the history starts clean.
 - Done: a goal switch or objective edit appends a new policy block and task list instead of resetting.
 - Kept: toggling `disableTasks` changes the tool list, which is part of the cached prefix. Keeping the task tools always listed would add about 700 tokens to every request for everyone who turned them off, so one miss on a deliberate toggle is the better trade.
+
+## Round 4 (issue #187 follow-up)
+- Found: the history check reset the goal blocks whenever any earlier message differed from the last request, so an extension that edits the newest message each request moved the blocks to the end every time. Fixed: the same message with new text (same role and time) keeps them in place; more than two edits, a missing time, or a different message still resets.
+- Added: the retention records each restart with its reason, shown in `/goal-status verbose` and in the cache-drop warning.
+- Tested with real SDK sessions: the Anthropic API with thinking blocks (simulated 20-block lookback, breakpoints stay on reusable blocks), task-list churn in tool loops, and a second extension editing the newest message.

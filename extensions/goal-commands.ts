@@ -1,3 +1,4 @@
+import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { trustVerifyCommand } from "./goal-verify-command.ts";
 import { t } from "./i18n/index.ts";
 import { GOAL_COMMANDS, uiCommandHint, commandPaths, commandProblems, commandRoutes, matchCommandRoute, type GoalCommandId } from "./goal-controls.ts";
@@ -351,7 +352,7 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 				: null,
 			checkpointSessionFile: sessionFileOf(ctx),
 			// Settings and their provenance are shown only in verbose mode.
-			cacheLine: verbose ? core.state.cacheStats.line() : undefined,
+			cacheLine: verbose ? [core.state.cacheStats.line(), sharedLiveRetention().restartNote()].filter(Boolean).join("\n") || undefined : undefined,
 			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
 		});
 		ctx.ui.notify(text, "info");
