@@ -106,8 +106,8 @@ interface FreshLiveTails {
 
 interface RetainedTail {
 	anchorIndex: number;
-	/** The message the tail follows, as it was when the tail was added. */
-	anchorSnapshot: Snapshot | null;
+	/** Who the message the tail follows is (see `identityOf`), so a shifted history is noticed. */
+	anchorIdentity: string | null;
 	content: string;
 	kind: LiveTailKind;
 	/** For a full policy block: the text it came from, so a return to it can point back. */
@@ -128,6 +128,8 @@ interface SessionRetention {
 	lastEphemeral: string | undefined;
 	/** Every base message as it was at the last apply; any earlier rewrite resets. */
 	baseSnapshots: Array<Snapshot | null>;
+	/** Who each base message is, parallel to `baseSnapshots`. */
+	baseIdentities: string[];
 	/** The last block sent stood in for a goal (see `interim`). */
 	interim: boolean;
 }
@@ -140,6 +142,27 @@ interface SessionRetention {
  * message could not be copied, and a null never matches anything.
  */
 type Snapshot = unknown;
+
+/**
+ * Who a message is, apart from its text: its role, time, custom type and tool
+ * call. Empty when the message has no time, because then nothing separates it
+ * from another message of the same role.
+ */
+function identityOf(message: unknown): string {
+	const record = asRecord(message);
+	if (typeof record?.timestamp !== "number") return "";
+	return [record.role, record.timestamp, record.customType, record.toolCallId].map(part => (typeof part === "string" || typeof part === "number" ? String(part) : "")).join("|");
+}
+
+/** More changed messages than this in one request look like a rewrite, not an added note. */
+const MAX_EDITED_MESSAGES = 2;
+
+/** A short name for a message in a restart note: its role, or its custom type. */
+function messageLabel(message: unknown): string {
+	const record = asRecord(message);
+	const role = typeof record?.role === "string" ? record.role : "message";
+	return typeof record?.customType === "string" ? `${role} ${record.customType}` : role;
+}
 
 /** Strings up to this long are kept as they are. Longer ones are hashed. */
 const RAW_STRING_MAX = 4096;
@@ -274,16 +297,20 @@ export class LiveTailRetention {
 			this.sessions.delete(sessionKey);
 			return { messages: [...base], transientContents: [], stableLength: base.length };
 		}
+		this.requests++;
 		let session = this.sessions.get(sessionKey);
 		if (fresh.onlyIfSent && !session?.tails.length) return this.forget(sessionKey, base);
 		// Map order is insertion order, so move a session to the end each time it is
 		// used. Otherwise the busiest session is the oldest one and gets evicted first.
 		if (session) { this.sessions.delete(sessionKey); this.sessions.set(sessionKey, session); }
-		if (!session) this.track(sessionKey, session = { tails: [], lastFresh: undefined, lastEphemeral: undefined, baseSnapshots: [], interim: false });
-		const reset = () => {
+		if (!session) this.track(sessionKey, session = { tails: [], lastFresh: undefined, lastEphemeral: undefined, baseSnapshots: [], baseIdentities: [], interim: false });
+		const reset = (why: string) => {
+			// The very first request has nothing to drop, so it is not a restart.
+			if (session!.tails.length > 0 || session!.lastFresh !== undefined) this.noteReset(why);
 			session!.tails = [];
 			session!.lastFresh = undefined;
 			session!.baseSnapshots = [];
+			session!.baseIdentities = [];
 			session!.interim = false;
 		};
 		// A different goal shares nothing with the earlier blocks, so start over.
@@ -305,28 +332,38 @@ export class LiveTailRetention {
 		// A task list that disappears under the same policy it was sent with
 		// would leave the old list in history with nothing to supersede it. Under
 		// a different policy (paused, blocked) the new block takes over.
-		if (session.lastFresh?.counters !== undefined && fresh.counters === undefined && session.lastFresh.countersState === fresh.state) reset();
+		if (session.lastFresh?.counters !== undefined && fresh.counters === undefined && session.lastFresh.countersState === fresh.state) reset("the task list was removed under the same policy");
 		// Tails anchored while history was empty would linger at the head once
 		// real history arrives. Reset once so fresh tails anchor at the tail.
-		if (session.tails.length > 0 && session.baseSnapshots.length === 0 && base.length > 0) reset();
+		if (session.tails.length > 0 && session.baseSnapshots.length === 0 && base.length > 0) reset("blocks were anchored before any history existed");
 		// Any rewrite earlier than the anchors — middle-message edits, filter
 		// changes, checkpoint normalization — breaks the prefix even when the
 		// trailing message is identical, so verify the whole preceding history.
 		// Pi hands every request a fresh copy of the messages, and extensions may
 		// edit them, so the check compares content with what was seen last time.
 		// Comparing is much cheaper than hashing every message on every request.
-		if (session.baseSnapshots.length > base.length) reset();
+		// A message whose text changed but which is still the same message (same role
+		// and time, as when another extension adds a note to the newest one) leaves
+		// every block where it was: the cache is lost from that message on either
+		// way, and moving the blocks to the end would lose it from the block on.
+		// A different message at that place means the history was rewritten.
+		if (session.baseSnapshots.length > base.length) reset("the history got shorter (compaction or a branch change)");
 		else {
+			let edited = 0;
 			for (let i = 0; i < session.baseSnapshots.length; i++) {
-				if (!unchanged(session.baseSnapshots[i] ?? null, base[i])) {
-					reset();
+				if (unchanged(session.baseSnapshots[i] ?? null, base[i])) continue;
+				const identity = identityOf(base[i]);
+				if (identity === "" || identity !== session.baseIdentities[i] || ++edited > MAX_EDITED_MESSAGES) {
+					reset(`message ${i + 1} of the history changed after it was sent (${messageLabel(base[i])})`);
 					break;
 				}
+				session.baseSnapshots[i] = snapshotMessage(base[i]);
 			}
 		}
 		// The verified history keeps its snapshots; only new messages are copied.
 		const snapshots = session.baseSnapshots;
-		for (let i = snapshots.length; i < base.length; i++) snapshots.push(snapshotMessage(base[i]));
+		const identities = session.baseIdentities;
+		for (let i = snapshots.length; i < base.length; i++) { snapshots.push(snapshotMessage(base[i])); identities.push(identityOf(base[i])); }
 		// An unsafe anchor invalidates the whole replay. Keeping an earlier
 		// policy while re-appending fresh blocks would duplicate that policy.
 		let valid = 0;
@@ -334,12 +371,12 @@ export class LiveTailRetention {
 			const tail = session.tails[valid]!;
 			if (tail.anchorIndex > base.length) break;
 			if (tail.anchorIndex > 0) {
-				if (!unchanged(tail.anchorSnapshot, base[tail.anchorIndex - 1])) break;
+				if (tail.anchorIdentity !== identityOf(base[tail.anchorIndex - 1])) break;
 			}
 			if (splitsToolBatch(base[tail.anchorIndex])) break;
 			valid++;
 		}
-		if (valid < session.tails.length) reset();
+		if (valid < session.tails.length) reset("a retained block lost its place in the history");
 		// Nothing was sent before, so there is nothing to retire.
 		if (fresh.onlyIfSent && session.tails.length === 0) return this.forget(sessionKey, base);
 		// Append only what differs from the last emitted blocks, so unchanged
@@ -362,7 +399,7 @@ export class LiveTailRetention {
 			|| (changed.policy && pointers >= MAX_RETAINED_POINTERS)
 			|| (changed.policy && policyBlocks >= MAX_RETAINED_POLICY_BLOCKS)
 			|| (changed.counters && counterBytes() + Buffer.byteLength(fresh.counters!) > MAX_RETAINED_COUNTER_BYTES)) {
-			reset();
+			reset("a size limit was reached");
 			if (fresh.onlyIfSent) return this.forget(sessionKey, base);
 			changed = changes();
 		}
@@ -371,10 +408,10 @@ export class LiveTailRetention {
 			const tail = session.tails[i]!;
 			messages.splice(tail.anchorIndex, 0, makeLiveMessage(tail.content));
 		}
-		const anchorSnapshot = snapshots.at(-1) ?? null;
+		const anchorIdentity = identities.at(-1) ?? null;
 		const append = (content: string, kind: LiveTailKind, state?: string) => {
 			messages.push(makeLiveMessage(content));
-			session!.tails.push({ anchorIndex: base.length, anchorSnapshot, content, kind, ...(state === undefined ? {} : { state }) });
+			session!.tails.push({ anchorIndex: base.length, anchorIdentity, content, kind, ...(state === undefined ? {} : { state }) });
 		};
 		if (changed.policy) {
 			// A policy that returns (pause, then resume) is not sent again: one line points
@@ -393,6 +430,7 @@ export class LiveTailRetention {
 		const stableLength = messages.length;
 		if (ephemeral) messages.push(makeLiveMessage(ephemeral));
 		session.baseSnapshots = snapshots;
+		session.baseIdentities = identities;
 		const previous = session.lastFresh;
 		session.lastFresh = fresh.counters === undefined
 			? { state: fresh.state, counters: previous?.counters, countersState: previous?.countersState, scope }
@@ -429,11 +467,13 @@ export class LiveTailRetention {
 	/** Take saved state for history the caller has already checked against `base`. */
 	adopt<T>(sessionKey: string, state: RetainedState, base: readonly T[]): void {
 		const snapshots = base.map(snapshotMessage);
+		const identities = base.map(identityOf);
 		this.track(sessionKey, {
-			tails: state.tails.map(tail => ({ ...tail, anchorSnapshot: tail.anchorIndex > 0 ? snapshots[tail.anchorIndex - 1] ?? null : null })),
+			tails: state.tails.map(tail => ({ ...tail, anchorIdentity: tail.anchorIndex > 0 ? identities[tail.anchorIndex - 1] ?? null : null })),
 			lastFresh: { ...state.lastFresh },
 			lastEphemeral: undefined,
 			baseSnapshots: snapshots,
+			baseIdentities: identities,
 			interim: state.interim,
 		});
 	}
@@ -453,6 +493,25 @@ export class LiveTailRetention {
 	clear(sessionKey?: string): void {
 		if (sessionKey === undefined) { this.sessions.clear(); this.saved.clear(); }
 		else this.sessions.delete(sessionKey);
+	}
+
+	private requests = 0;
+	private restarts = 0;
+	private lastRestart: { why: string; request: number } | undefined;
+
+	private noteReset(why: string): void {
+		this.restarts++;
+		this.lastRestart = { why, request: this.requests };
+	}
+
+	/**
+	 * One line saying whether the goal blocks were ever dropped and why, for the
+	 * verbose status. Each drop moves the cached prefix, so this is the first thing
+	 * to look at when the provider reports cache misses.
+	 */
+	restartNote(): string | undefined {
+		if (!this.lastRestart) return this.requests > 0 ? `Goal blocks kept in place for all ${this.requests} requests` : undefined;
+		return `Goal blocks restarted ${this.restarts} time${this.restarts === 1 ? "" : "s"} in ${this.requests} requests; last on request ${this.lastRestart.request}: ${this.lastRestart.why}`;
 	}
 }
 

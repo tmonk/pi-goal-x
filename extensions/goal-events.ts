@@ -338,7 +338,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		core.progress.charge(ctx, { completedTurnTokens: tokens });
 		if (!isAbortedAssistantMessage(message) && !isErrorAssistantMessage(message)) {
 			const warning = core.state.cacheStats.record((message as { usage?: unknown } | undefined)?.usage, core.state.goal?.id);
-			if (warning) ctx.ui.notify(warning, "warning");
+			if (warning) ctx.ui.notify([warning, liveRetention.restartNote()].filter(Boolean).join(" "), "warning");
 		}
 		core.interruption.finishTurn(ctx);
 

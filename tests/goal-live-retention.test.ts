@@ -187,24 +187,33 @@ test("an unchanged request near capacity keeps its prefix instead of resetting",
 	assert.deepEqual(repeat, previous, "a zero-growth request appends nothing and drops nothing");
 });
 
-for (const editInPlace of [false, true]) {
-	test(`a middle-history ${editInPlace ? "in-place edit" : "replacement"} drops previously retained counters`, () => {
-		const retention = new LiveTailRetention();
-		const early = { role: "user", content: [{ type: "text", text: "early" }], timestamp: 1 };
-		const base = [early, msg("user", "late", 2)];
-		retention.apply("s", base, { state: "S", counters: "V1" });
-		base.push(msg("assistant", "reply", 3));
-		retention.apply("s", base, { state: "S", counters: "V2" });
-		// Keep both anchor messages identical. Only earlier history changes.
-		if (editInPlace) early.content[0]!.text = "edited";
-		else base[0] = { ...early, content: [{ type: "text", text: "edited" }] };
-		const next = retention.apply("s", base, { state: "S", counters: "V3" });
-		assert.deepEqual(next.messages.slice(0, base.length), base, "no old tail remains between history messages");
-		assert.deepEqual(contents(next.messages.slice(base.length)), ["S", "V3"]);
-		assert.deepEqual(next.transientContents, ["S", "V3"], "old counters are gone, not merely replayed at the same anchor");
-		assert.deepEqual(retention.apply("s", base, { state: "S", counters: "V3" }).messages, next.messages, "an unchanged retry does not reset or append");
-	});
-}
+test("a different message in the middle of the history drops previously retained counters", () => {
+	const retention = new LiveTailRetention();
+	const early = { role: "user", content: [{ type: "text", text: "early" }], timestamp: 1 };
+	const base = [early, msg("user", "late", 2)];
+	retention.apply("s", base, { state: "S", counters: "V1" });
+	base.push(msg("assistant", "reply", 3));
+	retention.apply("s", base, { state: "S", counters: "V2" });
+	// Keep both anchor messages identical. Only earlier history changes.
+	base[0] = { ...early, timestamp: 5, content: [{ type: "text", text: "edited" }] };
+	const next = retention.apply("s", base, { state: "S", counters: "V3" });
+	assert.deepEqual(next.messages.slice(0, base.length), base, "no old tail remains between history messages");
+	assert.deepEqual(contents(next.messages.slice(base.length)), ["S", "V3"]);
+	assert.deepEqual(next.transientContents, ["S", "V3"], "old counters are gone, not merely replayed at the same anchor");
+	assert.deepEqual(retention.apply("s", base, { state: "S", counters: "V3" }).messages, next.messages, "an unchanged retry does not reset or append");
+});
+
+test("an in-place edit of an earlier message keeps the retained blocks where they were", () => {
+	const retention = new LiveTailRetention();
+	const early = { role: "user", content: [{ type: "text", text: "early" }], timestamp: 1 };
+	const base = [early, msg("user", "late", 2)];
+	const first = retention.apply("s", base, { state: "S", counters: "V1" });
+	base.push(msg("assistant", "reply", 3));
+	early.content[0]!.text = "edited";
+	const next = retention.apply("s", base, { state: "S", counters: "V1" });
+	assert.deepEqual(contents(next.messages).slice(1), ["late", "S", "V1", "reply"]);
+	assert.deepEqual(first.messages.slice(2), next.messages.slice(2, 4));
+});
 
 for (const resultShape of ["toolResult", "tool", "tool_result"] as const) {
 	test(`a retained tail never splits an extended result batch (${resultShape})`, () => {

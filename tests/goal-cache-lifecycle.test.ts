@@ -93,8 +93,8 @@ test("a message the plain copy cannot hold does not reset the blocks on every re
 		assert.equal(contents(next.messages).filter(text => text === "S").length, 1, "the policy block is still where it was");
 		assert.equal(next.messages.findIndex(m => m.content === "S"), 3, "and it did not move");
 	}
-	// A change inside the odd message is still noticed.
-	odd.details = new Odd("changed");
+	// A different message in the same place is a rewrite.
+	base[2] = { ...odd, timestamp: 99 };
 	const rewritten = retention.apply("s", base, { state: "S", scope: "g" });
 	assert.equal(rewritten.messages.findIndex(m => m.content === "S"), base.length, "a real rewrite still starts over");
 });
@@ -248,4 +248,44 @@ test("pause and resume cycles point back to the policy instead of repeating it, 
 	assert.equal(text.split("PAUSED POLICY").length - 1, 1, "and so was the paused one");
 	assert.match(text, /\[PI GOAL RESTORED\] The goal policy above that begins "\[PI GOAL ACTIVE goalId=g\]" is in force again/);
 	assert.equal(contents(previous).filter(c => String(c).includes("TASKS")).length, 1, "the task list was not repeated either");
+});
+
+test("the restart note says why the goal blocks were dropped", () => {
+	const retention = new LiveTailRetention();
+	assert.equal(retention.restartNote(), undefined);
+	const base = [msg("user", "first", 1), msg("assistant", "second", 2)];
+	retention.apply("s", base, { state: "S", scope: "a" });
+	retention.apply("s", [...base, msg("user", "third", 3)], { state: "S", scope: "a" });
+	assert.match(retention.restartNote()!, /kept in place for all 2 requests/);
+	const edited = [msg("user", "first", 1), msg("assistant", "changed", 22), msg("user", "third", 3)];
+	retention.apply("s", edited, { state: "S", scope: "a" });
+	assert.match(retention.restartNote()!, /restarted 1 time in 3 requests; last on request 3: message 2 of the history changed.*assistant/);
+});
+
+test("another extension editing the newest message each request does not move the goal blocks", () => {
+	const retention = new LiveTailRetention();
+	const history: any[] = [msg("user", "start", 1)];
+	const decorated = () => history.map((m, i) => i === history.length - 1 ? { ...m, content: `${m.content} [sent at ${Date.now()}.${i}]` } : m);
+	let previous: any[] = [];
+	let firstPolicyAt = -1;
+	for (let n = 0; n < 20; n++) {
+		const out = retention.apply("s", decorated(), { state: "S", counters: "V", scope: "g" });
+		const at = out.messages.findIndex(m => m.content === "S");
+		if (n === 0) firstPolicyAt = at;
+		assert.equal(at, firstPolicyAt, `request ${n + 1}: the policy block moved`);
+		previous = out.messages;
+		history.push(msg("assistant", `a${n}`, 10 + 2 * n), msg("user", `u${n}`, 11 + 2 * n));
+	}
+	assert.equal(contents(previous).filter(text => text === "S").length, 1);
+	assert.match(retention.restartNote()!, /kept in place/);
+});
+
+test("many edited messages in one request still count as a rewrite", () => {
+	const retention = new LiveTailRetention();
+	const history: any[] = Array.from({ length: 6 }, (_, i) => msg("user", `m${i}`, i + 1));
+	retention.apply("s", history, { state: "S", scope: "g" });
+	const rewritten = history.map(m => ({ ...m, content: `${m.content} changed` }));
+	const out = retention.apply("s", rewritten, { state: "S", scope: "g" });
+	assert.equal(out.messages.findIndex(m => m.content === "S"), rewritten.length);
+	assert.match(retention.restartNote()!, /restarted 1 time/);
 });
