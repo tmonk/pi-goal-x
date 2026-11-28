@@ -31,6 +31,8 @@ interface GoalDraftSession {
 	targetGoalId?: string;
 	startedAt: string;
 	auditorEnabled: boolean;
+	/** Tool-started revisions must never use headless or environment auto-confirm. */
+	requireConfirmation?: true;
 	/** Tombstone marker: set when the draft is cancelled, confirmed, or replaced. */
 	clearedAt?: string;
 }
@@ -41,6 +43,7 @@ export interface ActiveGoalDraft {
 	targetGoalId?: string;
 	startedAt: string;
 	auditorEnabled: boolean;
+	requireConfirmation?: true;
 	/** E5: formatted questionnaire Q&A to echo in the created-goal report. */
 	questionnaireEcho?: string;
 }
@@ -78,6 +81,7 @@ function sessionOf(draft: ActiveGoalDraft, clearedAt?: string): GoalDraftSession
 		targetGoalId: draft.targetGoalId,
 		startedAt: draft.startedAt,
 		auditorEnabled: draft.auditorEnabled,
+		...(draft.requireConfirmation ? { requireConfirmation: true as const } : {}),
 		...(clearedAt ? { clearedAt } : {}),
 	};
 }
@@ -135,6 +139,7 @@ export function rehydrateDraft(core: DraftRecorder & GoalDiskSync & GoalFocusedG
 		targetGoalId: session.targetGoalId,
 		startedAt: session.startedAt,
 		auditorEnabled: session.auditorEnabled,
+		requireConfirmation: session.requireConfirmation,
 		...(sameDraft ? { questionnaireEcho: live.questionnaireEcho } : {}),
 	});
 }
@@ -164,6 +169,22 @@ function tweakDraftPrompt(topic: string, targetGoal: GoalRecord | undefined): st
 	].join("\n");
 }
 
+type BeginDraftCore = DraftRecorder & GoalClockReset;
+
+function beginDraft(core: BeginDraftCore, ctx: ExtensionContext, mode: GoalDraftMode, topic: string, targetGoal?: GoalRecord, requireConfirmation?: true): void {
+	// Preserve the target's auditor preference when revising it.
+	const auditorEnabled = !(targetGoal?.skipAuditor ?? loadGoalSettings(ctx.cwd).disabled);
+	setActiveDraft(core, { mode, originalTopic: topic, targetGoalId: targetGoal?.id, startedAt: nowIso(), auditorEnabled, requireConfirmation });
+	core.clearContinuationState();
+	core.clearActiveAccounting();
+}
+
+/** Start a tweak without injecting a new user message into the running turn. */
+export function startToolTweakDraft(core: BeginDraftCore, ctx: ExtensionContext, topic: string, target: GoalRecord): string {
+	beginDraft(core, ctx, "tweak", topic, target, true);
+	return tweakDraftPrompt(topic, target) + "\nCall propose_goal_draft to show the revision for confirmation. Do not ask the user to run a command.";
+}
+
 export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionContext, mode: GoalDraftMode, topic: string, targetGoal?: GoalRecord): Promise<void> {
 	const trimmed = topic.trim();
 	const label = mode === "sisyphus" ? t("Sisyphus draft") : mode === "tweak" ? t("Goal tweak draft") : t("Goal draft");
@@ -183,17 +204,7 @@ export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionCo
 		ctx.ui.notify(t("Replacing the active draft with a new {label}.", { label: label.toLowerCase() }), "warning");
 		clearGoalDrafting(core, ctx);
 	}
-	// A tweak confirmation defaults to the target goal's persisted per-goal
-	// auditor setting (skipAuditor); the global `auditor disabled` setting is
-	// only the fallback when the goal has no per-goal value. Confirming a
-	// tweak must never silently re-enable or disable the auditor the user
-	// chose when the goal was created.
-	const auditorEnabled = mode === "tweak"
-		? !(targetGoal?.skipAuditor ?? loadGoalSettings(ctx.cwd).disabled)
-		: !loadGoalSettings(ctx.cwd).disabled;
-	setActiveDraft(core, { mode, originalTopic: trimmed, targetGoalId: targetGoal?.id, startedAt: nowIso(), auditorEnabled });
-	core.clearContinuationState();
-	core.clearActiveAccounting();
+	beginDraft(core, ctx, mode, trimmed, targetGoal);
 	ctx.ui.notify(trimmed
 		? t("{label} started: {topic}. The agent will clarify, propose a goal and tasks where useful, then ask you to confirm.", { label, topic: trimmed.slice(0, 60) })
 		: t("{label} started. The agent will clarify, propose a goal and tasks where useful, then ask you to confirm.", { label }), "info");
