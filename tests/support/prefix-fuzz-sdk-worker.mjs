@@ -14,7 +14,9 @@ import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from '../../extensions/goal.ts';
+import { startMockAnthropic } from './mock-anthropic-cache.mjs';
 
+const API = process.env.API ?? 'openai';
 const seed = Number(process.argv[2] ?? 1);
 const steps = Number(process.argv[3] ?? 25);
 let a = seed >>> 0;
@@ -31,7 +33,7 @@ let core, session, compacting = false, stamp = 0;
 const requests = [];
 const queue = [];
 const behavior = { failNext: 0, delayNext: 0 };
-const server = http.createServer(async (req, res) => {
+const openaiServer = http.createServer(async (req, res) => {
 	let body = ''; for await (const chunk of req) body += chunk;
 	const parsed = JSON.parse(body);
 	requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
@@ -45,7 +47,24 @@ const server = http.createServer(async (req, res) => {
 	else { emit({ role: 'assistant', content: `Step ${requests.length} done.` }); emit({}, 'stop'); }
 	res.end('data: [DONE]\n\n');
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+let server, baseUrl;
+if (API === 'anthropic') {
+	// The mock applies Anthropic's cache rules and reports the cache numbers back in usage.
+	const mock = await startMockAnthropic({ onRequest: async (parsed) => {
+		requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
+		pendingTags.clear();
+		if (behavior.delayNext) { const ms = behavior.delayNext; behavior.delayNext = 0; await delay(ms); }
+		if (behavior.failNext) { behavior.failNext--; return { fail: true }; }
+		const call = queue.shift();
+		return call ? { toolCall: call } : { text: `Step ${requests.length} done.` };
+	} });
+	server = mock.server; baseUrl = mock.url;
+	var cacheModel = mock.model;
+} else {
+	server = openaiServer;
+	await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+	baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+}
 
 /** Why the next request may legitimately not start with the one before. */
 const pendingTags = new Set();
@@ -53,7 +72,7 @@ const pendingTags = new Set();
 let manager = SessionManager.create(cwd, path.join(cwd, 'sessions'));
 const runtime = await ModelRuntime.create({ authPath: path.join(cwd, 'auth'), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
 const model = id => ({ id, name: id, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512 });
-runtime.registerProvider('fixture', { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, api: 'openai-completions', apiKey: 'fixture', models: [model('fixture'), model('fixture2')] });
+runtime.registerProvider('fixture', { baseUrl, api: API === 'anthropic' ? 'anthropic-messages' : 'openai-completions', apiKey: 'fixture', models: [model('fixture'), model('fixture2')] });
 
 async function openSession(sessionManager, modelId = 'fixture') {
 	const loader = new DefaultResourceLoader({ cwd, agentDir: cwd, noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true, extensionFactories: [pi => {
@@ -159,8 +178,12 @@ await settle();
 
 // Every request must start with the one before it, except after the few things that rewrite the history.
 const REWRITES = new Set(['compact', 'tree', 'model']);
-const view = r => ({ tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) });
-let prev, breaks = 0, checked = 0;
+const strip = value => JSON.parse(JSON.stringify(value, (key, v) => key === 'cache_control' ? undefined : v));
+const view = r => API === 'anthropic'
+	? { tools: JSON.stringify(strip(r.tools)), system: JSON.stringify(strip(r.system)), msgs: r.messages.map(m => JSON.stringify(strip(m))) }
+	: { tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) };
+let prev, breaks = 0, checked = 0, lost = 0, lostWorst = 0, lostRequests = 0;
+const usages = API === 'anthropic' ? cacheModel.requests : [];
 for (const [i, r] of requests.entries()) {
 	if (r.compaction) continue;
 	const v = view(r);
@@ -181,7 +204,8 @@ for (const [i, r] of requests.entries()) {
 	}
 	prev = v;
 }
-console.log(JSON.stringify({ passed: true, seed, requests: requests.length, checked, allowedBreaks: breaks, ops: log.map(x => x.split(":")[1]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) }));
+if (process.env.SHOW) for (const u of usages) console.error(u.total, JSON.stringify(u.breakpoints), u.usage.cache_read_input_tokens, u.usage.cache_creation_input_tokens, u.usage.input_tokens);
+console.log(JSON.stringify({ passed: true, api: API, lostTokens: lost, lostRequests, lostWorst, seed, requests: requests.length, checked, allowedBreaks: breaks, ops: log.map(x => x.split(":")[1]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) }));
 await session.dispose?.();
 server.close();
 process.exit(0);

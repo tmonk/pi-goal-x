@@ -66,6 +66,9 @@ export const MAX_RETAINED_POINTERS = 200;
 /** Said once at the top of every policy block that follows an earlier one. */
 export const POLICY_SUPERSEDED_NOTE = "[This is the current goal policy. It supersedes every earlier [PI GOAL …] block above; follow only this one.]";
 
+/** Sent while a draft or a hidden reminder is in charge, so the blocks already sent stay in place. */
+export const GOAL_ON_HOLD_STATE = "[PI GOAL ON HOLD]\nThe goal is on hold. Ignore every earlier [PI GOAL …] block and task list above until a new goal policy block arrives.";
+
 /** Sent when no goal is in force, so the blocks already sent stay in place. */
 export const GOAL_ENDED_STATE = "[PI GOAL ENDED]\nNo goal is active now. Ignore every earlier [PI GOAL …] block and task list above; they belong to goals that are over.";
 
@@ -73,7 +76,7 @@ export const GOAL_ENDED_STATE = "[PI GOAL ENDED]\nNo goal is active now. Ignore 
 /** Sent when a new goal has no task list, so the earlier goal's list above stops counting. */
 export const TASK_LIST_NONE = "[PI TASK LIST: none for the current goal. Ignore every task list above.]";
 
-export const POLICY_RECENCY_NOTE = "Only the latest goal policy block above applies; earlier goal policy blocks are superseded.";
+export const POLICY_RECENCY_NOTE = "Only the latest goal policy block above applies, or the block a later [PI GOAL RESTORED] line points to; other goal policy blocks are superseded.";
 
 /** Upper bound on concurrently tracked sessions (parent plus isolated runs). */
 const MAX_TRACKED_SESSIONS = 16;
@@ -323,15 +326,13 @@ export class LiveTailRetention {
 		const scope = fresh.scope ?? session.lastFresh?.scope;
 		let switchedGoal = false;
 		if (session.lastFresh !== undefined) {
-			if (session.interim && !fresh.interim) {
-				// A stand-in may have told the model to ignore the task list above. Send it again.
-				session.lastFresh = { ...session.lastFresh, counters: undefined, countersState: undefined };
-			} else if (session.lastFresh.scope !== scope) {
-				// Another goal: its policy block says it supersedes the earlier ones, so
-				// nothing is dropped. Its task list is sent again, or marked empty below.
-				switchedGoal = true;
-				session.lastFresh = { ...session.lastFresh, counters: undefined, countersState: undefined };
-			}
+			// A stand-in may have told the model to ignore the task list above, so send it again.
+			const afterStandIn = session.interim && !fresh.interim;
+			// Another goal: its policy block says it supersedes the earlier ones, so
+			// nothing is dropped. Its task list is sent again, or marked empty below.
+			// This holds after a stand-in too, or the old goal's list would be the only one.
+			if (session.lastFresh.scope !== scope) switchedGoal = true;
+			if (afterStandIn || switchedGoal) session.lastFresh = { ...session.lastFresh, counters: undefined, countersState: undefined };
 		}
 		// A task list that disappears under the same policy it was sent with
 		// would leave the old list in history with nothing to supersede it. Under
@@ -422,7 +423,11 @@ export class LiveTailRetention {
 			// back to the block already in history. Repeating it would add its full size
 			// every time and hit the block limit after a few cycles, which resets the prefix.
 			const earlier = session.tails.find(tail => tail.kind === "goal-state" && tail.state === fresh.state);
-			if (earlier) append(`[PI GOAL RESTORED] The goal policy above that begins "${fresh.state.split("\n", 1)[0]}" is in force again, unchanged. Follow it; the goal policy blocks after it no longer apply.`, "goal-pointer");
+			if (earlier) {
+				// Name the block by its number and its own first line: several blocks of one goal can begin alike.
+				const number = session.tails.filter(tail => tail.kind === "goal-state").indexOf(earlier) + 1;
+				append(`[PI GOAL RESTORED] Goal policy block #${number} above, the one that begins "${fresh.state.split("\n", 1)[0]}", is in force again, unchanged. Follow it; the goal policy blocks after it no longer apply.`, "goal-pointer");
+			}
 			else append(session.tails.some(tail => tail.kind !== "goal-counters") ? `${POLICY_SUPERSEDED_NOTE}\n${fresh.state}` : fresh.state, "goal-state", fresh.state);
 		}
 		if (changed.counters) append(fresh.counters!, "goal-counters");
@@ -447,7 +452,8 @@ export class LiveTailRetention {
 	private track(sessionKey: string, session: SessionRetention): void {
 		if (this.sessions.size >= MAX_TRACKED_SESSIONS) {
 			const oldest = this.sessions.keys().next();
-			if (!oldest.done) this.sessions.delete(oldest.value);
+			// What was saved for it goes too, so a later start writes a full set after a reset.
+			if (!oldest.done) { this.sessions.delete(oldest.value); this.saved.delete(oldest.value); }
 		}
 		this.sessions.set(sessionKey, session);
 	}
@@ -499,6 +505,12 @@ export class LiveTailRetention {
 	clear(sessionKey?: string): void {
 		if (sessionKey === undefined) { this.sessions.clear(); this.saved.clear(); }
 		else this.sessions.delete(sessionKey);
+	}
+
+	/** Forget the sessions whose key matches, and leave every other session in the process alone. */
+	clearMatching(matches: (sessionKey: string) => boolean): void {
+		for (const key of [...this.sessions.keys()]) if (matches(key)) this.sessions.delete(key);
+		for (const key of [...this.saved.keys()]) if (matches(key)) this.saved.delete(key);
 	}
 
 	private generations = 0;

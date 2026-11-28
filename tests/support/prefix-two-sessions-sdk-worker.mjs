@@ -50,9 +50,11 @@ async function open(name, modelId) {
 	await holder.session.bindExtensions({});
 	return holder;
 }
-const sessions = [await open('one', 'one'), await open('two', 'two')];
+// The second session opens part-way, while the first one has blocks in its history.
+const sessions = [await open('one', 'one')];
 const log = [];
 for (let step = 0; step < 18; step++) {
+	if (step === 6) sessions.push(await open('two', 'two'));
 	const s = pick(sessions);
 	const action = pick(['prompt', 'prompt', 'goal', 'pause', 'resume', 'tasks', 'complete']);
 	log.push(`${step}:${s.name}:${action}`);

@@ -147,12 +147,15 @@ test("hideUnfocusedPrompt takes effect on the next request after a settings chan
 
 		writeFileSync(settingsPath, JSON.stringify({ autoSelectSingleGoal: false, disabled: true, hideUnfocusedPrompt: true }));
 		invalidateGoalSettingsCache();
-		assert.equal(hasUnfocusedReminder(await harness.handlers.get("context_with_system")?.({ messages: [] }, harness.ctx)), false, "true hides it");
+		// The reminder already sent stays in history so the cache holds; a hold block says to set it aside.
+		const hidden = await harness.handlers.get("context_with_system")?.({ messages: [] }, harness.ctx);
+		assert.match(JSON.stringify(hidden), /\[PI GOAL ON HOLD\]/, "true sets it aside");
 
 		writeFileSync(settingsPath, JSON.stringify({ autoSelectSingleGoal: false, disabled: true, hideUnfocusedPrompt: false }));
 		invalidateGoalSettingsCache();
 		const restored = await harness.handlers.get("context_with_system")?.({ messages: [] }, harness.ctx);
-		assert.match(restored?.messages?.at(-1)?.content ?? "", /\[PI GOAL UNFOCUSED\]/, "false restores it");
+		// The reminder is still in history, so a pointer brings it back instead of repeating it.
+		assert.match(JSON.stringify(restored), /\[PI GOAL RESTORED\].*\[PI GOAL UNFOCUSED\]/, "false restores it");
 	} finally {
 		invalidateGoalSettingsCache();
 		fixture.cleanup();

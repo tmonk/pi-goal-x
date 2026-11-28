@@ -41,6 +41,17 @@ for (const seed of [4, 9]) {
 	});
 }
 
+// The same walk against a mock of Anthropic's cache (tests/support/mock-anthropic-cache.mjs): it applies the real
+// rules (breakpoints, 20-block lookback, minimum size, TTL) and the worker checks the cache_read_input_tokens it reports.
+for (const seed of [4, 9]) {
+	test(`real SDK against the Anthropic cache model, seed ${seed}: what one request cached the next one reads`, { timeout: 120000 }, async () => {
+		const result = await run({ API: "anthropic" }, support("prefix-fuzz-sdk-worker.mjs"), [String(seed), "25"]);
+		assert.equal(result.passed, true);
+		assert.equal(result.api, "anthropic");
+		assert.ok(result.checked >= 10);
+	});
+}
+
 test("real SDK, two sessions in one process keep their own prefixes", { timeout: 120000 }, async () => {
 	const result = await run({}, support("prefix-two-sessions-sdk-worker.mjs"), ["3"]);
 	assert.equal(result.passed, true);

@@ -114,5 +114,6 @@ export function restoreLiveTails(retention: LiveTailRetention, key: string, mode
 	if (tails.some(tail => hashes[tail.anchorIndex] !== tail.prefixHash)) return;
 	const state: RetainedState = { tails: tails.map(({ prefixHash: _hash, ...tail }) => tail), generation: 0, lastFresh, interim };
 	retention.adopt(key, state, base);
-	retention.saved.set(key, JSON.stringify(state));
+	// Keep what is now live (with its new generation), so the next save sees no change.
+	retention.saved.set(key, JSON.stringify(retention.exportState(key) ?? state));
 }

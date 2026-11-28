@@ -17,6 +17,13 @@ All notable changes to pi-goal-x are documented here.
 - A message that could not be copied for the history check (a class instance in a tool result, for example) made every request look rewritten and reset the goal blocks each time. It is now compared by a hash of its JSON.
 - A host that gives no session id now gets the same retained blocks as one that does, keyed by its session object. Before, nothing was kept and each request broke the prefix.
 - The busiest session is no longer the first one dropped when many session and model combinations have been seen.
+- Starting another session in the same process (an SDK host with two sessions, for example) wiped the first session's retained goal blocks, so its next request lost the cache from the first block on. A start now forgets only its own conversation.
+- A restart, `/resume` or `/tree` move rewrote every saved goal block into the session file even when nothing had changed (up to about 24 KiB each time). Restoring now keeps what is live, so only real changes are saved.
+- After a stale checkpoint or an unfocused reminder, a switch to a goal without tasks left the old goal's task list as the only one in history. It is now voided like a direct switch.
+- The `[PI GOAL RESTORED]` pointer named a policy only by its first line, which every policy of one goal shares, so after a tweak it could point at the outdated block. It now names the block by number.
+- Opening a goal draft while a goal was active (or hiding the unfocused reminder) dropped every retained block and lost the cache. The blocks now stay and a `[PI GOAL ON HOLD]` block says to set them aside, as the docs already said.
+- A session pushed out of the tracked set no longer keeps its saved-state record, so its next start writes a full, clean set.
+- Tests: `tests/support/mock-anthropic-cache.mjs` models Anthropic's cache (breakpoints, 20-block lookback, 1024-token minimum, 5-minute and 1-hour lifetimes, hits renewing them) and reports `cache_read_input_tokens` and `cache_creation_input_tokens`. Real SDK sessions run against it, in random walks, and assert that what one request cached the next one reads.
 
 ## [0.35.3] — 2026-11-26
 
