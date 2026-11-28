@@ -24,3 +24,9 @@
 - Found: the history check reset the goal blocks whenever any earlier message differed from the last request, so an extension that edits the newest message each request moved the blocks to the end every time. Fixed: the same message with new text (same role and time) keeps them in place; more than two edits, a missing time, or a different message still resets.
 - Added: the retention records each restart with its reason, shown in `/goal-status verbose` and in the cache-drop warning.
 - Tested with real SDK sessions: the Anthropic API with thinking blocks (simulated 20-block lookback, breakpoints stay on reusable blocks), task-list churn in tool loops, and a second extension editing the newest message.
+
+## Round 5 (random testing)
+- Added `tests/goal-cache-fuzz.test.ts`: random walks over history changes, goal states, other extensions' edits, restarts and several sessions, with rules checked on every request (real messages untouched, no block inside a tool call and its result, the newest block is the current one, blocks do not move without a rewrite, a restart gives the same request as no restart). Fails when the tolerance, the generation counter or the leading reset is removed.
+- Added real-SDK random walks (`prefix-fuzz-sdk-worker.mjs`: aborts, provider errors, steering, model switches, compaction, tree moves, restarts, an editing extension) and two sessions in one process.
+- Fixed three saving bugs the walks found (see CHANGELOG).
+- Not done: a live check against the real API. It needs an API key, which this environment does not have; `/goal-status verbose` shows the provider's own cache numbers.

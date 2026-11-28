@@ -117,12 +117,15 @@ interface RetainedTail {
 /** The retained blocks without the copies used for comparing, so they can be saved. */
 export interface RetainedState {
 	tails: Array<{ anchorIndex: number; content: string; kind: LiveTailKind; state?: string }>;
+	/** Changes whenever the blocks were dropped, so the same blocks added again on other history are not taken for the old ones. */
+	generation: number;
 	lastFresh: { state: string; counters: string | undefined; countersState: string | undefined; scope: string | undefined };
 	interim: boolean;
 }
 
 interface SessionRetention {
 	tails: RetainedTail[];
+	generation: number;
 	lastFresh: { state: string; counters: string | undefined; countersState: string | undefined; scope: string | undefined } | undefined;
 	/** The request-only text sent last, so the explicit-cache marker can skip it. */
 	lastEphemeral: string | undefined;
@@ -148,7 +151,7 @@ type Snapshot = unknown;
  * call. Empty when the message has no time, because then nothing separates it
  * from another message of the same role.
  */
-function identityOf(message: unknown): string {
+export function identityOf(message: unknown): string {
 	const record = asRecord(message);
 	if (typeof record?.timestamp !== "number") return "";
 	return [record.role, record.timestamp, record.customType, record.toolCallId].map(part => (typeof part === "string" || typeof part === "number" ? String(part) : "")).join("|");
@@ -303,11 +306,12 @@ export class LiveTailRetention {
 		// Map order is insertion order, so move a session to the end each time it is
 		// used. Otherwise the busiest session is the oldest one and gets evicted first.
 		if (session) { this.sessions.delete(sessionKey); this.sessions.set(sessionKey, session); }
-		if (!session) this.track(sessionKey, session = { tails: [], lastFresh: undefined, lastEphemeral: undefined, baseSnapshots: [], baseIdentities: [], interim: false });
+		if (!session) this.track(sessionKey, session = { tails: [], generation: ++this.generations, lastFresh: undefined, lastEphemeral: undefined, baseSnapshots: [], baseIdentities: [], interim: false });
 		const reset = (why: string) => {
 			// The very first request has nothing to drop, so it is not a restart.
 			if (session!.tails.length > 0 || session!.lastFresh !== undefined) this.noteReset(why);
 			session!.tails = [];
+			session!.generation = ++this.generations;
 			session!.lastFresh = undefined;
 			session!.baseSnapshots = [];
 			session!.baseIdentities = [];
@@ -459,6 +463,7 @@ export class LiveTailRetention {
 		if (!session?.lastFresh) return undefined;
 		return {
 			tails: session.tails.map(tail => ({ anchorIndex: tail.anchorIndex, content: tail.content, kind: tail.kind, ...(tail.state === undefined ? {} : { state: tail.state }) })),
+			generation: session.generation,
 			lastFresh: { ...session.lastFresh },
 			interim: session.interim,
 		};
@@ -469,6 +474,7 @@ export class LiveTailRetention {
 		const snapshots = base.map(snapshotMessage);
 		const identities = base.map(identityOf);
 		this.track(sessionKey, {
+			generation: ++this.generations,
 			tails: state.tails.map(tail => ({ ...tail, anchorIdentity: tail.anchorIndex > 0 ? identities[tail.anchorIndex - 1] ?? null : null })),
 			lastFresh: { ...state.lastFresh },
 			lastEphemeral: undefined,
@@ -495,6 +501,7 @@ export class LiveTailRetention {
 		else this.sessions.delete(sessionKey);
 	}
 
+	private generations = 0;
 	private requests = 0;
 	private restarts = 0;
 	private lastRestart: { why: string; request: number } | undefined;
@@ -509,6 +516,10 @@ export class LiveTailRetention {
 	 * verbose status. Each drop moves the cached prefix, so this is the first thing
 	 * to look at when the provider reports cache misses.
 	 */
+	restartInfo(): { count: number; last: string | undefined } {
+		return { count: this.restarts, last: this.lastRestart?.why };
+	}
+
 	restartNote(): string | undefined {
 		if (!this.lastRestart) return this.requests > 0 ? `Goal blocks kept in place for all ${this.requests} requests` : undefined;
 		return `Goal blocks restarted ${this.restarts} time${this.restarts === 1 ? "" : "s"} in ${this.requests} requests; last on request ${this.lastRestart.request}: ${this.lastRestart.why}`;

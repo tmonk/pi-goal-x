@@ -1,5 +1,5 @@
 import { hash } from "node:crypto";
-import type { LiveTailRetention, RetainedState } from "./goal-live-retention.ts";
+import { POLICY_SUPERSEDED_NOTE, identityOf, type LiveTailRetention, type RetainedState } from "./goal-live-retention.ts";
 
 /**
  * Saves the retained goal blocks with the session, so that a restart or /resume
@@ -16,14 +16,27 @@ export const LIVE_RETENTION_ENTRY = "pi-goal-live-tails";
 type Saved = RetainedState["tails"][number];
 type Fresh = RetainedState["lastFresh"];
 
+/**
+ * A policy block is saved as its text and a flag for the note in front of it, a
+ * counters block as its text. The last state seen is saved as short hashes of
+ * texts that are already in the saved blocks, so nothing is written twice.
+ */
 type Op =
 	| { v: 1; model: string; op: "reset" }
-	| { v: 1; model: string; op: "tail"; prefixHash: string } & Saved
-	| { v: 1; model: string; op: "fresh"; lastFresh: Fresh; interim: boolean };
+	| { v: 1; model: string; op: "tail"; prefixHash: string; anchorIndex: number; kind: Saved["kind"]; text: string; noted?: true }
+	| { v: 1; model: string; op: "fresh"; state: string; counters?: string; countersState?: string; scope?: string; interim: boolean };
 
+const short = (text: string): string => hash("sha256", text, "base64").slice(0, 16);
+
+/**
+ * A message counts by who it is (role and time), the way the live check treats it, so
+ * a note another extension adds to it does not stop the blocks from coming back. A
+ * message with no time counts by its whole content.
+ */
 const messageHash = (message: unknown): string => {
 	try {
-		return hash("sha256", JSON.stringify(message) ?? "", "base64");
+		const identity = identityOf(message);
+		return hash("sha256", identity !== "" ? `id:${identity}` : JSON.stringify(message) ?? "", "base64");
 	} catch {
 		return "";
 	}
@@ -49,15 +62,25 @@ export function saveLiveTails(retention: LiveTailRetention, key: string, model: 
 		retention.saved.delete(key);
 	} else {
 		let common = 0;
+		// With nothing known, the session may still hold blocks an earlier process saved and could not restore.
+		// They must not mix with these, so say so first.
+		if (!known) ops.push({ v: 1, model, op: "reset" });
 		if (known) while (common < known.tails.length && common < now.tails.length && sameTail(known.tails[common]!, now.tails[common]!)) common++;
-		if (known && common < known.tails.length) { ops.push({ v: 1, model, op: "reset" }); common = 0; }
+		if (known && (common < known.tails.length || known.generation !== now.generation)) { ops.push({ v: 1, model, op: "reset" }); common = 0; }
 		const fresh = now.tails.slice(common);
 		if (fresh.length) {
 			const hashes = prefixHashes(base, Math.max(...fresh.map(tail => tail.anchorIndex)));
-			for (const tail of fresh) ops.push({ v: 1, model, op: "tail", prefixHash: hashes[tail.anchorIndex] ?? "", ...tail });
+			for (const tail of fresh) {
+				const policy = tail.kind === "goal-state" && tail.state !== undefined;
+				const noted = policy && tail.content !== tail.state;
+				ops.push({ v: 1, model, op: "tail", prefixHash: hashes[tail.anchorIndex] ?? "", anchorIndex: tail.anchorIndex, kind: tail.kind, text: policy ? tail.state! : tail.content, ...(noted ? { noted: true as const } : {}) });
+			}
 		}
 		const freshState = JSON.stringify([now.lastFresh, now.interim]);
-		if (ops.length || freshState !== JSON.stringify([known?.lastFresh, known?.interim])) ops.push({ v: 1, model, op: "fresh", lastFresh: now.lastFresh, interim: now.interim });
+		if (ops.length || freshState !== JSON.stringify([known?.lastFresh, known?.interim])) {
+			const last = now.lastFresh;
+			ops.push({ v: 1, model, op: "fresh", state: short(last.state), ...(last.counters === undefined ? {} : { counters: short(last.counters) }), ...(last.countersState === undefined ? {} : { countersState: short(last.countersState) }), ...(last.scope === undefined ? {} : { scope: last.scope }), interim: now.interim });
+		}
 		retention.saved.set(key, JSON.stringify(now));
 	}
 	for (const op of ops) append(LIVE_RETENTION_ENTRY, op);
@@ -72,18 +95,24 @@ export function restoreLiveTails(retention: LiveTailRetention, key: string, mode
 	});
 	if (!ops.length) return;
 	let tails: Array<Saved & { prefixHash: string }> = [];
-	let lastFresh: Fresh | undefined;
-	let interim = false;
+	let last: Extract<Op, { op: "fresh" }> | undefined;
 	for (const op of ops) {
-		if (op.op === "reset") { tails = []; lastFresh = undefined; interim = false; }
-		else if (op.op === "fresh") { lastFresh = op.lastFresh; interim = op.interim; }
-		else { const { v: _v, model: _model, op: _op, ...tail } = op; tails.push(tail); }
+		if (op.op === "reset") { tails = []; last = undefined; }
+		else if (op.op === "fresh") last = op;
+		else tails.push({ anchorIndex: op.anchorIndex, kind: op.kind, prefixHash: op.prefixHash, content: op.kind === "goal-state" && op.noted ? `${POLICY_SUPERSEDED_NOTE}\n${op.text}` : op.text, ...(op.kind === "goal-state" ? { state: op.text } : {}) });
 	}
+	// The last state is named by hashes of texts the saved blocks already hold.
+	const texts = new Map<string, string>();
+	for (const tail of tails) texts.set(short(tail.kind === "goal-state" ? tail.state! : tail.content), tail.kind === "goal-state" ? tail.state! : tail.content);
+	const lastFresh: Fresh | undefined = last && texts.has(last.state) && (last.counters === undefined || texts.has(last.counters)) && (last.countersState === undefined || texts.has(last.countersState))
+		? { state: texts.get(last.state)!, counters: last.counters === undefined ? undefined : texts.get(last.counters), countersState: last.countersState === undefined ? undefined : texts.get(last.countersState), scope: last.scope }
+		: undefined;
+	const interim = last?.interim ?? false;
 	// Only the blocks still standing have to match the history.
 	if (!lastFresh || !tails.length || tails.some(tail => tail.anchorIndex > base.length)) return;
 	const hashes = prefixHashes(base, Math.max(...tails.map(tail => tail.anchorIndex)));
 	if (tails.some(tail => hashes[tail.anchorIndex] !== tail.prefixHash)) return;
-	const state: RetainedState = { tails: tails.map(({ prefixHash: _hash, ...tail }) => tail), lastFresh, interim };
+	const state: RetainedState = { tails: tails.map(({ prefixHash: _hash, ...tail }) => tail), generation: 0, lastFresh, interim };
 	retention.adopt(key, state, base);
 	retention.saved.set(key, JSON.stringify(state));
 }

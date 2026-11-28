@@ -14,6 +14,7 @@
     "./tests/goal-bounded-state.test.ts",
     "./tests/goal-budget.test.ts",
     "./tests/goal-cache-correctness.test.ts",
+    "./tests/goal-cache-fuzz.test.ts",
     "./tests/goal-cache-lifecycle.test.ts",
     "./tests/goal-cache-regression.test.ts",
     "./tests/goal-cache-simulation.test.ts",
