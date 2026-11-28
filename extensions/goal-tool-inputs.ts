@@ -62,11 +62,7 @@ export function normalizeTaskProgress(input: unknown): Result {
 	return {ok: true, updates, batch: true};
 }
 
-export const GOAL_UPDATE_STATUSES = ["complete", "blocked", "paused", "revise", "archive"] as const;
-
 type GoalUpdatePlan =
-	| {action: "archive"}
-	| {action: "revise"; reason: string}
 	| {action: "complete"; completionSummary?: string}
 	| {action: "blocked"; reason: string; attemptedActions: string[]}
 	| {action: "paused"; reason: string; suggestedAction?: string}
@@ -85,7 +81,7 @@ export function planUpdateGoal(input: unknown): {ok: true; plan: GoalUpdatePlan}
 		if (value.trim()) strings[key] = value;
 	}
 	const status = strings.status;
-	if (status && !(GOAL_UPDATE_STATUSES as readonly string[]).includes(status)) return fail(`status must be one of: ${GOAL_UPDATE_STATUSES.join(", ")}.`);
+	if (status && !["complete", "blocked", "paused"].includes(status)) return fail("status must be complete, blocked, or paused.");
 	const rawActions = input.attempted_actions;
 	if (rawActions !== undefined && (!Array.isArray(rawActions) || rawActions.length > 8 || rawActions.some(a => typeof a !== "string" || a.length > 240))) return fail("attempted_actions must contain at most eight strings of at most 240 characters.");
 	const attemptedActions: string[] = (rawActions ?? []).filter((action: string) => action.trim());
@@ -108,14 +104,11 @@ export function planUpdateGoal(input: unknown): {ok: true; plan: GoalUpdatePlan}
 	}
 	if (status && continuation) return fail("status conflicts with continuation.wait. Choose one action; a payload-free ready may accompany status as filler.");
 	if (!status && !continuation) return fail("Provide one lifecycle status or continuation.");
-	const allowed = status === "complete" ? ["completion_summary"] : status === "blocked" ? ["reason", "attempted_actions"] : status === "paused" ? ["reason", "suggested_action"] : status === "revise" ? ["reason"] : [];
+	const allowed = status === "complete" ? ["completion_summary"] : status === "blocked" ? ["reason", "attempted_actions"] : status === "paused" ? ["reason", "suggested_action"] : [];
 	const supplied = [...Object.keys(strings).filter(key => key !== "status"), ...(attemptedActions.length ? ["attempted_actions"] : [])];
 	const conflicts = supplied.filter(key => !allowed.includes(key));
 	if (conflicts.length) return fail(`${status ? `status=${status}` : "continuation"} conflicts with ${conflicts.join(", ")}. Use only the fields for that action; empty strings and arrays may remain filler.`);
 	if ((status === "blocked" || status === "paused") && !strings.reason) return fail(`update_goal({ status: "${status}" }) requires a "reason" describing why work cannot continue.`);
-	if (status === "revise" && !strings.reason) return fail('update_goal({ status: "revise" }) requires a "reason" describing the requested change.');
-	if (status === "archive") return {ok: true, plan: {action: "archive"}};
-	if (status === "revise") return {ok: true, plan: {action: "revise", reason: strings.reason!}};
 	if (continuation) return {ok: true, plan: {action: "continuation", continuation}};
 	if (status === "blocked") return {ok: true, plan: {action: "blocked", reason: strings.reason!, attemptedActions}};
 	if (status === "paused") return {ok: true, plan: {action: "paused", reason: strings.reason!, suggestedAction: strings.suggested_action}};
