@@ -502,3 +502,35 @@ test("runGoalCompletionAuditor has no tool call or time limit unless one is set"
 		fs.rmSync(cwd, { recursive: true, force: true });
 	}
 });
+
+test("with project resources on, the auditor gets a loader built from the real settings and starts its extensions (#196)", async () => {
+	const cwd = tempDir("pi-goal-auditor-project-");
+	try {
+		const modelRegistry = { runtime: {}, find: () => undefined, getAvailable: () => [] };
+		for (const projectResources of [false, true]) {
+			let captured: any;
+			let bound = 0;
+			await runGoalCompletionAuditor({
+				ctx: { cwd, model: undefined, modelRegistry } as any,
+				goal: goal(),
+				detailedSummary: "test",
+				settings: { auditorProjectResources: projectResources } as any,
+				createSession: async (opts: any) => {
+					captured = opts;
+					return { session: { abort: () => {}, subscribe: () => () => {}, prompt: async () => {}, bindExtensions: async () => { bound++; } } } as any;
+				},
+			});
+			assert.equal("resourceLoaderOptions" in captured, false, "the SDK has no such option");
+			assert.match(captured.resourceLoader.getSystemPrompt(), /read-only completion auditor/);
+			assert.equal(bound, projectResources ? 1 : 0);
+			if (projectResources) {
+				assert.equal(captured.resourceLoader.reloaded, true);
+				assert.equal(captured.resourceLoader.options.settingsManager.fromDisk, true, "packages come from the settings files, not an empty in-memory manager");
+			} else {
+				assert.equal(captured.resourceLoader.options, undefined, "the default loader is the empty one");
+			}
+		}
+	} finally {
+		fs.rmSync(cwd, { recursive: true, force: true });
+	}
+});

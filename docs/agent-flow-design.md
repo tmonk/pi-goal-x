@@ -132,6 +132,14 @@ paused with the error as the reason. Details are in
    objective, the claim and goal metadata, can use `read`, `grep`, `find`,
    `ls` and `bash`, and must end with `<approved/>` or `<disapproved/>`. An
    error, abort or missing marker rejects.
+
+   The auditor runs in a separate session that loads no extensions by
+   default. That keeps our own tools out of it, but it also means a
+   permission extension in the main session does not apply to it, and the
+   auditor can read any file its `bash` can reach. This is not a sandbox. Turn
+   on `auditorProjectResources` (or `oracle.projectResources` for the Oracle) to
+   load the same packages and extensions as the main session, and they get
+   their session start event.
 4. The verdict is shown and recorded as `audit_result`. A rejection leaves the
    goal open and its objections are put in later prompts.
 5. On approval the goal is marked complete in memory and archived at

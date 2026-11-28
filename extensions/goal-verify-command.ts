@@ -16,7 +16,7 @@ import { resolveAgentDir } from "./settings/files.ts";
  */
 
 const COMMAND_RE = /verify command:\s*`([^`\n]+)`/i;
-export const VERIFY_TIMEOUT_MS = 5 * 60_000;
+const VERIFY_TIMEOUT_MS = 5 * 60_000;
 const OUTPUT_TAIL_CHARS = 2000;
 
 export function extractVerifyCommand(contract: string | undefined): string | undefined {
@@ -61,7 +61,7 @@ export function trustVerifyCommand(cwd: string, contract: string | undefined): v
 	}
 }
 
-export interface VerifyResult {
+interface VerifyResult {
 	ok: boolean;
 	exitCode: number | null;
 	timedOut: boolean;

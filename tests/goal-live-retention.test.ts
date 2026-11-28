@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveTailRetention, MAX_RETAINED_COUNTER_BYTES, MAX_RETAINED_LIVE_TAILS, MAX_RETAINED_POLICY_BLOCKS, POLICY_RECENCY_NOTE, POLICY_SUPERSEDED_NOTE, TASK_LIST_NONE } from "../extensions/goal-live-retention.ts";
+import { contents, msg } from "./support/retention-helpers.ts";
 
-const msg = (role: string, content: string, timestamp: number): any => ({ role, content, timestamp });
-const contents = (messages: any[]): string[] => messages.map(message => message.content);
 
 test("retained tails make each request a literal prefix of the next", () => {
 	const retention = new LiveTailRetention();

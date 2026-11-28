@@ -13,23 +13,12 @@ import { stabilizationHarness } from "./support/stabilization-utils.ts";
 import { createExtensionHarness } from "./support/extension-harness.ts";
 import { tempDir } from "./support/fs.ts";
 import { hasActiveDraft } from "../extensions/goal-drafting.ts";
+import { contents, forgetSharedRetention, msg, sharedPrefix } from "./support/retention-helpers.ts";
 
-/** What a new process starts with: nothing retained in memory. */
-const forgetSharedRetention = () => { delete (globalThis as any)[Symbol.for("pi-goal-x.liveRetention")]; };
 import { GOAL_ENDED_STATE, TASK_LIST_NONE, LiveTailRetention, MAX_RETAINED_LIVE_TAILS } from "../extensions/goal-live-retention.ts";
 import { saveLiveTails, restoreLiveTails } from "../extensions/goal-live-persist.ts";
 
 const ENDED = { state: GOAL_ENDED_STATE, interim: true, onlyIfSent: true };
-const msg = (role: string, content: string, timestamp: number): any => ({ role, content, timestamp });
-const contents = (messages: any[]): string[] => messages.map(message => message.content);
-
-/** How many messages the two requests share from the start. */
-function sharedPrefix(a: unknown[], b: unknown[]): number {
-	let i = 0;
-	while (i < a.length && i < b.length && JSON.stringify(a[i]) === JSON.stringify(b[i])) i++;
-	return i;
-}
-
 /** The request-only last block may change; everything before it must stay. */
 function assertPrefixKept(before: unknown[], after: unknown[], what: string): void {
 	assert.ok(sharedPrefix(before, after) >= before.length - 1, `${what}: the earlier request is no longer a prefix (${sharedPrefix(before, after)} of ${before.length} shared)`);
