@@ -42,6 +42,7 @@ const autoApi = API === 'google' ? 'google-generative-ai' : 'openai-completions'
 const cacheUsage = parsed => {
 	if (!autoModel) return { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 };
 	const { record } = autoModel.process({ key: parsed.prompt_cache_key ?? '', atoms: atomsOf(autoApi, parsed) });
+	requests.at(-1).auto = record; // a request the server rejects never reaches the model, so match by request, not by position
 	return { prompt_tokens: record.total, completion_tokens: 10, total_tokens: record.total + 10, ...(API === 'deepseek' ? { prompt_cache_hit_tokens: record.read, prompt_cache_miss_tokens: record.total - record.read } : { prompt_tokens_details: { cached_tokens: record.read } }) };
 };
 const openaiServer = http.createServer(async (req, res) => {
@@ -203,7 +204,6 @@ const view = r => API === 'google' ? googleView(r) : API === 'anthropic'
 	: { tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) };
 let prev, breaks = 0, checked = 0, lost = 0, lostWorst = 0, lostRequests = 0;
 const usages = API === 'anthropic' ? cacheModel.requests : [];
-const autoRecords = autoModel?.requests ?? [];
 let autoChecked = 0;
 for (const [i, r] of requests.entries()) {
 	if (r.compaction) continue;
@@ -221,12 +221,12 @@ for (const [i, r] of requests.entries()) {
 			const needed = stamped >= 0 ? stamped : prev.msgs.length - 1;
 			assert.ok(shared >= needed, `${where} stopped matching the request before at message ${shared} of ${prev.msgs.length}: ${prev.msgs[shared]?.slice(0, 160)}\n${log.join(' ')}`);
 			checked++;
-			if (autoModel && autoRecords[i] && autoRecords[i - 1]) {
+			if (autoModel && r.auto && requests[i - 1].auto) {
 				// What the request before sent, up to the messages this one must still share, is read back in whole steps.
 				const prefix = [v.tools, v.system, ...prev.msgs.slice(0, needed)].join('\n');
 				const tokens = Math.floor(prefix.length / autoModel.charsPerToken);
 				const expected = tokens < autoModel.minTokens ? 0 : autoModel.minTokens + autoModel.increment * Math.floor((tokens - autoModel.minTokens) / autoModel.increment);
-				assert.ok(autoRecords[i].read >= expected, `${where}: the cache read ${autoRecords[i].read} tokens, but the first ${needed} messages (${expected} tokens) match the request before\n${log.join(' ')}`);
+				assert.ok(r.auto.read >= expected, `${where}: the cache read ${r.auto.read} tokens, but the first ${needed} messages (${expected} tokens) match the request before\n${log.join(' ')}`);
 				autoChecked++;
 			}
 			if (API === 'anthropic' && usages[i] && usages[i - 1]) {
