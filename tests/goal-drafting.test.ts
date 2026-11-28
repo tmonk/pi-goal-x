@@ -1396,7 +1396,8 @@ test("a draft hides the goal block that asks for update_goal", async () => {
 		assert.match(await goalContext(h), /PI GOAL ACTIVE/, "an active goal normally adds its block");
 
 		await h.commands.get("goal-tweak")!.handler("Add a constraint", h.ctx);
-		assert.doesNotMatch(await goalContext(h), /\[PI GOAL|update_goal/, "no goal block during the draft");
+		// The blocks already sent stay in place, so the request still starts with the one before; the goal is set aside.
+		assert.match(await goalContext(h), /\[PI GOAL ON HOLD\]/, "the goal is put on hold during the draft");
 
 		await h.commands.get("goal-cancel")!.handler("", h.ctx);
 		assert.match(await goalContext(h), /PI GOAL ACTIVE/, "the block returns after the draft");
@@ -1415,7 +1416,7 @@ test("a draft hides the unfocused reminder", async () => {
 		assert.match(await goalContext(h), /PI GOAL UNFOCUSED/, "the reminder shows outside a draft");
 
 		await h.commands.get("goal")!.handler("A new objective", h.ctx);
-		assert.doesNotMatch(await goalContext(h), /PI GOAL UNFOCUSED/, "no reminder during the draft");
+		assert.match(await goalContext(h), /\[PI GOAL ON HOLD\]/, "the reminder is set aside during the draft");
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}

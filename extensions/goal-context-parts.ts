@@ -9,7 +9,7 @@ import { modelBudgetLine, budgetRemaining } from "./goal-accounting.ts";
 import type { GoalRecord } from "./goal-record.ts";
 import { otherOpenGoalCount } from "./goal-pool.ts";
 import { hasActiveDraft } from "./goal-drafting.ts";
-import { GOAL_ENDED_STATE } from "./goal-live-retention.ts";
+import { GOAL_ENDED_STATE, GOAL_ON_HOLD_STATE } from "./goal-live-retention.ts";
 import type {
 	GoalContinuationControl,
 	GoalFocusedGoalAccess,
@@ -81,7 +81,7 @@ export function goalContextParts(core: GoalContextCore, ctx: ExtensionContext): 
 		// Only a draft that follows a finished goal keeps what was sent: the goal
 		// blocks are already over, so nothing in them asks for update_goal.
 		const finished = !core.state.goal ? otherOpenGoalCount(core.state.goalsById, null) === 0 : core.state.goal.status === "complete";
-		return finished ? GOAL_ENDED : undefined;
+		return finished ? GOAL_ENDED : GOAL_ON_HOLD;
 	}
 	const checkpoint = core.runtime.getCheckpointGoalId();
 	if (checkpoint !== null && (core.scheduler.isDenied() || !core.isActionableContinuationGoal(checkpoint))) {
@@ -107,12 +107,14 @@ export function goalContextParts(core: GoalContextCore, ctx: ExtensionContext): 
 
 /** No goal is in force. Blocks already sent stay, and this says they are over. */
 const GOAL_ENDED: GoalContextParts = { state: GOAL_ENDED_STATE, interim: true, onlyIfSent: true };
+/** A draft or a hidden reminder: blocks already sent stay, and this says to set them aside. */
+const GOAL_ON_HOLD: GoalContextParts = { state: GOAL_ON_HOLD_STATE, interim: true, onlyIfSent: true };
 
 function unfocusedState(core: GoalContextCore, ctx: ExtensionContext): GoalContextParts | undefined {
 	// Issue #72: hideUnfocusedPrompt opts out of the model-facing unfocused
 	// reminder only. The stale-checkpoint guard and all focused-goal context are
 	// unaffected.
-	if (loadGoalSettings(ctx.cwd).hideUnfocusedPrompt === true) return;
+	if (loadGoalSettings(ctx.cwd).hideUnfocusedPrompt === true) return GOAL_ON_HOLD;
 	const openCount = otherOpenGoalCount(core.state.goalsById, null);
 	if (openCount === 0) return GOAL_ENDED;
 	return { state: commandInstructions(unfocusedOpenGoalsPrompt(openCount), core.loadedCommands), interim: true };

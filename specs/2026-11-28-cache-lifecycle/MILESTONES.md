@@ -30,3 +30,8 @@
 - Added real-SDK random walks (`prefix-fuzz-sdk-worker.mjs`: aborts, provider errors, steering, model switches, compaction, tree moves, restarts, an editing extension) and two sessions in one process.
 - Fixed three saving bugs the walks found (see CHANGELOG).
 - Not done: a live check against the real API. It needs an API key, which this environment does not have; `/goal-status verbose` shows the provider's own cache numbers.
+
+## Round 6 (mock API and cold review)
+- Added `tests/support/mock-anthropic-cache.mjs`: an Anthropic-compatible server with a cache model (prefix matching at breakpoints, 20-block lookback, 4-breakpoint limit, 1024-token minimum, 5-minute and 1-hour TTL, hits renew). It reports cache read and creation tokens like the API. `tests/mock-anthropic-cache.test.ts` checks the model; the fuzz worker runs with `API=anthropic` and asserts that each request reads what the one before cached. 24 seeds of 40 steps: no lost tokens beyond the newest message.
+- A cold review of the code found five defects, all fixed with tests: another session starting wiped this one's blocks; restore rewrote every block on the next save; a goal switch after a stand-in left the old task list; the restored pointer named an outdated block; a draft or hidden reminder dropped all blocks (the docs already promised `[PI GOAL ON HOLD]`).
+- Known, left alone: re-hashing long strings in history costs about 1 ms per MB per request; the 24 KiB task-list cap still resets on very long task histories.

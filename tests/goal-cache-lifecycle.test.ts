@@ -16,7 +16,7 @@ import { hasActiveDraft } from "../extensions/goal-drafting.ts";
 
 /** What a new process starts with: nothing retained in memory. */
 const forgetSharedRetention = () => { delete (globalThis as any)[Symbol.for("pi-goal-x.liveRetention")]; };
-import { GOAL_ENDED_STATE, LiveTailRetention, MAX_RETAINED_LIVE_TAILS } from "../extensions/goal-live-retention.ts";
+import { GOAL_ENDED_STATE, TASK_LIST_NONE, LiveTailRetention, MAX_RETAINED_LIVE_TAILS } from "../extensions/goal-live-retention.ts";
 
 const ENDED = { state: GOAL_ENDED_STATE, interim: true, onlyIfSent: true };
 const msg = (role: string, content: string, timestamp: number): any => ({ role, content, timestamp });
@@ -246,7 +246,7 @@ test("pause and resume cycles point back to the policy instead of repeating it, 
 	const text = contents(previous).join("\n");
 	assert.equal(text.split("BIG POLICY").length - 1, 1, "the full policy was sent once");
 	assert.equal(text.split("PAUSED POLICY").length - 1, 1, "and so was the paused one");
-	assert.match(text, /\[PI GOAL RESTORED\] The goal policy above that begins "\[PI GOAL ACTIVE goalId=g\]" is in force again/);
+	assert.match(text, /\[PI GOAL RESTORED\] Goal policy block #1 above, the one that begins "\[PI GOAL ACTIVE goalId=g\]", is in force again/);
 	assert.equal(contents(previous).filter(c => String(c).includes("TASKS")).length, 1, "the task list was not repeated either");
 });
 
@@ -288,4 +288,73 @@ test("many edited messages in one request still count as a rewrite", () => {
 	const out = retention.apply("s", rewritten, { state: "S", scope: "g" });
 	assert.equal(out.messages.findIndex(m => m.content === "S"), rewritten.length);
 	assert.match(retention.restartNote()!, /restarted 1 time/);
+});
+
+test("a restart that finds the saved blocks does not write them out again", async () => {
+	const cwd = tempDir("goal-cache-resave-");
+	mkdirSync(path.join(cwd, ".pi", "goals", "archived"), { recursive: true });
+	try {
+		const first = createExtensionHarness({ cwd, hasUI: false, sessionId: "resave-session" });
+		await first.sessionStart();
+		await first.callTool("create_goal", { objective: "Restart quietly" });
+		const ask = async (h: typeof first, messages: any[]) => (await h.emit("context_with_system", { messages })).messages as any[];
+		const base = [msg("user", "work on it", 1), msg("assistant", "started", 2)];
+		await ask(first, base);
+		forgetSharedRetention();
+		const restarted = createExtensionHarness({ cwd, hasUI: false, sessionId: "resave-session", sessionEntries: () => first.entries as any });
+		await restarted.sessionStart("resume");
+		await ask(restarted, base);
+		const saved = restarted.entries.filter(entry => entry.customType === "pi-goal-live-tails").map(entry => (entry.data as any).op);
+		assert.ok(!saved.includes("reset"), `the saved blocks are not rewritten (${saved.join(",")})`);
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test("a goal with no task list after a stand-in does not leave the old goal's list as the only one", () => {
+	const retention = new LiveTailRetention();
+	const base = [msg("user", "h", 1)];
+	retention.apply("s", base, { state: "ONE", counters: "[TASK LIST one]", scope: "g1" });
+	base.push(msg("assistant", "a", 2));
+	retention.apply("s", base, { state: "STALE", interim: true });
+	base.push(msg("user", "next", 3));
+	const second = retention.apply("s", base, { state: "TWO", scope: "g2" });
+	const all = contents(second.messages);
+	assert.ok(all.lastIndexOf(TASK_LIST_NONE) > all.indexOf("[TASK LIST one]"), "the old list is followed by a block that voids it");
+});
+
+test("a restored policy is named by its number and its own first line", () => {
+	const retention = new LiveTailRetention();
+	const base = [msg("user", "h", 1)];
+	retention.apply("s", base, { state: "[PI GOAL ACTIVE goalId=X]\nbudget 1000", scope: "g" });
+	base.push(msg("assistant", "a", 2));
+	retention.apply("s", base, { state: "[PI GOAL ACTIVE goalId=X]\nbudget 50000", scope: "g" });
+	base.push(msg("assistant", "b", 3));
+	retention.apply("s", base, { state: "[PI GOAL PAUSED goalId=X]", scope: "g" });
+	base.push(msg("assistant", "c", 4));
+	const resumed = contents(retention.apply("s", base, { state: "[PI GOAL ACTIVE goalId=X]\nbudget 50000", scope: "g" }).messages);
+	const pointer = resumed.find(text => String(text).startsWith("[PI GOAL RESTORED]"));
+	assert.match(String(pointer), /block #2 /, "it points at the second block, not the first with the same first line");
+});
+
+test("opening a draft while a goal is active keeps the blocks and puts the goal on hold", async () => {
+	const cwd = tempDir("goal-cache-hold-");
+	mkdirSync(path.join(cwd, ".pi", "goals", "archived"), { recursive: true });
+	try {
+		const h = createExtensionHarness({ cwd, hasUI: true, sessionId: "cache-hold", custom: "dialog" });
+		await h.sessionStart();
+		await h.commands.get("goal-direct")!.handler("First objective", h.ctx);
+		const ask = async (messages: any[]) => (await h.emit("context_with_system", { messages })).messages as any[];
+		const base = [msg("user", "work on it", 1)];
+		const active = await ask(base);
+		base.push(msg("assistant", "done", 2));
+		await h.commands.get("goal")!.handler("A new objective", h.ctx);
+		assert.ok(hasActiveDraft(h.core), "the draft is open");
+		base.push(msg("user", "/goal A new objective", 3));
+		const drafting = await ask(base);
+		assertPrefixKept(active, drafting, "draft opened while the goal was active");
+		assert.ok(contents(drafting).some(text => String(text).includes("[PI GOAL ON HOLD]")));
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
 });

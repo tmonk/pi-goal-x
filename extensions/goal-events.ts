@@ -181,12 +181,20 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		if (number === undefined) managerNumbers.set(manager, number = ++managersSeen);
 		return number;
 	};
-	const sessionKeyFor = (ctx?: ExtensionContext): string => {
+	const sessionIdFor = (ctx?: ExtensionContext): string | undefined => {
 		const manager = ctx?.sessionManager;
 		// A host that gives no session id still gives the same manager object for
 		// the whole session, so use that rather than retaining nothing.
-		const id = manager?.getSessionId?.() || (manager && typeof manager === "object" ? `manager-${managerNumber(manager)}` : undefined);
+		return manager?.getSessionId?.() || (manager && typeof manager === "object" ? `manager-${managerNumber(manager)}` : undefined);
+	};
+	const sessionKeyFor = (ctx?: ExtensionContext): string => {
+		const id = sessionIdFor(ctx);
 		return id ? JSON.stringify([id, ctx?.model?.provider, ctx?.model?.id]) : "unidentified";
+	};
+	/** The start of every key of one conversation, whatever model it is using. */
+	const sessionKeyPrefix = (ctx?: ExtensionContext): string | undefined => {
+		const id = sessionIdFor(ctx);
+		return id ? `${JSON.stringify([id]).slice(0, -1)},` : undefined;
 	};
 	type SessionOwner = {ctx: ExtensionContext; manager: ExtensionContext["sessionManager"]; storage: GoalStorageContext};
 	let session: SessionOwner | undefined;
@@ -417,7 +425,14 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		teardown(ctx);
 		// Only a reload keeps the retained blocks: it is the same conversation, and the
 		// history check drops them if anything changed. Any other start begins clean.
-		if (event.reason !== "reload") { liveRetention.clear(); checkedForSaved.clear(); }
+		// Only this conversation is forgotten: another session in the same process keeps its blocks.
+		if (event.reason !== "reload") {
+			let prefix: string | undefined;
+			try { prefix = sessionKeyPrefix(ctx); } catch { /* a stale context: forget everything, as before */ }
+			const mine = (key: string) => prefix === undefined || key === "unidentified" || key.startsWith(prefix);
+			liveRetention.clearMatching(mine);
+			for (const key of [...checkedForSaved]) if (mine(key)) checkedForSaved.delete(key);
+		}
 		try {
 			configureLocale(loadGoalSettings(ctx.cwd).locale);
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
