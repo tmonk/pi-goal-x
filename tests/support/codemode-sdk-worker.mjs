@@ -39,7 +39,7 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const runtime = await ModelRuntime.create({ authPath: path.join(cwd, 'auth'), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
-runtime.registerProvider('fixture', { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, api: 'openai-completions', apiKey: 'fixture', models: [{ id: 'm', name: 'm', reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512 }] });
+runtime.registerProvider('fixture', { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, api: 'openai-completions', apiKey: 'fixture', models: [{ id: 'm', name: 'm', reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512, ...(process.env.MIDCONVO ? { compat: { supportsMidConvoSystemMessages: true, supportsMidConvoToolAdditions: true, supportsMidConvoToolChanges: true } } : {}) }] });
 
 const noParams = { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] };
 const simple = (name, text) => defineTool({ name, label: name, description: `${name} tool`, parameters: noParams, execute: async () => ({ content: [{ type: 'text', text }], details: {} }) });
@@ -59,6 +59,31 @@ function otherExtension(pi) {
 		// Sets the whole list from its own view each turn, as an extension that "owns" the tools does.
 		const mine = ['read', 'bash', 'edit', 'write', 'codemode', 'duckdb_query'];
 		pi.on('before_agent_start', async () => { pi.setActiveTools(mine); });
+	}
+	if (behaviour === 'lens') {
+		// Models pi-lens: after each tool run it has findings. Next request it adds them to the
+		// last user prompt (as text) or after the last message (as a new message), and keeps
+		// them in later requests at the same place.
+		const kept = []; let pending = 0; let n = 0;
+		pi.on('tool_execution_end', async () => { pending++; });
+		pi.on('context_with_system', async (event) => {
+			const messages = event.messages.map(m => ({ ...m }));
+			const last = messages.at(-1);
+			let result = messages;
+			for (const entry of kept) {
+				const at = result.findIndex(m => m.timestamp === entry.after && m.role === entry.role);
+				if (at < 0) continue;
+				if (entry.kind === 'user-text') result[at] = { ...result[at], content: `${typeof result[at].content === 'string' ? result[at].content : result[at].content.map(b => b.text ?? '').join('')}\n\n${entry.text}` };
+				else result.splice(at + 1, 0, { role: 'user', content: entry.text, timestamp: entry.after + 0.5 });
+			}
+			if (pending > 0 && last) {
+				const text = `[lens] ${++n} findings`; pending = 0;
+				const tail = result.at(-1);
+				if (tail.role === 'user' && last.role === 'user') { kept.push({ kind: 'user-text', after: tail.timestamp, role: 'user', text }); result = [...result.slice(0, -1), { ...tail, content: `${typeof tail.content === 'string' ? tail.content : tail.content.map(b => b.text ?? '').join('')}\n\n${text}` }]; }
+				else { kept.push({ kind: 'after', after: last.timestamp, role: last.role, text }); result = [...result, { role: 'user', content: text, timestamp: last.timestamp + 0.5 }]; }
+			}
+			return { messages: result };
+		});
 	}
 	if (behaviour === 'discover') {
 		// Like tool_search: finds a tool during a turn and adds it to the active list.
