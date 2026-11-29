@@ -249,14 +249,35 @@ export class LiveTailRetention {
 		// every block where it was: the cache is lost from that message on either
 		// way, and moving the blocks to the end would lose it from the block on.
 		// A different message at that place means the history was rewritten.
-		if (session.baseSnapshots.length > base.length) reset("the history got shorter (compaction or a branch change)");
-		else {
+		// Another extension may add a message to the end of every request and drop it
+		// from the next one (findings, reminders). Session messages always carry a
+		// time stamp; such a note does not. Blocks anchored after it would lose their
+		// place and everything would restart at the end. When only such notes differ at
+		// the end, the blocks after them move up to where the change starts.
+		const previousLength = session.baseSnapshots.length;
+		const onlyNotesFrom = (index: number) => session!.baseIdentities.slice(0, index).some(identity => identity !== "") && session!.baseIdentities.slice(index).every(identity => identity === "");
+		const moveUp = (index: number) => {
+			for (const tail of session!.tails) {
+				if (tail.anchorIndex <= index) continue;
+				tail.anchorIndex = index;
+				tail.anchorIdentity = index > 0 ? session!.baseIdentities[index - 1] ?? null : null;
+			}
+			session!.baseSnapshots.length = index;
+			session!.baseIdentities.length = index;
+		};
+		if (previousLength > base.length) {
+			let common = 0;
+			while (common < base.length && unchanged(session.baseSnapshots[common] ?? null, base[common])) common++;
+			if (common > 0 && onlyNotesFrom(common)) moveUp(common);
+			else reset("the history got shorter (compaction or a branch change)");
+		} else {
 			let edited = 0;
 			for (let i = 0; i < session.baseSnapshots.length; i++) {
 				if (unchanged(session.baseSnapshots[i] ?? null, base[i])) continue;
 				const identity = identityOf(base[i]);
 				if (identity === "" || identity !== session.baseIdentities[i] || ++edited > MAX_EDITED_MESSAGES) {
-					reset(`message ${i + 1} of the history changed after it was sent (${messageLabel(base[i])})`);
+					if (i > 0 && onlyNotesFrom(i)) moveUp(i);
+					else reset(`message ${i + 1} of the history changed after it was sent (${messageLabel(base[i])})`);
 					break;
 				}
 				session.baseSnapshots[i] = snapshotMessage(base[i]);
@@ -310,10 +331,14 @@ export class LiveTailRetention {
 			const tail = session.tails[i]!;
 			messages.splice(tail.anchorIndex, 0, makeLiveMessage(tail.content));
 		}
-		const anchorIdentity = identities.at(-1) ?? null;
+		// New blocks go before such notes, so the next request still starts with them.
+		let notes = 0;
+		if (identities.some(identity => identity !== "")) while (notes < base.length - 1 && identities[base.length - 1 - notes] === "") notes++;
+		const anchorAt = base.length - notes;
+		const anchorIdentity = anchorAt > 0 ? identities[anchorAt - 1] ?? null : null;
 		const append = (content: string, kind: LiveTailKind, state?: string) => {
-			messages.push(makeLiveMessage(content));
-			session!.tails.push({ anchorIndex: base.length, anchorIdentity, content, kind, ...(state === undefined ? {} : { state }) });
+			messages.splice(messages.length - notes, 0, makeLiveMessage(content));
+			session!.tails.push({ anchorIndex: anchorAt, anchorIdentity, content, kind, ...(state === undefined ? {} : { state }) });
 		};
 		if (changed.policy) {
 			// A policy that returns (pause, then resume) is not sent again: one line points
@@ -333,7 +358,7 @@ export class LiveTailRetention {
 		// policy blocks remain in history, say once per request which one counts.
 		const superseded = session.tails.filter(tail => tail.kind !== "goal-counters").length > 1;
 		const ephemeral = [superseded ? POLICY_RECENCY_NOTE : "", fresh.ephemeral ?? ""].filter(Boolean).join("\n");
-		const stableLength = messages.length;
+		const stableLength = messages.length - notes;
 		if (ephemeral) messages.push(makeLiveMessage(ephemeral));
 		session.baseSnapshots = snapshots;
 		session.baseIdentities = identities;

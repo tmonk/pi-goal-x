@@ -60,6 +60,12 @@ function otherExtension(pi) {
 		const mine = ['read', 'bash', 'edit', 'write', 'codemode', 'duckdb_query'];
 		pi.on('before_agent_start', async () => { pi.setActiveTools(mine); });
 	}
+	if (behaviour === 'note') {
+		// Like pi-lens on a provider where it does not keep its findings: a message with no
+		// time stamp at the end of every request, different each time, gone from the next.
+		let n = 0;
+		pi.on('context_with_system', async (event) => ({ messages: [...event.messages, { role: 'user', content: `[automated check ${++n}] ${'finding '.repeat(n)}` }] }));
+	}
 	if (behaviour === 'lens') {
 		// Models pi-lens: after each tool run it has findings. Next request it adds them to the
 		// last user prompt (as text) or after the last message (as a new message), and keeps
@@ -145,9 +151,10 @@ for (const [i, r] of requests.entries()) {
 	const tools = JSON.stringify(r.tools);
 	let shared = 0, toolsChanged = false;
 	if (prev) { while (shared < Math.min(prev.msgs.length, msgs.length) && prev.msgs[shared] === msgs[shared]) shared++; toolsChanged = tools !== prev.tools; }
-	report.push({ last: JSON.stringify(r.messages.at(-1)).slice(0, 110), request: i + 1, messages: msgs.length, toolsChanged, lostFrom: prev ? (shared >= prev.msgs.length - 1 ? null : shared) : null, toolNames: (r.tools ?? []).map(t => t.function.name).join(','), codemodeDescLen: (r.tools ?? []).find(t => t.function.name === 'codemode')?.function.description.length, descHash: JSON.stringify((r.tools ?? []).map(t => t.function.description)).length });
+	report.push({ last: JSON.stringify(r.messages.at(-1)).slice(0, 110), request: i + 1, messages: msgs.length, toolsChanged, lostFrom: prev ? (shared >= prev.msgs.length - (behaviour === 'note' ? 2 : 1) ? null : shared) : null, toolNames: (r.tools ?? []).map(t => t.function.name).join(','), codemodeDescLen: (r.tools ?? []).find(t => t.function.name === 'codemode')?.function.description.length, descHash: JSON.stringify((r.tools ?? []).map(t => t.function.description)).length });
 	prev = { msgs, tools };
 }
 if (process.env.DUMP) console.error(JSON.stringify(requests.at(-1).messages.filter(m => m.role === 'tool').slice(0, 3)).slice(0, 900));
+if (process.env.DUMP_FILE) fs.writeFileSync(process.env.DUMP_FILE, JSON.stringify(requests));
 console.log(JSON.stringify({ withGoal, behaviour, report }, null, 1));
 process.exit(0);

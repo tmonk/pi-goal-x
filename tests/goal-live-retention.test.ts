@@ -266,9 +266,9 @@ test("a delayed result resets earlier policy as well as the unsafe counter ancho
 	const retention = new LiveTailRetention();
 	const base: any[] = [msg("user", "inspect", 1)];
 	retention.apply("s", base, {state: "S", counters: "V1"});
-	base.push({role: "assistant", content: [{type: "toolCall", id: "a", name: "read", arguments: {}}]});
+	base.push({role: "assistant", content: [{type: "toolCall", id: "a", name: "read", arguments: {}}], timestamp: 2});
 	retention.apply("s", base, {state: "S", counters: "V2"});
-	base.push({role: "toolResult", toolCallId: "a", content: [{type: "text", text: "failed"}], isError: true});
+	base.push({role: "toolResult", toolCallId: "a", content: [{type: "text", text: "failed"}], isError: true, timestamp: 3});
 	const out = retention.apply("s", base, {state: "S", counters: "V3"});
 	assert.deepEqual(out.messages.slice(0, base.length), base);
 	assert.deepEqual(contents(out.messages.slice(base.length)), ["S", "V3"]);

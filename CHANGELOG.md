@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Goal blocks restarted on every request when another extension added a note at the end of each request and dropped it from the next one (pi-lens does this on providers where it does not keep its findings). The notes have no time stamp, so we took the end of history to have been rewritten and moved the blocks to the end each time, which loses the cache from the first block on. Blocks now stay before such notes, and move up to where the notes start if they were placed after one. Found by running pi-lens against a mock provider (#187).
+
 ### Added
 
 - `/goal-status verbose` and the cache-drop warning now also say whether the start of the request stayed the same between requests, and if not, what changed first: the tool list, the system prompt, or an earlier message. A miss caused by another extension (for example one that changes tools or edits history) can now be told apart from one caused by us. It only reads the request, so it adds nothing to it (#187).

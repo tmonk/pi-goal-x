@@ -2,16 +2,13 @@ import { asRecord } from "./goal-record.ts";
 
 /**
  * Notes what changed in the request prefix between two provider requests.
- * It only reads the payload and sends nothing, so it costs no cache. It exists
- * because a miss can come from outside this extension (another extension that
- * changes the tool list or an earlier message), and the goal-block line alone
- * cannot tell us that.
+ * It only reads the payload, so it costs no cache. A miss can come from outside
+ * this extension, and the goal-block line alone cannot tell us that.
  */
 
 type Snapshot = { tools: string; system: string; messages: string[]; roles: string[] };
 
 const MAX_SESSIONS = 20;
-/** Cache markers move on purpose from request to request, so they are not a change. */
 const MARKERS = new Set(["cache_control", "cachePoint"]);
 
 function hash(value: unknown): string {
@@ -34,11 +31,9 @@ function snapshot(payload: unknown): Snapshot | undefined {
 	};
 }
 
-/** What changed before the last message of the previous request, or undefined when the prefix held. */
 function difference(before: Snapshot, after: Snapshot): string | undefined {
 	if (before.tools !== after.tools) return "the tool list changed";
 	if (before.system !== after.system) return "the system prompt changed";
-	// The last message of the previous request carried its live tail, so it may change.
 	const settled = before.messages.length - 1;
 	for (let i = 0; i < settled; i++) {
 		if (i >= after.messages.length) return `history got shorter (message ${i + 1} is gone)`;
@@ -67,8 +62,7 @@ export class RequestTrace {
 		this.last = { request: this.requests, what };
 	}
 
-	/** One line for /goal-status verbose and the cache warning. */
-	note(): string | undefined {
+		note(): string | undefined {
 		if (this.requests === 0) return undefined;
 		if (!this.last) return `Request prefix unchanged for all ${this.requests} requests`;
 		return `Request prefix changed ${this.changes} time${this.changes === 1 ? "" : "s"} in ${this.requests} requests; last on request ${this.last.request}: ${this.last.what}`;
@@ -77,7 +71,6 @@ export class RequestTrace {
 
 const SHARED = Symbol.for("pi-goal-x.requestTrace");
 
-/** One trace for the process, so /reload keeps the counts. */
 export function sharedRequestTrace(): RequestTrace {
 	const holder = globalThis as unknown as Record<symbol, RequestTrace | undefined>;
 	return holder[SHARED] ??= new RequestTrace();
