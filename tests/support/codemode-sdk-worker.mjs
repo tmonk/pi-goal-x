@@ -11,8 +11,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, defineTool } from '@earendil-works/pi-coding-agent';
+import { createMcpExtension, createToolSearchExtension, createCodemodeExtension, createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, defineTool } from '@earendil-works/pi-coding-agent';
 import goalExtension from '../../extensions/goal.ts';
 
 const withGoal = process.argv[2] === 'goal';
@@ -72,19 +73,41 @@ function otherExtension(pi) {
 }
 
 let goalCore;
+const realMode = behaviour.startsWith('real-') ? (behaviour.includes('only') ? 'only' : 'on') : undefined;
+const realCodemode = pi => {
+	createCodemodeExtension({ mode: realMode, models: false })(pi);
+	pi.on('session_start', async () => {
+		pi.setActiveTools([...pi.getActiveTools(), 'codemode']);
+		if (behaviour.includes('mid')) {
+			// An MCP server connecting (or reconnecting) between two prompts.
+			globalThis.__connectMcp = () => { pi.registerTool({ ...simple('duckdb_query', 'rows'), exposure: behaviour.includes('deferred') ? 'deferred' : 'codemode' }); if (!behaviour.includes('deferred')) pi.setActiveTools([...pi.getActiveTools()]); };
+		}
+		if (behaviour.includes('late')) {
+			await delay(20);
+			pi.registerTool({ ...simple('duckdb_query', 'rows'), exposure: behaviour.includes('deferred') ? 'deferred' : 'codemode' });
+		}
+	});
+};
+const mcpExposure = behaviour.startsWith('mcp-') ? behaviour.split('-')[1] : undefined;
+const trigger = path.join(cwd, 'list-changed');
+if (mcpExposure) fs.writeFileSync(path.join(cwd, '.pi', 'mcp.json'), JSON.stringify({ mcpServers: { duck: { command: process.execPath, args: [fileURLToPath(new URL('./mock-mcp-server.mjs', import.meta.url)), trigger], exposure: mcpExposure, description: 'Query a database' } } }));
+const realMcp = () => [createCodemodeExtension({ models: false }), createToolSearchExtension(), createMcpExtension()];
 const loader = new DefaultResourceLoader({ cwd, agentDir: cwd, noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true,
-	extensionFactories: process.argv[4] === 'first' ? [otherExtension, ...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : [])] : [...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : []), otherExtension] });
+	extensionFactories: mcpExposure ? [...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : []), ...realMcp()] : realMode ? [...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : []), realCodemode] : process.argv[4] === 'first' ? [otherExtension, ...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : [])] : [...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : []), otherExtension] });
 await loader.reload();
 const { session } = await createAgentSession({ cwd, agentDir: cwd, modelRuntime: runtime, model: runtime.getModel('fixture', 'm'), resourceLoader: loader, sessionManager: SessionManager.create(cwd, path.join(cwd, 'sessions')), settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false } }) });
 await session.bindExtensions({});
 await delay(100);
 
-const call = n => ['codemode', { code: `step ${n}` }];
+const call = n => mcpExposure === 'direct' ? ['mcp__duck__duckdb_query', { sql: `select ${n}` }] : mcpExposure ? ['codemode', { code: `return await tools.mcp__duck__duckdb_query({ sql: 'select ${n}' })` }] : ['codemode', { code: realMode ? `const a = await tools.read({ path: 'sample.txt' }); const b = await tools.bash({ command: 'echo ${n}' }); ${behaviour.includes('late') ? "const c = await tools.duckdb_query({ code: 'x' }); " : ''}return [a, b].join('|')` : `step ${n}` }];
+fs.writeFileSync(path.join(cwd, 'sample.txt'), 'hello');
 const log = [];
 const run = async (label, text, calls) => { log.push(label); script.push(...calls); await session.prompt(text); await delay(150); };
 const ctx = () => session.extensionRunner.createContext();
 if (withGoal) goalCore.lifecycle.create({ objective: 'Look at the data.', autoContinue: false, sisyphus: false }, ctx());
 await run('prompt-1', 'look at the data', [call(1), call(2), call(3)]);
+globalThis.__connectMcp?.();
+if (mcpExposure) { fs.writeFileSync(trigger, 'x'); await delay(600); }
 if (withGoal) goalCore.lifecycle.pause(ctx());
 await run('prompt-2', 'and again', [call(4), call(5)]);
 if (withGoal) goalCore.scheduler.resume(ctx());
@@ -97,8 +120,9 @@ for (const [i, r] of requests.entries()) {
 	const tools = JSON.stringify(r.tools);
 	let shared = 0, toolsChanged = false;
 	if (prev) { while (shared < Math.min(prev.msgs.length, msgs.length) && prev.msgs[shared] === msgs[shared]) shared++; toolsChanged = tools !== prev.tools; }
-	report.push({ last: JSON.stringify(r.messages.at(-1)).slice(0, 110), request: i + 1, messages: msgs.length, toolsChanged, lostFrom: prev ? (shared >= prev.msgs.length - 1 ? null : shared) : null, toolNames: (r.tools ?? []).map(t => t.function.name).join(',') });
+	report.push({ last: JSON.stringify(r.messages.at(-1)).slice(0, 110), request: i + 1, messages: msgs.length, toolsChanged, lostFrom: prev ? (shared >= prev.msgs.length - 1 ? null : shared) : null, toolNames: (r.tools ?? []).map(t => t.function.name).join(','), codemodeDescLen: (r.tools ?? []).find(t => t.function.name === 'codemode')?.function.description.length, descHash: JSON.stringify((r.tools ?? []).map(t => t.function.description)).length });
 	prev = { msgs, tools };
 }
+if (process.env.DUMP) console.error(JSON.stringify(requests.at(-1).messages.filter(m => m.role === 'tool').slice(0, 3)).slice(0, 900));
 console.log(JSON.stringify({ withGoal, behaviour, report }, null, 1));
 process.exit(0);

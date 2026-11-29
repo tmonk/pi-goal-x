@@ -21,6 +21,14 @@ const cases: Array<{ name: string; args: string[]; toolChanges: number }> = [
 	{ name: "a tool registered after start (MCP connecting)", args: ["goal", "late-tool"], toolChanges: 0 },
 	{ name: "an extension that sets the whole tool list before us", args: ["goal", "owner", "first"], toolChanges: 0 },
 	{ name: "a tool found mid-turn (tool_search)", args: ["goal", "discover"], toolChanges: 1 },
+	// Pi's own codemode extension, with the goal tools declared next to it.
+	{ name: "Pi's codemode extension", args: ["goal", "real-on"], toolChanges: 0 },
+	{ name: "Pi's codemode extension and a tool registered mid-session as `codemode` exposure (rewrites the codemode description)", args: ["goal", "real-on-mid"], toolChanges: 1 },
+	{ name: "Pi's codemode extension and a tool registered mid-session as `deferred` exposure", args: ["goal", "real-on-mid-deferred"], toolChanges: 0 },
+	// Pi's real MCP extension against a stdio server that adds a tool mid-session (list_changed).
+	{ name: "Pi's codemode, tool_search and MCP extensions, server tools reached through codemode (the default)", args: ["goal", "mcp-codemode"], toolChanges: 0 },
+	{ name: "the same MCP server with `direct` exposure (its new tool is declared, so the list grows)", args: ["goal", "mcp-direct"], toolChanges: 1 },
+	{ name: "the same MCP server with `deferred` exposure", args: ["goal", "mcp-deferred"], toolChanges: 0 },
 ];
 
 for (const { name, args, toolChanges } of cases) {
