@@ -410,3 +410,40 @@ test("damaged or reordered saved entries are skipped or ignored, never thrown on
 	[swapped[i], swapped[j]] = [swapped[j], swapped[i]];
 	assert.equal(restore(swapped).has(walk.key), false, "blocks out of order are not restored");
 });
+
+// A note another extension puts at the end of every request, different each time and
+// gone from the next one. It has no time stamp, as Pi's own messages do.
+const note = (n: number) => ({ role: "user", content: `[automated check ${n}]` });
+
+test("a note added at the end of every request does not move the goal blocks", () => {
+	const retention = new LiveTailRetention();
+	const history: any[] = [msg("user", "start", 1)];
+	let previous: any[] = [];
+	for (let n = 1; n <= 12; n++) {
+		const out = retention.apply("s", [...history, note(n)], { state: "S", counters: `V${n % 2}`, ephemeral: `usage ${n}`, scope: "g" });
+		if (previous.length) {
+			// Everything before the previous request's note and request-only text is still the start of this request.
+			assert.ok(sharedPrefix(previous, out.messages) >= previous.length - 2, `request ${n}: the start of the previous request was lost`);
+		}
+		previous = out.messages;
+		history.push(msg("assistant", `a${n}`, 100 + n), msg("user", `u${n}`, 200 + n));
+	}
+	assert.match(retention.restartNote()!, /kept in place for all 12 requests/);
+	assert.equal(contents(previous).filter(text => text === "S").length, 1, "the policy block is sent once");
+});
+
+test("a note that only appears for one request moves nothing before it", () => {
+	const retention = new LiveTailRetention();
+	const history: any[] = [msg("user", "start", 1), msg("assistant", "a", 2)];
+	const first = retention.apply("s", [...history, note(1)], { state: "S", scope: "g" });
+	const second = retention.apply("s", history, { state: "S", scope: "g" });
+	assert.ok(sharedPrefix(first.messages, second.messages) >= 3, "the blocks stay after the history they followed");
+	assert.match(retention.restartNote()!, /kept in place for all 2 requests/);
+});
+
+test("a stamped message that changes still restarts, notes or not", () => {
+	const retention = new LiveTailRetention();
+	retention.apply("s", [msg("user", "start", 1), msg("assistant", "a", 2)], { state: "S", scope: "g" });
+	retention.apply("s", [msg("user", "start", 1), msg("assistant", "different", 22), note(1)], { state: "S", scope: "g" });
+	assert.match(retention.restartNote()!, /restarted 1 time/);
+});

@@ -27,6 +27,7 @@ import { invalidateGoalPoolCache } from "./storage/goal-files.ts";
 import { checkpointTriggerPrompt } from "./prompts/goal-prompts.ts";
 import { consumeOracleFollowupMarker, hasPendingOracleAdviceForFocusedGoal } from "./goal-oracle.ts";
 import { sharedLiveRetention } from "./goal-live-retention.ts";
+import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { goalContextParts } from "./goal-context-parts.ts";
 import { restoreLiveTails, saveLiveTails } from "./goal-live-persist.ts";
 import { hasActiveDraft, rehydrateDraft } from "./goal-drafting.ts";
@@ -172,6 +173,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	// Transients are keyed per session: the context hook of session B must never
 	// overwrite the set that session A's provider request will consume.
 	const liveRetention = sharedLiveRetention();
+	const requestTrace = sharedRequestTrace();
 	const managerNumbers = new WeakMap<object, number>();
 	let managersSeen = 0;
 	/** Conversations already looked up in the session's saved blocks. */
@@ -205,7 +207,10 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		if (ctx && isSupersededContext(ctx)) return;
 		try {
 			if (session && ctx && ctx.sessionManager !== session.manager) return;
-			return cacheGoalHistory(event.payload, liveRetention.contents(sessionKeyFor(ctx)));
+			const sessionKey = sessionKeyFor(ctx);
+			const changed = cacheGoalHistory(event.payload, liveRetention.contents(sessionKey));
+			requestTrace.observe(sessionKey, changed ?? event.payload);
+			return changed;
 		}
 		catch (error) { if (!isStaleExtensionContextError(error)) throw error; }
 	});
@@ -346,7 +351,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		core.progress.charge(ctx, { completedTurnTokens: tokens });
 		if (!isAbortedAssistantMessage(message) && !isErrorAssistantMessage(message)) {
 			const warning = core.state.cacheStats.record((message as { usage?: unknown } | undefined)?.usage, core.state.goal?.id);
-			if (warning) ctx.ui.notify([warning, liveRetention.restartNote()].filter(Boolean).join(" "), "warning");
+			if (warning) ctx.ui.notify([warning, liveRetention.restartNote(), requestTrace.note()].filter(Boolean).join(" "), "warning");
 		}
 		core.interruption.finishTurn(ctx);
 
