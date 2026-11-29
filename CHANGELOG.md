@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `/goal-status verbose` and the cache-drop warning now also say whether the start of the request stayed the same between requests, and if not, what changed first: the tool list, the system prompt, or an earlier message. A miss caused by another extension (for example one that changes tools or edits history) can now be told apart from one caused by us. It only reads the request, so it adds nothing to it (#187).
+
 ## [0.35.4] — 2026-11-28
 
 Includes #188 to #194 (prompt cache fixes for #187) and #197.
