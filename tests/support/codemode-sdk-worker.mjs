@@ -1,0 +1,104 @@
+/**
+ * Issue #187 (second report): misses right after `codemode` tool calls. A real Pi
+ * session against a mock provider, with a second extension that behaves like Pi's
+ * codemode / MCP / tool_search: a tool that appears after start, and another
+ * extension that sets the active tool list. Prints, for each request, whether the
+ * tool list and the start of the history matched the request before it.
+ *
+ * argv: variant ("goal" | "plain") and the second extension's behaviour.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, defineTool } from '@earendil-works/pi-coding-agent';
+import goalExtension from '../../extensions/goal.ts';
+
+const withGoal = process.argv[2] === 'goal';
+const behaviour = process.argv[3] ?? 'none';
+
+const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'codemode-'));
+fs.mkdirSync(path.join(cwd, '.pi'));
+fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 20 }));
+process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = path.join(cwd, 'absent-global');
+
+const requests = [];
+const script = [];
+const server = http.createServer(async (req, res) => {
+	let body = ''; for await (const chunk of req) body += chunk;
+	const parsed = JSON.parse(body);
+	requests.push(parsed);
+	const call = script.shift();
+	res.writeHead(200, { 'content-type': 'text/event-stream' });
+	const emit = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: 'f', object: 'chat.completion.chunk', created: 1, model: parsed.model, choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } } : {}) })}\n\n`);
+	if (call) { emit({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] }); emit({}, 'tool_calls'); }
+	else { emit({ role: 'assistant', content: `Step ${requests.length} done.` }); emit({}, 'stop'); }
+	res.end('data: [DONE]\n\n');
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const runtime = await ModelRuntime.create({ authPath: path.join(cwd, 'auth'), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
+runtime.registerProvider('fixture', { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, api: 'openai-completions', apiKey: 'fixture', models: [{ id: 'm', name: 'm', reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512 }] });
+
+const noParams = { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] };
+const simple = (name, text) => defineTool({ name, label: name, description: `${name} tool`, parameters: noParams, execute: async () => ({ content: [{ type: 'text', text }], details: {} }) });
+
+/** Behaves like codemode + MCP: tools that show up after start, and an owner of the active list. */
+function otherExtension(pi) {
+	pi.registerTool(simple('codemode', 'x'.repeat(4000)));
+	pi.on('session_start', async () => {
+		pi.setActiveTools([...pi.getActiveTools(), 'codemode']);
+		if (behaviour === 'late-tool' || behaviour === 'owner') {
+			await delay(20);
+			pi.registerTool(simple('duckdb_query', 'rows'));
+			pi.setActiveTools([...pi.getActiveTools(), 'duckdb_query']);
+		}
+	});
+	if (behaviour === 'owner') {
+		// Sets the whole list from its own view each turn, as an extension that "owns" the tools does.
+		const mine = ['read', 'bash', 'edit', 'write', 'codemode', 'duckdb_query'];
+		pi.on('before_agent_start', async () => { pi.setActiveTools(mine); });
+	}
+	if (behaviour === 'discover') {
+		// Like tool_search: finds a tool during a turn and adds it to the active list.
+		let seen = 0;
+		pi.on('tool_execution_end', async () => { if (++seen === 2) { pi.registerTool(simple('mcp_found', 'y')); pi.setActiveTools([...pi.getActiveTools(), 'mcp_found']); } });
+	}
+	if (behaviour === 'description') {
+		// Re-registers codemode with a new description after each call, as a toggle does.
+		let n = 0;
+		pi.on('tool_execution_end', async () => { n++; pi.registerTool(defineTool({ name: 'codemode', label: 'codemode', description: `codemode tool v${n}`, parameters: noParams, execute: async () => ({ content: [{ type: 'text', text: 'x' }], details: {} }) })); });
+	}
+}
+
+let goalCore;
+const loader = new DefaultResourceLoader({ cwd, agentDir: cwd, noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true,
+	extensionFactories: process.argv[4] === 'first' ? [otherExtension, ...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : [])] : [...(withGoal ? [pi => { goalExtension(pi); goalCore = pi._goalCore; }] : []), otherExtension] });
+await loader.reload();
+const { session } = await createAgentSession({ cwd, agentDir: cwd, modelRuntime: runtime, model: runtime.getModel('fixture', 'm'), resourceLoader: loader, sessionManager: SessionManager.create(cwd, path.join(cwd, 'sessions')), settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false } }) });
+await session.bindExtensions({});
+await delay(100);
+
+const call = n => ['codemode', { code: `step ${n}` }];
+const log = [];
+const run = async (label, text, calls) => { log.push(label); script.push(...calls); await session.prompt(text); await delay(150); };
+const ctx = () => session.extensionRunner.createContext();
+if (withGoal) goalCore.lifecycle.create({ objective: 'Look at the data.', autoContinue: false, sisyphus: false }, ctx());
+await run('prompt-1', 'look at the data', [call(1), call(2), call(3)]);
+if (withGoal) goalCore.lifecycle.pause(ctx());
+await run('prompt-2', 'and again', [call(4), call(5)]);
+if (withGoal) goalCore.scheduler.resume(ctx());
+await run('prompt-3', 'once more', [call(6)]);
+
+const report = [];
+let prev;
+for (const [i, r] of requests.entries()) {
+	const msgs = r.messages.map(m => JSON.stringify(m));
+	const tools = JSON.stringify(r.tools);
+	let shared = 0, toolsChanged = false;
+	if (prev) { while (shared < Math.min(prev.msgs.length, msgs.length) && prev.msgs[shared] === msgs[shared]) shared++; toolsChanged = tools !== prev.tools; }
+	report.push({ last: JSON.stringify(r.messages.at(-1)).slice(0, 110), request: i + 1, messages: msgs.length, toolsChanged, lostFrom: prev ? (shared >= prev.msgs.length - 1 ? null : shared) : null, toolNames: (r.tools ?? []).map(t => t.function.name).join(',') });
+	prev = { msgs, tools };
+}
+console.log(JSON.stringify({ withGoal, behaviour, report }, null, 1));
+process.exit(0);

@@ -117,6 +117,7 @@
   ],
   "e2eFiles": [
     "./tests/e2e/child-session-resources-sdk.test.ts",
+    "./tests/e2e/goal-codemode-requests-sdk.test.ts",
     "./tests/e2e/goal-context-system-sdk.test.ts",
     "./tests/e2e/goal-continuation-user.test.ts",
     "./tests/e2e/goal-lifecycle-dashboard.test.ts",
