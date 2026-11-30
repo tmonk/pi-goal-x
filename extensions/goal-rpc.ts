@@ -3,7 +3,7 @@ import { goalActivityEvents, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { progressSpec } from "./goal-task-tools.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";
-import { GOAL_RPC_REPLY_PREFIX, type GoalRpcRequest, type GoalRpcSurface } from "./goal-rpc-bootstrap.ts";
+import { GOAL_RPC_REPLY_PREFIX, type GoalRpcRequest } from "./goal-rpc-bootstrap.ts";
 import { deriveGoalDashboardModel, type DashboardTaskNode, type GoalDashboardModel } from "./widgets/goal-dashboard-model.ts";
 import type { GoalRecord } from "./goal-record.ts";
 import type { GoalCore } from "./goal-state.ts";
@@ -25,10 +25,10 @@ const LIMITS = { objective: 12_000, report: 12_000, contract: 2_000, evidence: 1
 const ACTIVITY_ITEMS = 8;
 const TASK_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
-export const GOAL_RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete"] as const;
+const GOAL_RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete"] as const;
 type GoalRpcAction = (typeof GOAL_RPC_ACTIONS)[number];
 
-export type GoalRpcErrorCode = "invalid_request" | "session_mismatch" | "unavailable" | "unknown_method" | "unknown_action"
+type GoalRpcErrorCode = "invalid_request" | "session_mismatch" | "unavailable" | "unknown_method" | "unknown_action"
 	| "not_focused" | "not_found" | "not_active" | "rejected" | "failed";
 
 export interface GoalRpcReply<T = unknown> {
@@ -77,7 +77,7 @@ function latestAuditResult(events: GoalLedgerEvent[], goalId: string): GoalRpcSn
 	return undefined;
 }
 
-export function buildGoalRpcSnapshot(core: GoalCore, ctx: ExtensionContext): GoalRpcSnapshot {
+function buildGoalRpcSnapshot(core: GoalCore, ctx: ExtensionContext): GoalRpcSnapshot {
 	const settings = loadSettingsSnapshot(ctx.cwd).value;
 	const shown = core.view.goalForDisplay();
 	const goal = shown && core.state.focusedGoalId === shown.id ? shown : null;
@@ -196,45 +196,39 @@ async function runAction(core: GoalCore, ctx: ExtensionContext, name: unknown, p
 	}
 }
 
-export function createGoalRpcSurface(core: GoalCore): GoalRpcSurface {
-	const events = core.pi.events;
-	let stopped = false;
-	const reply = (requestId: string, value: Omit<GoalRpcReply, "v" | "requestId">) => {
-		if (stopped || !events) return;
-		try { events.emit(`${GOAL_RPC_REPLY_PREFIX}${requestId}`, { v: 1, requestId, ...value }); } catch { /* The bus is best effort. */ }
-	};
-	const error = (requestId: string, code: GoalRpcErrorCode, message: string) => reply(requestId, { ok: false, error: { code, message } });
+function reply(core: GoalCore, requestId: string, value: Omit<GoalRpcReply, "v" | "requestId">): void {
+	try { core.pi.events?.emit(`${GOAL_RPC_REPLY_PREFIX}${requestId}`, { v: 1, requestId, ...value }); } catch { /* The bus is best effort. */ }
+}
 
-	async function answer(request: GoalRpcRequest, ctx: ExtensionContext): Promise<void> {
-		const { requestId } = request;
-		try {
-			if (request.method === "snapshot") return reply(requestId, { ok: true, data: buildGoalRpcSnapshot(core, ctx) });
-			if (request.method !== "action") return error(requestId, "unknown_method", `Unknown goal RPC method: ${String(request.method)}`);
-			const params = request.params && typeof request.params === "object" ? request.params : {};
-			const result = await runAction(core, ctx, params.name, params);
-			if (!result.ok) return reply(requestId, { ok: false, error: result.error });
-			core.updateUI(ctx);
-			reply(requestId, { ok: true, data: { ok: true, snapshot: buildGoalRpcSnapshot(core, ctx) } });
-		} catch (caught) {
-			error(requestId, "failed", String((caught as Error)?.message ?? caught).slice(0, 2000));
-		}
+async function answer(core: GoalCore, ctx: ExtensionContext, request: GoalRpcRequest): Promise<void> {
+	const { requestId } = request;
+	const fail = (code: GoalRpcErrorCode, message: string) => reply(core, requestId, { ok: false, error: { code, message } });
+	try {
+		if (request.method === "snapshot") return reply(core, requestId, { ok: true, data: buildGoalRpcSnapshot(core, ctx) });
+		if (request.method !== "action") return fail("unknown_method", `Unknown goal RPC method: ${String(request.method)}`);
+		const params = request.params && typeof request.params === "object" ? request.params : {};
+		const result = await runAction(core, ctx, params.name, params);
+		if (!result.ok) return reply(core, requestId, { ok: false, error: result.error });
+		core.updateUI(ctx);
+		reply(core, requestId, { ok: true, data: { ok: true, snapshot: buildGoalRpcSnapshot(core, ctx) } });
+	} catch (caught) {
+		fail("failed", String((caught as Error)?.message ?? caught).slice(0, 2000));
 	}
+}
 
-	return {
-		handle(raw) {
-			if (stopped || !raw || typeof raw !== "object") return;
-			const request = raw as Partial<GoalRpcRequest>;
-			const requestId = typeof request.requestId === "string" ? request.requestId : "";
-			if (!requestId) return;
-			if (request.v !== 1 || typeof request.sessionId !== "string" || typeof request.method !== "string") return error(requestId, "invalid_request", "Malformed goal RPC request.");
-			// Read the owner each time: a host replaces its context on reload, so none is kept.
-			const ctx = (core.sessionOwner as { ctx?: ExtensionContext } | null)?.ctx;
-			let sessionId = "";
-			try { sessionId = ctx?.sessionManager.getSessionId() ?? ""; } catch { /* A stale context counts as no session. */ }
-			if (!ctx || !sessionId) return error(requestId, "unavailable", "The goal extension has no active session.");
-			if (request.sessionId !== sessionId) return error(requestId, "session_mismatch", "This goal session does not own the requested conversation.");
-			void answer(request as GoalRpcRequest, ctx);
-		},
-		stop() { stopped = true; },
-	};
+/** Checks the request is well formed and for this session, then answers it. */
+export function handleGoalRpcRequest(core: GoalCore, raw: unknown): void {
+	if (!raw || typeof raw !== "object") return;
+	const request = raw as Partial<GoalRpcRequest>;
+	const requestId = typeof request.requestId === "string" ? request.requestId : "";
+	if (!requestId) return;
+	const refuse = (code: GoalRpcErrorCode, message: string) => reply(core, requestId, { ok: false, error: { code, message } });
+	if (request.v !== 1 || typeof request.sessionId !== "string" || typeof request.method !== "string") return refuse("invalid_request", "Malformed goal RPC request.");
+	// Read the owner each time: a host replaces its context on reload, so none is kept.
+	const ctx = (core.sessionOwner as { ctx?: ExtensionContext } | null)?.ctx;
+	let sessionId = "";
+	try { sessionId = ctx?.sessionManager.getSessionId() ?? ""; } catch { /* A stale context counts as no session. */ }
+	if (!ctx || !sessionId) return refuse("unavailable", "The goal extension has no active session.");
+	if (request.sessionId !== sessionId) return refuse("session_mismatch", "This goal session does not own the requested conversation.");
+	void answer(core, ctx, request as GoalRpcRequest);
 }
