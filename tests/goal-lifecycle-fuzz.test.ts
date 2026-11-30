@@ -65,6 +65,9 @@ async function execute(ops: Op[], seed: number, log: string[] = []): Promise<voi
 	// The session file: what earlier processes appended, then what this one appends.
 	let carried: unknown[] = [];
 	const options = (restarted: boolean) => ({ cwd, hasUI: false, sessionId, pi: { events: bus }, runCompletionAuditor: async (args: any) => { owed.set(args.goal.id, (owed.get(args.goal.id) ?? 0) + AUDIT_TOKENS); return audit; }, ...(restarted ? { sessionEntries: () => [...carried, ...h.entries] } : {}) });
+	// The walk changes settings through RPC; the global ones must land in this project's folder, not the real home.
+	const globalSettings = process.env.PI_GOAL_GLOBAL_SETTINGS_FILE;
+	process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = path.join(cwd, "global-settings.json");
 	let h = createExtensionHarness(options(false));
 	/** Tool replies are read by the model: they must not leak internals. */
 	const call = async (name: string, params: unknown) => {
@@ -82,7 +85,9 @@ async function execute(ops: Op[], seed: number, log: string[] = []): Promise<voi
 		await h.emit("turn_end", { message: { role: "assistant", stopReason: "stop", usage } });
 		if (goal && goal.status === "active") owed.set(goal.id, (owed.get(goal.id) ?? 0) + usage.input + usage.output);
 	};
-	const RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete", "nope", 7, null];
+	const RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete", "command", "settings.set", "settings.unset", "nope", 7, null];
+	const SETTING_PATHS: string[][] = [["disableTasks"], ["idleContinuationBackoff"], ["maxAutonomousRuns"], ["oracle", "enabled"], ["nope"], []];
+	const SETTING_VALUES = [true, false, 3, "yes", null, { a: 1 }];
 	const rpcStep = async (n: number, r: number) => {
 		const goal = h.core.state.goal;
 		const snapshot = await rpc({ method: "snapshot" });
@@ -98,7 +103,8 @@ async function execute(ops: Op[], seed: number, log: string[] = []): Promise<voi
 		const ids = flatten(goal?.taskList?.tasks).map(task => task.id);
 		const name = RPC_ACTIONS[n % RPC_ACTIONS.length];
 		const requests: Array<Record<string, unknown>> = [
-			{ method: "action", params: { name, goalId: goal?.id ?? "none", taskId: ids[n % Math.max(1, ids.length)] ?? "t0", evidence: "checked" } },
+			{ method: "action", params: { name, goalId: goal?.id ?? "none", taskId: ids[n % Math.max(1, ids.length)] ?? "t0", evidence: "checked", id: [...h.commands.keys()].filter(id => id !== "goal-settings")[n % h.commands.size] ?? "nope", args: r < 0.5 ? "" : "text", scope: n % 3 === 0 ? "global" : "project", path: SETTING_PATHS[n % SETTING_PATHS.length], value: SETTING_VALUES[Math.floor(r * 100) % SETTING_VALUES.length] } },
+			{ method: "settings" },
 			{ method: r < 0.5 ? "bogus" : "snapshot", params: r < 0.5 ? undefined : null },
 			{ method: "action", params: "not an object" },
 			{ method: "action" },
@@ -190,6 +196,7 @@ async function execute(ops: Op[], seed: number, log: string[] = []): Promise<voi
 			}
 		}
 	} finally {
+		if (globalSettings === undefined) delete process.env.PI_GOAL_GLOBAL_SETTINGS_FILE; else process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = globalSettings;
 		rmSync(cwd, { recursive: true, force: true });
 	}
 }

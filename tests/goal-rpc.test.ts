@@ -175,6 +175,8 @@ test("settings can be read and changed with the same rules as the settings menu"
 	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"], value: "yes" })).error?.code, "rejected", "a bad value is refused");
 	assert.equal((await h.action("settings.set", { scope: "everywhere", path: ["disableTasks"], value: true })).error?.code, "invalid_request");
 	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"] })).error?.code, "invalid_request");
+});
+
 test("after a reload only the new session answers: a request gets one reply (the old extension left the bus)", async (t) => {
 	const cwd = mkdtempSync(path.join(tmpdir(), "goal-rpc-reload-"));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -208,4 +210,16 @@ test("after a reload only the new session answers: a request gets one reply (the
 	await after.sessionStart("reload"); // a second start in the same extension must not stack listeners either
 	await ask();
 	assert.equal(replies.length, 1);
+});
+
+test("every command the extension registers can be run over RPC, and nothing else", async (t) => {
+	const h = await start();
+	t.after(h.cleanup);
+	const registered = [...h.commands.keys()];
+	assert.ok(registered.length >= 10);
+	for (const id of registered) {
+		const reply = await h.action("command", { id, args: id === "goal-direct" || id === "sisyphus-direct" || id === "goal" || id === "sisyphus" ? "" : undefined });
+		assert.notEqual(reply.error?.code, "not_found", `${id} is not reachable over RPC`);
+	}
+	assert.equal((await h.action("command", { id: "goal-nope" })).error?.code, "not_found");
 });
