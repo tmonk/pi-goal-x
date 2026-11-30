@@ -175,4 +175,37 @@ test("settings can be read and changed with the same rules as the settings menu"
 	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"], value: "yes" })).error?.code, "rejected", "a bad value is refused");
 	assert.equal((await h.action("settings.set", { scope: "everywhere", path: ["disableTasks"], value: true })).error?.code, "invalid_request");
 	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"] })).error?.code, "invalid_request");
+test("after a reload only the new session answers: a request gets one reply (the old extension left the bus)", async (t) => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "goal-rpc-reload-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	// Pi keeps one event bus when it reloads extensions, so the old extension's listener would stay behind.
+	const bus = eventBus();
+	const before = createExtensionHarness({ cwd, sessionEntries: [], sessionId: "rpc-session", pi: { events: bus } });
+	await before.sessionStart();
+	const replies: GoalRpcReply[] = [];
+	const ask = async () => {
+		replies.length = 0;
+		const requestId = `rpc-${Math.random().toString(16).slice(2)}`;
+		const off = bus.on(`${GOAL_RPC_REPLY_PREFIX}${requestId}`, (value) => { replies.push(value as GoalRpcReply); });
+		bus.emit(GOAL_RPC_REQUEST, { v: 1, requestId, sessionId: "rpc-session", method: "snapshot" });
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		off();
+	};
+	await ask();
+	assert.equal(replies.length, 1);
+	assert.equal(replies[0]!.ok, true);
+
+	await before.emit("session_shutdown", { reason: "reload" });
+	await ask();
+	assert.equal(replies.length, 0, "a session that has ended does not answer");
+
+	const after = createExtensionHarness({ cwd, sessionEntries: [], sessionId: "rpc-session", pi: { events: bus } });
+	await after.sessionStart("reload");
+	await ask();
+	assert.equal(replies.length, 1, "one reply, not one per extension that ever loaded");
+	assert.equal(replies[0]!.ok, true);
+
+	await after.sessionStart("reload"); // a second start in the same extension must not stack listeners either
+	await ask();
+	assert.equal(replies.length, 1);
 });

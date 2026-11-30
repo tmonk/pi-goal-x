@@ -12,6 +12,10 @@ All notable changes to pi-goal-x are documented here.
 
 - Goal blocks restarted on every request when another extension added a note at the end of each request and dropped it from the next one (pi-lens does this on providers where it does not keep its findings). The notes have no time stamp, so we took the end of history to have been rewritten and moved the blocks to the end each time, which loses the cache from the first block on. Blocks now stay before such notes, and move up to where the notes start if they were placed after one. Found by running pi-lens against a mock provider (#187).
 
+- After a reload, the old extension kept answering host RPC requests beside the new one (Pi keeps one event bus across reloads). A host could get "unavailable" from the old extension, or two replies to one action. Each session now answers only while it is open.
+- Terminal lines wider than the terminal: the audit progress and result widgets, the "no goal focused" panel, the "… +N more" rows of the question dialog, and the task list confirmation box could draw past the edge in a narrow terminal, and the confirmation box threw at one column. All are cut to the terminal width now.
+- Old checkpoint messages for a blocked or budget-limited goal showed their status as "unknown".
+
 ### Changed
 
 - The auditor code is loaded when an audit or Oracle consultation first runs, not at startup. This keeps the startup size under its limit and changes nothing else.
@@ -19,6 +23,7 @@ All notable changes to pi-goal-x are documented here.
 ### Added
 
 - Host RPC now reaches everything: `action` `command` runs any slash command by id, `settings.set` and `settings.unset` change settings with the same checks and effects as `/goal-settings`, and a new `settings` method reads them. Hosts that run Pi as a process can now do all that a terminal user can. Nothing is added to any request.
+- Tests for the classes of bug behind #203, #204 and #205: the real auditor and Oracle run through the real SDK (every request counted, every child extension shut down), the lifecycle fuzz now checks token counts, host RPC replies and dashboard widths after every step, and a render fuzz draws every dashboard and dialog at random terminal sizes. The heavy scale-ups are opt-in (`FUZZ_TO`, `RENDER_FUZZ_TO`); the default run stays fast.
 - Host RPC: a host that runs Pi as a process (a web app, an editor, a workspace tool) can now show the goal dashboard and control it over Pi's event bus. `snapshot` returns the same model the terminal dashboard draws; `action` runs pause, resume, refresh, the auditor on or off, abort audit, focus and complete task through the existing code paths, with the existing task rules. It adds nothing to a request, tool or prompt, and loads on the first request. See `docs/host-rpc.md`. Based on the idea and wire format of #206 by @YsDirector, who built the first version and checked it against a real host; the code is new.
 - `/goal-status verbose` and the cache-drop warning now also say whether the start of the request stayed the same between requests, and if not, what changed first: the tool list, the system prompt, or an earlier message. A miss caused by another extension (for example one that changes tools or edits history) can now be told apart from one caused by us. It only reads the request, so it adds nothing to it (#187).
 

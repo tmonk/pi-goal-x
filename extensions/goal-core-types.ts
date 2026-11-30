@@ -82,6 +82,8 @@ export interface GoalToolProfile {
 export interface GoalSessionHandles {
 	sessionOwner: object | null;
 	terminalInputUnsubscribe: (() => void) | null;
+	/** Stops answering host RPC requests. Set while a session is open. */
+	rpcUnsubscribe: (() => void) | null;
 }
 
 export interface GoalAuditQueue {

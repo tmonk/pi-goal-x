@@ -140,7 +140,7 @@ export function renderAuditorWidgetLines(
 	opts: { showToolDetails?: boolean; verdict?: "approved" | "disapproved" | "error" | null; interruptKey?: GoalKeybinding } = {},
 ): string[] {
 	const model = deriveAuditorDashboardModel(progress, { auditorLabel: progress.auditorLabel, verdict: opts.verdict });
-	return renderAuditorDashboard(model, theme, width, { showToolDetails: opts.showToolDetails, interruptKey: opts.interruptKey });
+	return clampLinesToWidth(renderAuditorDashboard(model, theme, width, { showToolDetails: opts.showToolDetails, interruptKey: opts.interruptKey }), width);
 }
 
 /** §15.4: approval / rejection result card for a finished audit. */
@@ -149,22 +149,22 @@ export function renderAuditResultCardView(
 	theme: Theme,
 	width: number,
 ): string[] {
-	return renderAuditResultCard(deriveAuditResultCard(view.verdict, view.report), theme, width);
+	return clampLinesToWidth(renderAuditResultCard(deriveAuditResultCard(view.verdict, view.report), theme, width), width);
 }
 
 export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Theme, width: number, options: { commands?: GoalCommands; openGoalCount?: number; auditorProgress?: AuditorWidgetProgress | null; disableTasks?: boolean; stalled?: boolean; ledgerEvents?: GoalLedgerEvent[]; expanded?: boolean; model?: GoalDashboardModel | null; compactScrollOffset?: number; expandedScrollOffset?: number; expandedTaskRows?: number; keybindings?: GoalDashboardKeybindings; auditorKey?: GoalKeybinding; interruptAuditKey?: GoalKeybinding; /** Terminal-height bound (see boundWidgetRenderLines); undefined = unbounded. */ terminalRows?: number } = {}): string[] {
 	// When auditor progress is active, show the structured audit dashboard
 	// instead of the normal goal widget (§15.3).
 	if (options.auditorProgress) {
-		return boundWidgetRenderLines(renderAuditorWidgetLines(options.auditorProgress, theme, width, {
+		return boundWidgetRenderLines(clampLinesToWidth(renderAuditorWidgetLines(options.auditorProgress, theme, width, {
 			showToolDetails: options.expanded === true,
 			interruptKey: options.interruptAuditKey,
-		}), options.terminalRows);
+		}), width), options.terminalRows);
 	}
 	const openGoalCount = options.openGoalCount ?? 0;
 	if (!goal) {
 		// Unfocused panel when open goals exist; nothing when the pool is empty.
-		return boundWidgetRenderLines(openGoalCount > 0 ? renderUnfocusedDashboard(openGoalCount, theme, width, options.commands) : [], options.terminalRows);
+		return boundWidgetRenderLines(openGoalCount > 0 ? clampLinesToWidth(renderUnfocusedDashboard(openGoalCount, theme, width, options.commands), width) : [], options.terminalRows);
 	}
 	const safeWidth = Math.max(1, width);
 	const otherCount = Math.max(0, openGoalCount - 1);

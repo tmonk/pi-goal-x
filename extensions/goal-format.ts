@@ -130,6 +130,8 @@ export function renderGoalResult(result: { details?: unknown; content: Array<{ t
 	return new Text(theme.fg("accent", `${t("Goal")} `) + theme.fg("muted", oneLineSummary(details.goal)), 0, 0);
 }
 
+const GOAL_STATUSES = ["active", "paused", "blocked", "budget_limited", "complete"] as const;
+
 function normalizeGoalEventDetails(value: unknown): GoalEventDetails {
 	const raw = asRecord(value);
 	// "checkpoint" is the only kind writers emit today; "stale" remains a
@@ -137,10 +139,11 @@ function normalizeGoalEventDetails(value: unknown): GoalEventDetails {
 	const kind: GoalEventKind = raw?.kind === "stale" ? "stale" : "checkpoint";
 	const goalId = typeof raw?.goalId === "string" ? raw.goalId : "unknown";
 	const focus: GoalMode | undefined = raw?.focus === "sisyphus" ? "sisyphus" : raw?.focus === "goal" ? "goal" : undefined;
-	const status = raw?.status === "active" || raw?.status === "paused" || raw?.status === "complete" ? (raw.status as GoalStatus) : undefined;
+	const known = (value: unknown): value is GoalStatus => typeof value === "string" && (GOAL_STATUSES as readonly string[]).includes(value);
+	const status = known(raw?.status) ? raw.status : undefined;
 	const currentStatus =
-		raw?.currentStatus === "active" || raw?.currentStatus === "paused" || raw?.currentStatus === "complete"
-			? (raw.currentStatus as GoalStatus)
+		known(raw?.currentStatus)
+			? raw.currentStatus
 			: raw?.currentStatus === null
 				? null
 				: undefined;

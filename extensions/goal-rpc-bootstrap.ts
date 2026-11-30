@@ -20,8 +20,8 @@ export interface GoalRpcRequest {
 }
 
 /** Listens for requests. The implementation loads on the first one. */
-export function registerGoalRpc(core: GoalCore): void {
-	core.pi.events?.on(GOAL_RPC_REQUEST, (raw) => {
+export function registerGoalRpc(core: GoalCore): (() => void) | null {
+	return core.pi.events?.on(GOAL_RPC_REQUEST, (raw) => {
 		void import("./goal-rpc.ts").then((module) => module.handleGoalRpcRequest(core, raw), () => {});
-	});
+	}) ?? null;
 }
