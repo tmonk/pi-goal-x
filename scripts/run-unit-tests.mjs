@@ -48,6 +48,7 @@ const testFiles = suite === "integration"
 const SLOW_SECONDS = {
 	"tests/e2e/goal-session-safety.test.ts": 8,
 	"tests/goal-cache-simulation.test.ts": 6.5,
+	"tests/e2e/goal-real-flow-sdk.test.ts": 4,
 	"tests/e2e/goal-continuation-user.test.ts": 2.3,
 	"tests/e2e/goal-scheduler-sdk.test.ts": 2.1,
 	"tests/e2e/goal-tool-input-sdk.test.ts": 1.9,

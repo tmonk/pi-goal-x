@@ -56,7 +56,7 @@ export async function showChoiceDialog<T>(ctx: ExtensionContext, dialog: ChoiceD
 				},
 				invalidate() {},
 				render(width: number): string[] {
-					const innerWidth = Math.min(width, 64) - 2;
+					const innerWidth = Math.max(4, Math.min(width, 64) - 2);
 					const line = (content: string) => borderedLine(accent, innerWidth, content);
 					const rule = (left: string, right: string) => accent(left + "─".repeat(innerWidth) + right);
 					const pad = "  ";
@@ -72,7 +72,8 @@ export async function showChoiceDialog<T>(ctx: ExtensionContext, dialog: ChoiceD
 					});
 					const footer = dim(t("{confirm} to select  ·  {nav} to navigate  ·  {cancel} = {cancelHint}", { confirm: controls.hint("confirm"), nav: controls.navigationHint(), cancel: controls.hint("cancel"), cancelHint: dialog.cancelHint }));
 					lines.push(rule("├", "┤"), line(pad + truncateToWidth(footer, innerWidth - 2, "…")), rule("└", "┘"));
-					return lines;
+					// A terminal narrower than the box would otherwise get lines wider than itself.
+					return lines.map((row) => (visibleWidth(row) > width ? truncateToWidth(row, Math.max(1, width), "") : row));
 				},
 				handleInput(data: string): void {
 					const count = dialog.options.length;

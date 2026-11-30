@@ -95,6 +95,8 @@ import { filterGoalSessionContext, isStaleExtensionContextError } from "./goal-s
 import { registerGoalContext } from "./goal-context.ts";
 import type { GoalMutationOutcome } from "./goal-service.ts";
 import { t } from "./i18n/index.ts";
+import { registerGoalRpc } from "./goal-rpc-bootstrap.ts";
+import type { GoalCore } from "./goal-state.ts";
 
 /** Normalize checkpoints independently: deleting old markers shifts the cached prefix. */
 export function compactGoalCheckpointContext(
@@ -421,6 +423,10 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		const unsubscribe = core.terminalInputUnsubscribe;
 		core.terminalInputUnsubscribe = null;
 		run(() => unsubscribe?.());
+		// Pi keeps one event bus across reloads: a core that stays subscribed would answer "unavailable" beside the new one.
+		const stopRpc = core.rpcUnsubscribe;
+		core.rpcUnsubscribe = null;
+		run(() => stopRpc?.());
 		if (outgoing && core.state.goal) run(() => {core.goalService.persist(outgoing.storage);});
 		run(() => core.view.clear(outgoing?.ctx ?? ctx));
 		if (failure) throw failure;
@@ -443,6 +449,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
 			session = owner;
 			core.sessionOwner = owner;
+			core.rpcUnsubscribe = registerGoalRpc(core as unknown as GoalCore); // the one core every module shares
 			contexts.set(ctx, owner);
 			invalidateGoalSettingsCache();
 			invalidateGoalPoolCache();

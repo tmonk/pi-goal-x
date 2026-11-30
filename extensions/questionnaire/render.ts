@@ -201,5 +201,6 @@ export function renderQuestionnaire(args: RenderArgs): string[] {
 			}
 		}
 	}
-	return lines;
+	// The fit adds its own rows ("… +N more"), so the width rule applies again.
+	return lines.map((line) => (visibleWidth(line) > safeWidth ? truncateToWidth(line, safeWidth) : line));
 }

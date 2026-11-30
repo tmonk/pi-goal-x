@@ -231,6 +231,7 @@ export function createGoalCore(
 		auditMessages: new GoalAuditMessages(),
 		sessionOwner: null,
 		terminalInputUnsubscribe: null,
+		rpcUnsubscribe: null,
 		get runningGoalId() { return session.runningGoalId; },
 		set runningGoalId(value: string | null) { session.runningGoalId = value; },
 
