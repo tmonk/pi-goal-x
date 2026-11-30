@@ -15,7 +15,7 @@ export interface GoalRpcRequest {
 	requestId: string;
 	/** The session the host is showing. Only that session's goal is ever served. */
 	sessionId: string;
-	method: "snapshot" | "action";
+	method: "snapshot" | "settings" | "action";
 	params?: Record<string, unknown>;
 }
 
