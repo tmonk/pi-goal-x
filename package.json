@@ -36,6 +36,7 @@
     "docs/prompt-caching.md",
     "docs/advanced-usage.md",
     "docs/unified-dashboard.md",
+    "docs/host-rpc.md",
     "assets/badge-light.svg",
     "assets/badge-dark.svg",
     "docs/controls.md"
