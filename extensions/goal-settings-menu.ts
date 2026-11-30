@@ -278,6 +278,19 @@ const ROW_EDITORS: Record<SettingRow["kind"], (edit: RowEdit) => Promise<void>> 
 /** What the settings menu reads from the session, on top of what the controls dialog needs. */
 export type SettingsMenuCore = GoalControlsCore & GoalToolProfile & StateSlice<"tasksEnabled"> & SchedulerSlice<"refreshSettings">;
 
+/**
+ * Writes one setting, then applies what the change affects right away: the goal
+ * tool list when `disableTasks` changed, the idle pacing, and the display.
+ * The settings menu and the host RPC both use it. Throws when the write is refused.
+ */
+export function changeGoalSetting(core: SettingsMenuCore, ctx: ExtensionContext, scope: SettingsScope, mutation: SettingsMutation): void {
+	mutateSettingsLayer({ scope, cwd: ctx.cwd, mutation });
+	const tasksEnabledNow = !loadGoalSettings(ctx.cwd).disableTasks;
+	if (tasksEnabledNow !== core.state.tasksEnabled) core.installGoalToolProfile(tasksEnabledNow);
+	if (mutation.path[0] === "idleContinuationBackoff") core.scheduler.refreshSettings(ctx);
+	core.updateUI(ctx);
+}
+
 export async function handleSettingsMenu(core: SettingsMenuCore, ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) {
 		// Headless: read-only report of both layer paths.
@@ -288,27 +301,9 @@ export async function handleSettingsMenu(core: SettingsMenuCore, ctx: ExtensionC
 		return;
 	}
 
-	/**
-	 * After any mutation: reinstall the goal tool list when the effective
-	 * disableTasks value changed since the last install, and refresh the UI.
-	 * This is the central settings side-effect hook — no ad hoc per-row
-	 * refresh code.
-	 */
-	const applyEffectiveSettings = (): void => {
-		const tasksEnabledNow = !loadGoalSettings(ctx.cwd).disableTasks;
-		if (tasksEnabledNow !== core.state.tasksEnabled) {
-			core.installGoalToolProfile(tasksEnabledNow);
-		}
-		// PR #29: settings changes must be visible immediately — the banner
-		// hide/restore happens through this coalesced UI refresh.
-		core.updateUI(ctx);
-	};
-
 	const applyMutation = (scope: SettingsScope, mutation: SettingsMutation): boolean => {
 		try {
-			mutateSettingsLayer({ scope, cwd: ctx.cwd, mutation });
-			applyEffectiveSettings();
-			if (mutation.path[0] === "idleContinuationBackoff") core.scheduler.refreshSettings(ctx);
+			changeGoalSetting(core, ctx, scope, mutation);
 			return true;
 		} catch (err) {
 			ctx.ui.notify(t("Settings change failed: {message}", { message: err instanceof Error ? err.message : String(err) }), "warning");

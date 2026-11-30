@@ -18,6 +18,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Added
 
+- Host RPC now reaches everything: `action` `command` runs any slash command by id, `settings.set` and `settings.unset` change settings with the same checks and effects as `/goal-settings`, and a new `settings` method reads them. Hosts that run Pi as a process can now do all that a terminal user can. Nothing is added to any request.
 - Host RPC: a host that runs Pi as a process (a web app, an editor, a workspace tool) can now show the goal dashboard and control it over Pi's event bus. `snapshot` returns the same model the terminal dashboard draws; `action` runs pause, resume, refresh, the auditor on or off, abort audit, focus and complete task through the existing code paths, with the existing task rules. It adds nothing to a request, tool or prompt, and loads on the first request. See `docs/host-rpc.md`. Based on the idea and wire format of #206 by @YsDirector, who built the first version and checked it against a real host; the code is new.
 - `/goal-status verbose` and the cache-drop warning now also say whether the start of the request stayed the same between requests, and if not, what changed first: the tool list, the system prompt, or an earlier message. A miss caused by another extension (for example one that changes tools or edits history) can now be told apart from one caused by us. It only reads the request, so it adds nothing to it (#187).
 

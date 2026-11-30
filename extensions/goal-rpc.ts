@@ -1,5 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { goalActivityEvents, type GoalLedgerEvent } from "./goal-ledger.ts";
+import { GOAL_COMMANDS } from "./goal-controls.ts";
+import { changeGoalSetting } from "./goal-settings-menu.ts";
 import { progressSpec } from "./goal-task-tools.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";
@@ -25,7 +27,7 @@ const LIMITS = { objective: 12_000, report: 12_000, contract: 2_000, evidence: 1
 const ACTIVITY_ITEMS = 8;
 const TASK_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
-const GOAL_RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete"] as const;
+const GOAL_RPC_ACTIONS = ["pause", "resume", "refresh", "auditor.on", "auditor.off", "audit.abort", "focus", "task.complete", "command", "settings.set", "settings.unset"] as const;
 type GoalRpcAction = (typeof GOAL_RPC_ACTIONS)[number];
 
 type GoalRpcErrorCode = "invalid_request" | "session_mismatch" | "unavailable" | "unknown_method" | "unknown_action"
@@ -146,6 +148,12 @@ function buildGoalRpcSnapshot(core: GoalCore, ctx: ExtensionContext): GoalRpcSna
 	};
 }
 
+/** The effective settings, and what each file sets. */
+function readSettings(ctx: ExtensionContext) {
+	const snapshot = loadSettingsSnapshot(ctx.cwd);
+	return { v: 1, effective: snapshot.value, global: snapshot.global.layer, project: snapshot.project.layer, diagnostics: snapshot.diagnostics };
+}
+
 type ActionResult = { ok: true } | { ok: false; error: NonNullable<GoalRpcReply["error"]> };
 const fail = (code: GoalRpcErrorCode, message: string): ActionResult => ({ ok: false, error: { code, message } });
 
@@ -182,6 +190,28 @@ async function runAction(core: GoalCore, ctx: ExtensionContext, name: unknown, p
 			core.focus.setFocus(goalId, ctx, "selected");
 			return { ok: true };
 		}
+		case "command": {
+			// Any slash command, as typed. What it says comes back as the host's notifications,
+			// and a command that asks something uses the host's dialogs.
+			const id = GOAL_COMMANDS.find(([commandId]) => commandId === params.id)?.[0];
+			if (!id || !core.invokeGoalCommand) return fail("not_found", `Unknown goal command: ${String(params.id)}`);
+			await core.invokeGoalCommand(id, typeof params.args === "string" ? params.args : "", ctx);
+			return { ok: true };
+		}
+		case "settings.set":
+		case "settings.unset": {
+			const { scope, path } = params;
+			if ((scope !== "global" && scope !== "project") || !Array.isArray(path) || path.length === 0 || !path.every((part) => typeof part === "string")) {
+				return fail("invalid_request", 'A scope ("global" or "project") and a path (a list of keys) are required.');
+			}
+			if (action === "settings.set" && !("value" in params)) return fail("invalid_request", "A value is required.");
+			try {
+				changeGoalSetting(core, ctx, scope, action === "settings.set" ? { op: "set", path, value: params.value } : { op: "unset", path });
+			} catch (caught) {
+				return fail("rejected", (caught as Error).message);
+			}
+			return { ok: true };
+		}
 		case "task.complete": {
 			if (!goal) return fail("not_focused", "No goal is focused in this session.");
 			if (goal.status !== "active") return fail("not_active", `Tasks can only be completed on an active goal (this one is ${goal.status}).`);
@@ -205,6 +235,7 @@ async function answer(core: GoalCore, ctx: ExtensionContext, request: GoalRpcReq
 	const fail = (code: GoalRpcErrorCode, message: string) => reply(core, requestId, { ok: false, error: { code, message } });
 	try {
 		if (request.method === "snapshot") return reply(core, requestId, { ok: true, data: buildGoalRpcSnapshot(core, ctx) });
+		if (request.method === "settings") return reply(core, requestId, { ok: true, data: readSettings(ctx) });
 		if (request.method !== "action") return fail("unknown_method", `Unknown goal RPC method: ${String(request.method)}`);
 		const params = request.params && typeof request.params === "object" ? request.params : {};
 		const result = await runAction(core, ctx, params.name, params);

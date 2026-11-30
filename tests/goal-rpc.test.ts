@@ -148,3 +148,31 @@ test("focus only accepts a goal open in this session", async (t) => {
 	t.after(h.cleanup);
 	assert.equal((await h.action("focus", { goalId: "missing" })).error?.code, "not_found");
 });
+
+test("any goal command runs by its id, and a made-up one is refused", async (t) => {
+	const h = await start();
+	t.after(h.cleanup);
+	assert.equal((await h.action("command", { id: "goal-pause" })).ok, true);
+	assert.equal((await h.snapshot()).goal?.status.code, "paused");
+	assert.equal((await h.action("command", { id: "goal-resume" })).ok, true);
+	assert.equal((await h.action("command", { id: "rm-rf" })).error?.code, "not_found");
+	assert.equal((await h.action("command", {})).error?.code, "not_found");
+	for (const id of ["goal-list", "goal-status", "goal-refresh"]) assert.equal((await h.action("command", { id })).ok, true, id);
+});
+
+test("settings can be read and changed with the same rules as the settings menu", async (t) => {
+	const h = await start();
+	t.after(h.cleanup);
+	const read = async () => (await h.call({ method: "settings" })).data as { effective: Record<string, unknown>; project: Record<string, unknown> };
+	assert.equal((await read()).effective.disableTasks, false);
+	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"], value: true })).ok, true);
+	const after = await read();
+	assert.equal(after.effective.disableTasks, true);
+	assert.equal(after.project.disableTasks, true);
+	assert.equal((await h.snapshot()).tasksEnabled, false, "the tool list follows the setting");
+	assert.equal((await h.action("settings.unset", { scope: "project", path: ["disableTasks"] })).ok, true);
+	assert.equal((await read()).effective.disableTasks, false);
+	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"], value: "yes" })).error?.code, "rejected", "a bad value is refused");
+	assert.equal((await h.action("settings.set", { scope: "everywhere", path: ["disableTasks"], value: true })).error?.code, "invalid_request");
+	assert.equal((await h.action("settings.set", { scope: "project", path: ["disableTasks"] })).error?.code, "invalid_request");
+});
