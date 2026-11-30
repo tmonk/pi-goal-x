@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.35.5] — 2026-11-30
+
+Includes #207 to #211.
+
 ### Fixed
 
 - The token budget and `tokensUsed` missed the last request of a goal: the turn that completes, pauses or blocks the goal was dropped because the goal was no longer active when the turn ended. It also never counted the completion auditor or the Blocker Oracle, so a goal with an audit used more tokens than it showed. Both are now counted, including rejected, interrupted and failed audits. Reported by @Djony21x (#203).
