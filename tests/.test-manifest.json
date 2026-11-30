@@ -64,6 +64,7 @@
     "./tests/goal-request-stability.test.ts",
     "./tests/goal-request-trace.test.ts",
     "./tests/goal-rpc-dialogs.test.ts",
+    "./tests/goal-rpc.test.ts",
     "./tests/goal-runtime-speed.test.ts",
     "./tests/goal-scheduler-rules.test.ts",
     "./tests/goal-scheduler.test.ts",

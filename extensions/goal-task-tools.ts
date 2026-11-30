@@ -42,7 +42,8 @@ import {
 import { nowIso, currentTaskIdIsPending, type GoalTask } from "./goal-record.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, renderTaskLines, taskTreeSchema, type FlatTaskInput } from "./goal-task-tree.ts";
 
-function progressSpec(input: TaskProgressInput, core: TaskToolsCore, ctx: ExtensionContext): GoalTaskUpdateSpec {
+/** The checks and the change for one task progress step. `update_goal_task` and the host RPC share it. */
+export function progressSpec(input: TaskProgressInput, core: TaskToolsCore, ctx: ExtensionContext): GoalTaskUpdateSpec {
 	const settings = loadGoalSettings(ctx.cwd);
 	const now = nowIso();
 	const evidence = input.evidence?.trim().slice(0, 200) || undefined;

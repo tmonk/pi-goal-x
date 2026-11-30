@@ -19,6 +19,7 @@ import { registerDraftingTools } from "./goal-drafting-tools.ts";
 import { runGoalCompletionFlow } from "./goal-completion.ts";
 import { filterGoalSessionContext, isDelegatedGoalSession } from "./goal-session-safety.ts";
 import { registerGoalContext } from "./goal-context.ts";
+import { registerGoalRpc } from "./goal-rpc-bootstrap.ts";
 
 /**
  * pi-goal thin installer. All state lives in the GoalCore (goal-state.ts);
@@ -49,4 +50,5 @@ export default function goalExtension(
 	registerTaskTools(core);
 	registerDraftingTools(core);
 	registerGoalEvents(core);
+	registerGoalRpc(core);
 }
