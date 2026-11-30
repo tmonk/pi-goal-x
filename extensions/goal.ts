@@ -49,4 +49,5 @@ export default function goalExtension(
 	registerTaskTools(core);
 	registerDraftingTools(core);
 	registerGoalEvents(core);
+	void import("./goal-rpc-bootstrap.ts").then(module => module.registerGoalRpc(core), () => {});
 }

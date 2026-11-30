@@ -38,6 +38,7 @@
     "docs/unified-dashboard.md",
     "assets/badge-light.svg",
     "assets/badge-dark.svg",
+    "docs/host-rpc.md",
     "docs/controls.md"
   ],
   "pi": {

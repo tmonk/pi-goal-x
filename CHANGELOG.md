@@ -10,6 +10,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Added
 
+- Host RPC (`pi-goal:rpc:v1`): hosts that embed Pi as a process can read the same derived dashboard snapshot (status, elapsed time, token usage, budget, task tree, current task, contracts, activity, auditor state, last audit result) and drive a whitelisted action surface (pause, resume, auditor switches, audit abort, refresh, task completion with evidence, task reopen, focus) over `pi.events`. Pi's RPC mode drops component-factory widgets, so such hosts previously had no way to show goal progress. Requests are session-scoped; mutating actions must be confirmed by the host. See `docs/host-rpc.md`.
 - `/goal-status verbose` and the cache-drop warning now also say whether the start of the request stayed the same between requests, and if not, what changed first: the tool list, the system prompt, or an earlier message. A miss caused by another extension (for example one that changes tools or edits history) can now be told apart from one caused by us. It only reads the request, so it adds nothing to it (#187).
 
 ## [0.35.4] — 2026-11-28
