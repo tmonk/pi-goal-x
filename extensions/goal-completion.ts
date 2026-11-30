@@ -3,7 +3,7 @@ import {type AgentToolResult, type ExtensionContext} from "@earendil-works/pi-co
 import {GOAL_AUDIT_ENTRY, detailedSummary, goalDetails} from "./goal-format.ts";
 import {buildCompletionReport, buildTaskSummary, taskCompletionBlockWarning, validateGoalCompletion} from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import {runGoalCompletionAuditor, type GoalAuditorResult} from "./goal-auditor.ts";
+import type {GoalAuditorResult} from "./goal-auditor.ts";
 import {nowIso, type GoalRecord} from "./goal-record.ts";
 import {latestEventsForGoal, latestSettledAuditorResultForGoal, goalRuntimeEvents, type GoalLedgerEvent} from "./goal-ledger.ts";
 import {mergeGoalPromptFromDisk} from "./storage/goal-files.ts";
@@ -77,6 +77,18 @@ function commitCompletion(core: GoalCompletionCore, ctx: ExtensionContext, opts:
 	return {content: [{type: "text", text: report + (opts.userBypass ? "\n\nThe goal is complete. Provide a final summary of what was accomplished." : "")}], details: goalDetails(core.state.goal), ...(opts.userBypass ? {} : {terminate: true})};
 }
 
+/**
+ * Bills the audit's tokens to the goal, whatever the verdict. Charging saves the goal and so bumps its
+ * revision; the completion check must still see only changes made by someone else during the audit.
+ */
+function chargeAuditTokens(core: GoalCompletionCore, ctx: ExtensionContext, target: GoalRecord, tokens = 0): GoalRecord {
+	const before = core.state.goal;
+	if (!before || before.id !== target.id || tokens <= 0) return target;
+	core.progress.chargeTokens(ctx, tokens);
+	const after = core.state.goal;
+	return after && before.revision === target.revision ? {...target, revision: after.revision} : target;
+}
+
 /** Capture one audit owner; every outcome and callback belongs to that owner. */
 export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: ExtensionContext, completionSummary?: string): Promise<AgentToolResult<unknown>> {
 	const flushError = core.goalService.flushForAudit(ctx);
@@ -89,7 +101,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	const warning = !settings.disableTasks && core.state.goal.taskList ? taskCompletionBlockWarning(core.state.goal.taskList) : null;
 	if (warning) return {content: [{type: "text", text: warning}], details: goalDetails(core.state.goal)};
 
-	const target = mergeGoalPromptFromDisk(ctx, core.state.goal);
+	let target = mergeGoalPromptFromDisk(ctx, core.state.goal);
 	const focus = core.state.focusToken(target.id);
 	const storage = goalStorageContext(ctx);
 	// Effective settings (global, project and environment), the same ones the auditor itself runs with.
@@ -176,13 +188,14 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		if (previous?.verdict === "disapproved") warmContext = `${warmContext ?? ""}\nPrevious rejection (verify whether resolved): ${previous.report.slice(0, 600)}`;
 		let auditor: GoalAuditorResult;
 		try {
-			auditor = await (core.dependencies.runCompletionAuditor ?? runGoalCompletionAuditor)({ctx, goal: target, detailedSummary: detailedSummary(target), completionSummary: completionSummary?.trim() || undefined, settings, warmContext, signal: run.controller.signal, onProgress: progress => {
+			auditor = await (core.dependencies.runCompletionAuditor ?? (await import("./goal-auditor.ts")).runGoalCompletionAuditor)({ctx, goal: target, detailedSummary: detailedSummary(target), completionSummary: completionSummary?.trim() || undefined, settings, warmContext, signal: run.controller.signal, onProgress: progress => {
 				if (!current() || run.phase !== "running") return;
 				core.view.auditProgress = {...progress, elapsedMs: Date.now() - startedAt};
 				core.view.widgetRef.current?.invalidate();
 			}});
 		} catch (error) {auditor = {approved: false, disapproved: false, output: "", error: error instanceof Error ? error.message : String(error)};}
 		if (!current()) return cancelled();
+		target = chargeAuditTokens(core, ctx, target, auditor.tokens);
 		core.view.stopAuditAnimation();
 		core.view.auditProgress = null;
 

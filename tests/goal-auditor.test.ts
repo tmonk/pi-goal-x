@@ -534,3 +534,62 @@ test("with project resources on, the auditor gets a loader built from the real s
 		fs.rmSync(cwd, { recursive: true, force: true });
 	}
 });
+
+test("the auditor reports the tokens it spent and shuts its extensions down before disposing (#203, #205)", async () => {
+	const cwd = tempDir("pi-goal-auditor-test-");
+	try {
+		const order: string[] = [];
+		let listener: ((event: any) => void) | undefined;
+		const mockSession = {
+			abort: () => {},
+			subscribe: (next: (event: any) => void) => { listener = next; return () => {}; },
+			bindExtensions: async () => { order.push("bind"); },
+			prompt: async () => {
+				listener?.({ type: "message_end", message: { role: "assistant", usage: { input: 1000, output: 50, cacheRead: 5000 } } });
+				listener?.({ type: "message_end", message: { role: "assistant", usage: { input: 20, output: 30 } } });
+			},
+			extensionRunner: { hasHandlers: () => true, emit: async (event: { type: string }) => { order.push(event.type); } },
+			dispose: () => { order.push("dispose"); },
+		};
+		const result = await runGoalCompletionAuditor({
+			ctx: { cwd, model: undefined } as any,
+			goal: goal(),
+			detailedSummary: "test",
+			settings: { auditorProjectResources: true } as any,
+			createSession: async () => ({ session: mockSession }) as any,
+		});
+		assert.equal(result.tokens, 1100, "uncached input plus output, like the goal's own usage");
+		assert.deepEqual(order, ["bind", "session_shutdown", "dispose"]);
+	} finally {
+		fs.rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test("a failed audit still reports its tokens, and a failing extension cannot block disposal", async () => {
+	const cwd = tempDir("pi-goal-auditor-test-");
+	try {
+		let listener: ((event: any) => void) | undefined;
+		let disposed = 0;
+		const mockSession = {
+			abort: () => {},
+			subscribe: (next: (event: any) => void) => { listener = next; return () => {}; },
+			prompt: async () => {
+				listener?.({ type: "message_end", message: { role: "assistant", usage: { input: 7, output: 3 } } });
+				throw new Error("provider down");
+			},
+			extensionRunner: { hasHandlers: () => true, emit: async () => { throw new Error("watcher crashed"); } },
+			dispose: () => { disposed++; },
+		};
+		const result = await runGoalCompletionAuditor({
+			ctx: { cwd, model: undefined } as any,
+			goal: goal(),
+			detailedSummary: "test",
+			createSession: async () => ({ session: mockSession }) as any,
+		});
+		assert.equal(result.error, "provider down");
+		assert.equal(result.tokens, 10);
+		assert.equal(disposed, 1);
+	} finally {
+		fs.rmSync(cwd, { recursive: true, force: true });
+	}
+});

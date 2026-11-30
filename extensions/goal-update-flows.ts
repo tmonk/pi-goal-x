@@ -150,6 +150,8 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		settings: oracleSettings as ResolvedGoalOracleSettings,
 		recentEvidence: "",
 	});
+	// The consultation spent real tokens, whatever its outcome.
+	if (core.state.goal?.id === goalAtBlock.id) core.progress.chargeTokens(ctx, run.tokens ?? 0);
 
 	if (!core.state.isTokenCurrent(focusToken)) {
 		return core.state.cancelledResult("Blocker Oracle", focusToken);

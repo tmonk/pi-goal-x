@@ -113,7 +113,7 @@ export type GoalRecordWriter = ServiceSlice<"apply" | "appendEvents">;
 export type GoalTurnStopMarker = RuntimeSlice<"markTurnStopped">;
 
 /** Charge the time and tokens used so far to the focused goal. */
-export type GoalProgressCharge = ProgressSlice<"charge">;
+export type GoalProgressCharge = ProgressSlice<"charge" | "chargeTokens">;
 
 /** The audit's live state: the running audit, its progress and its widget. */
 export type GoalAuditStateAccess = StateSlice<"activeAudit"> &

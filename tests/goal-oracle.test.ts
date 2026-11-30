@@ -103,7 +103,7 @@ describe("isolated oracle session", () => {
 		assert.ok(captured.settingsManager);
 		assert.match(captured.resourceLoader.getSystemPrompt(), /blocker adviser/);
 		assert.deepEqual(captured.resourceLoader.getExtensions().extensions, []);
-		assert.deepEqual(result, { ok: false, errorCode: "aborted", message: "Oracle consultation aborted." });
+		assert.deepEqual(result, { ok: false, errorCode: "aborted", message: "Oracle consultation aborted.", tokens: 0 });
 		assert.equal(aborted, 1);
 		assert.equal(disposed, 1);
 	});
@@ -125,6 +125,30 @@ describe("isolated oracle session", () => {
 			assert.equal(bound, projectResources ? 1 : 0);
 			assert.equal(captured.resourceLoader.options?.settingsManager.fromDisk, projectResources ? true : undefined);
 		}
+	});
+
+	it("counts the child's tokens and shuts its extensions down before disposing it (#203, #205)", async () => {
+		const order: string[] = [];
+		let listener: ((event: unknown) => void) | undefined;
+		const run = await runBlockerOracle({
+			ctx: { cwd: "/tmp/goal-oracle", modelRegistry: { runtime: {}, find: () => ({ provider: "fixture", id: "fixture" }) } } as any,
+			goal: goal(), reason: "stuck", attemptedActions: [], recentEvidence: "",
+			settings: { enabled: true, provider: "fixture", model: "fixture", projectResources: true, maxFailedAttemptsPerBlocker: 2 },
+			createSession: async () => ({ session: {
+				prompt: async () => {
+					listener?.({ type: "message_end", message: { role: "assistant", usage: { input: 40, output: 2 } } });
+					listener?.({ type: "message_end", message: { role: "user", usage: { input: 999 } } });
+				},
+				abort: () => {},
+				subscribe: (next: (event: unknown) => void) => { listener = next; return () => {}; },
+				bindExtensions: async () => { order.push("bind"); },
+				extensionRunner: { hasHandlers: () => true, emit: async (event: { type: string }) => { order.push(event.type); } },
+				dispose: () => { order.push("dispose"); },
+			} }) as any,
+		});
+		assert.equal(run.ok, false);
+		assert.equal(run.tokens, 42);
+		assert.deepEqual(order, ["bind", "session_shutdown", "dispose"]);
 	});
 
 	it("exposes ONLY read-only tools plus the submit tool; no bash/write/edit", async () => {
