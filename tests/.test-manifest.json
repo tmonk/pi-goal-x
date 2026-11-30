@@ -91,6 +91,7 @@
     "./tests/goal-unfocused-banner.test.ts",
     "./tests/goal-update-goal.test.ts",
     "./tests/goal-update-objective.test.ts",
+    "./tests/goal-usage-accounting.test.ts",
     "./tests/goal-verify-command.test.ts",
     "./tests/goal-widget-lifetime.test.ts",
     "./tests/goal-widget.test.ts",

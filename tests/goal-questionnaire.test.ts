@@ -349,17 +349,18 @@ test("fitDialogLines proposal mode: head + tasks + options/footer/border kept wi
 	);
 });
 
-test("fitDialogLines proposal mode: strips blank spacing, then drops task lines from the end", () => {
-	// Budget 10: head + tasks header + first 2 task lines + options/footer/
-	// border (the blank between options and footer is stripped; task-3 drops
-	// only after that, and stays readable in the scrollback presentation).
+test("fitDialogLines proposal mode: strips blank spacing, then drops task lines from the end and says so", () => {
+	// Budget 10: head + tasks header + first task line + a count of the lines
+	// left out + options/footer/border (the blank between options and footer
+	// is stripped first; the dropped tasks stay readable in the scrollback
+	// presentation).
 	const fitted = fitDialogLines(PROPOSAL_UNIT_LINES, 10, 2, PROPOSAL_UNIT_SEGMENTS);
 	assert.deepEqual(fitted, [
 		"─",
 		" Confirm Goal Draft",
 		"Tasks proposed for confirmation:",
 		"[ ] task-1: Add the failing render-level regression test",
-		"[ ] task-2: Add the failing flow-level regression test",
+		"… +2 more task lines, shown in the message above",
 		" 1. Confirm — create this goal now",
 		" 2. Continue chatting — keep refining",
 		" 3. Cancel — discard this draft",
@@ -918,4 +919,34 @@ test("a dialog the host never rendered is not reported as a user decision", asyn
 	const result = await runGoalQuestionnaire(nonTerminalUiContext(), [{ id: "q", question: "Scope?", options: [] }]);
 	assert.equal(result.unavailable, true);
 	assert.match(DIALOG_UNAVAILABLE_HINT, /PI_GOAL_AUTO_CONFIRM=1/);
+});
+
+test("a task whose contract wraps keeps every later task in the section (#204)", () => {
+	const lines = [
+		"─", " Confirm Goal Draft", "",
+		"Tasks proposed for confirmation:",
+		"[ ] task-1: First contract: a very long verification contract that the renderer",
+		"      wrapped onto a second line",
+		"  [ ] task-1a: Nested",
+		"[ ] task-2: Second",
+		"",
+		" ● Auditor enabled  (press 'a' to toggle)",
+		"",
+		" 1. Confirm — create this goal now",
+		"─",
+	];
+	const segments = findProposalPresentationSegments(lines, 9);
+	assert.deepEqual(segments, { tasksStart: 3, tasksEnd: 7, tailStart: 9 });
+	// Same for the boxed list of a tweak: the section ends at the box's bottom border.
+	const boxed = ["─", " Confirm", "┌─ TASKS ──┐", "[ ] a: x", "    wrapped", "[ ] b: y", "└─────┘", "", " ● Auditor enabled  (press 'a' to toggle)", " 1. Confirm", "─"];
+	assert.equal(findProposalPresentationSegments(boxed, 8)?.tasksEnd, 6);
+});
+
+test("when task lines do not fit, the dialog says how many are not shown (#204)", () => {
+	const lines = ["─", " Confirm Goal Draft", "Tasks proposed for confirmation:", ...Array.from({ length: 8 }, (_, i) => `[ ] task-${i}: x`), "", " 1. Confirm", " 2. Cancel", "─"];
+	const segments = findProposalPresentationSegments(lines, 12)!;
+	const fitted = fitDialogLines(lines, 9, 2, segments, null, (s) => `<${s}>`);
+	assert.ok(fitted.length <= 9);
+	assert.ok(fitted.some((l) => /^<… \+\d+ more task lines/.test(l)), fitted.join("\n"));
+	assert.equal(fitted.at(-1), "─");
 });

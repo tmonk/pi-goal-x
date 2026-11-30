@@ -12,6 +12,7 @@ import {
 	type ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import type { GoalRecord } from "./goal-record.ts";
+import { assistantTurnTokens } from "./goal-messages.ts";
 import { buildGoalAuditorPrompt } from "./goal-auditor-prompt.ts";
 import { type GoalSettings, type ThinkingLevel } from "./settings/schema.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
@@ -46,6 +47,23 @@ export interface GoalAuditorResult {
 	model?: string;
 	thinkingLevel?: ThinkingLevel;
 	error?: string;
+	/** Uncached input and output tokens the audit spent, counted the same way as the goal's own usage. */
+	tokens?: number;
+}
+
+/**
+ * Ends a child session the way Pi ends its own: extensions it started get `session_shutdown`
+ * before the session is disposed, so watchers and timers are stopped, not left running.
+ */
+export async function disposeChildSession(session: {
+	dispose?: () => void;
+	extensionRunner?: { hasHandlers?: (event: string) => boolean; emit?: (event: never) => Promise<unknown> };
+}): Promise<void> {
+	try {
+		const runner = session.extensionRunner;
+		if (runner?.hasHandlers?.("session_shutdown")) await runner.emit?.({ type: "session_shutdown", reason: "quit" } as never);
+	} catch { /* a failing extension must not stop the session from being disposed */ }
+	session.dispose?.();
 }
 
 export function parseAuditorDecision(output: string): { approved: boolean; disapproved: boolean } {
@@ -296,8 +314,9 @@ export async function runGoalCompletionAuditor(args: {
 	const resolved = resolveAuditorModel(args.ctx, config);
 	const model = resolved.model;
 	const thinkingLevel = config.thinkingLevel;
+	let tokens = 0;
 	const failure = (output: string, error: string): GoalAuditorResult =>
-		({ approved: false, disapproved: true, output, model: modelLabel(model), thinkingLevel, error });
+		({ approved: false, disapproved: true, output, model: modelLabel(model), thinkingLevel, error, tokens });
 	if (resolved.error) return failure("", resolved.error);
 	const audit = createAuditProgress(args.onProgress);
 	try {
@@ -313,7 +332,6 @@ export async function runGoalCompletionAuditor(args: {
 			settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } }),
 			tools: ["read", "grep", "find", "ls", "bash"],
 		});
-		if (projectResources) await session.bindExtensions({});
 		// Optional limits, both off by default: stop an audit at a time limit or after too many tool calls.
 		let limitHit: string | undefined;
 		let toolCalls = 0;
@@ -323,6 +341,7 @@ export async function runGoalCompletionAuditor(args: {
 		limitTimer?.unref?.();
 		const maxToolCalls = config.auditorMaxToolCalls ?? 0;
 		const unsubscribe = session.subscribe((event) => {
+			if (event.type === "message_end") tokens += assistantTurnTokens(event.message);
 			if (event.type === "tool_execution_start" && maxToolCalls > 0 && ++toolCalls > maxToolCalls) stopForLimit(`used more than ${maxToolCalls} tool calls`);
 			audit.onEvent(event);
 		});
@@ -333,6 +352,7 @@ export async function runGoalCompletionAuditor(args: {
 
 		audit.start();
 		try {
+			if (projectResources) await session.bindExtensions({});
 			if (args.signal?.aborted) return failure("", "Auditor aborted.");
 			await session.prompt(buildGoalAuditorPrompt(args));
 		} finally {
@@ -340,7 +360,7 @@ export async function runGoalCompletionAuditor(args: {
 			clearTimeout(limitTimer);
 			audit.finish();
 			unsubscribe();
-			session.dispose?.();
+			await disposeChildSession(session);
 		}
 		// session.abort() does NOT throw — the agent loop returns normally with
 		// whatever output was captured before the abort. Check the signal after
@@ -349,7 +369,7 @@ export async function runGoalCompletionAuditor(args: {
 		if (args.signal?.aborted) return failure(audit.outputText(), "Auditor aborted.");
 		if (limitHit) return failure(audit.outputText(), `Audit stopped: the auditor ${limitHit} without a verdict. Request completion again to retry.`);
 		const output = audit.outputText();
-		return { ...parseAuditorDecision(output), output, model: modelLabel(model), thinkingLevel };
+		return { ...parseAuditorDecision(output), output, model: modelLabel(model), thinkingLevel, tokens };
 	} catch (error) {
 		const isAborted = args.signal?.aborted || (error instanceof Error && error.name === "AbortError");
 		return failure(audit.outputText(), isAborted ? "Auditor aborted." : (error instanceof Error ? error.message : String(error)));

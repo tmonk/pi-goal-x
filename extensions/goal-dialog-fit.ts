@@ -53,16 +53,14 @@ export function findProposalPresentationSegments(lines: string[], tailStart: num
 	if (tailStart < 0) return null;
 	const tasksStart = lines.findIndex((l) => l.includes("Tasks proposed for confirmation:") || l.includes("┌─ TASKS ─"));
 	if (tasksStart < 0 || tasksStart >= tailStart) return null;
+	// The section is every line up to the first blank line, or past the box's bottom border. A task
+	// whose contract wraps spans several lines and only the first starts with a checkbox.
 	let tasksEnd = tasksStart;
 	for (let i = tasksStart + 1; i < tailStart; i++) {
-		const plain = stripAnsiCodes(lines[i]!);
-		if (/^\s*\[[ x~]\]/.test(plain)) {
-			tasksEnd = i;
-			continue;
-		}
-		// Box-drawn TASKS section bottom border after the last task line.
-		if (tasksEnd > tasksStart && /^[└┐┤┘─]/.test(plain.trim())) tasksEnd = i;
-		break;
+		const plain = stripAnsiCodes(lines[i]!).trim();
+		if (plain === "") break;
+		tasksEnd = i;
+		if (/^└/.test(plain)) break;
 	}
 	// Protect the auditor toggle line: it renders between context and options,
 	// so pull the tail start back to it when present.
@@ -121,7 +119,7 @@ export function fitDialogLines(
 	if (maxDialogLines <= 0 || lines.length <= maxDialogLines) return lines;
 	const keepHead = Math.min(protectedHead, maxDialogLines);
 	if (proposal) {
-		return fitProposalPresentation(lines, maxDialogLines, keepHead, proposal);
+		return fitProposalPresentation(lines, maxDialogLines, keepHead, proposal, dimStyle);
 	}
 	if (scroll) {
 		return fitDialogViewport(lines, maxDialogLines, scroll, dimStyle, scrollHint);
@@ -202,6 +200,7 @@ function fitProposalPresentation(
 	maxDialogLines: number,
 	keepHead: number,
 	proposal: ProposalPresentationSegments,
+	dimStyle: (s: string) => string,
 ): string[] {
 	const { tasksStart, tasksEnd, tailStart } = proposal;
 	const head = lines.slice(0, keepHead);
@@ -225,7 +224,13 @@ function fitProposalPresentation(
 	const keepRest = Math.min(restTail.length, Math.max(0, maxDialogLines - keepHead - (hasAuditor ? 1 : 0)));
 	const tailKept = [...(hasAuditor ? [tail[0]!] : []), ...restTail.slice(restTail.length - keepRest)];
 	const keepTasks = Math.min(tasks.length, Math.max(0, maxDialogLines - keepHead - tailKept.length));
-	return [...head, ...tasks.slice(0, keepTasks), ...tailKept];
+	if (keepTasks >= tasks.length) return [...head, ...tasks, ...tailKept];
+	// Some task lines do not fit. Say so, instead of leaving the list looking complete. In a dialog
+	// so small that only the header and one task fit, the task wins over the note.
+	if (keepTasks < 3) return [...head, ...tasks.slice(0, keepTasks), ...tailKept];
+	const shown = keepTasks - 1;
+	const note = dimStyle(t("… +{count} more task lines, shown in the message above", { count: tasks.length - shown }));
+	return [...head, ...tasks.slice(0, shown), note, ...tailKept];
 }
 
 /**

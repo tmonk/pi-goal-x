@@ -6,7 +6,15 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- The token budget and `tokensUsed` missed the last request of a goal: the turn that completes, pauses or blocks the goal was dropped because the goal was no longer active when the turn ended. It also never counted the completion auditor or the Blocker Oracle, so a goal with an audit used more tokens than it showed. Both are now counted, including rejected, interrupted and failed audits. Reported by @Djony21x (#203).
+- The auditor and the Blocker Oracle now shut down the extensions they start (`auditorProjectResources`, `oracle.projectResources`) before disposing the child session, as Pi does for its own sessions. Before, a watcher or timer in such an extension could stay alive and fail later with a stale-context error. Reported by @Djony21x (#205).
+- The goal confirmation dialog showed only the first task when its contract wrapped onto a second line, and hid later tasks without saying so. The task list now stays whole, and when the terminal is too short for it the dialog says how many lines are left out. Reported by @Djony21x (#204).
+
 - Goal blocks restarted on every request when another extension added a note at the end of each request and dropped it from the next one (pi-lens does this on providers where it does not keep its findings). The notes have no time stamp, so we took the end of history to have been rewritten and moved the blocks to the end each time, which loses the cache from the first block on. Blocks now stay before such notes, and move up to where the notes start if they were placed after one. Found by running pi-lens against a mock provider (#187).
+
+### Changed
+
+- The auditor code is loaded when an audit or Oracle consultation first runs, not at startup. This keeps the startup size under its limit and changes nothing else.
 
 ### Added
 
