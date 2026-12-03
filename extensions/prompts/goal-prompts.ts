@@ -233,9 +233,9 @@ function retainedTaskChars(task: GoalTask): number {
  *   scheduling instructions are cleared by omission, which is safe because
  *   nothing stale is left behind.
  */
-export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, contextUsage?: GoalContextUsage): { state: string; counters: string; ephemeral: string } {
+export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, contextUsage?: GoalContextUsage, stable = false): { state: string; counters: string; ephemeral: string } {
 	const fixed = cachedPrompt(goal, settings, "goal", () => buildGoalPrompt(goal, settings));
-	const { runs, instructions } = schedulerSummaryParts(goal.scheduler, settings?.maxAutonomousRuns, settings?.showAutonomousRuns, settings?.idleContinuationBackoff === true, settings?.commands);
+	const { runs, instructions, standing } = schedulerSummaryParts(goal.scheduler, settings?.maxAutonomousRuns, settings?.showAutonomousRuns, settings?.idleContinuationBackoff === true, settings?.commands);
 	const limits = `Limits: lifetime tokens=${goal.tokenBudget ?? "none"}; runs=${settings?.maxAutonomousRuns ?? "unlimited"}.`;
 	const state = [fixed, limits, goal.tokenBudget !== undefined ? "Usage spans goal turns, not context. The latest snapshot, including its task list, supersedes earlier ones." : "The latest snapshot, including its task list, supersedes earlier ones."].join("\n");
 	const context = settings?.showContextUsage === true ? `\n${contextUsageLine(contextUsage)}` : "";
@@ -243,7 +243,8 @@ export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, conte
 	// Usage changes every request and is never cached, and a bare running total
 	// reads like context exhaustion (#76). Say it only when the model can act on it.
 	const showUsage = goal.tokenBudget !== undefined || settings?.showContextUsage === true;
-	const ephemeral = [instructions, showUsage ? `Goal snapshot: ${formatUsage(goal)}${context}` : "", runs].filter(Boolean).join("\n");
+	// With `stable`, leave out what changes with every request (usage, context, pacing) and keep what changes with the goal.
+	const ephemeral = stable ? [standing, runs].filter(Boolean).join("\n") : [instructions, showUsage ? `Goal snapshot: ${formatUsage(goal)}${context}` : "", runs].filter(Boolean).join("\n");
 	return { state, counters, ephemeral };
 }
 
