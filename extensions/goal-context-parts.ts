@@ -52,7 +52,18 @@ interface GoalContextParts {
 	interim?: boolean;
 	/** Say nothing unless goal blocks were already sent. */
 	onlyIfSent?: boolean;
+	/** The provider keeps everything it is sent, so no request may end with text the next one drops. */
+	replayed?: boolean;
 }
+
+/**
+ * Providers that replay Pi's history into a session which keeps every message
+ * it was sent (pi-claude-bridge). A request-only tail is missing from the next
+ * request there, so the bridge cannot extend its session and the whole prompt
+ * is cached again (#213).
+ */
+const REPLAYING_PROVIDERS: ReadonlySet<string> = new Set(["claude-bridge"]);
+const NO_NOTES = "[GOAL NOTES: none]";
 
 /**
  * What the retained prefix is about. Pausing, resuming and changing limits
@@ -165,7 +176,8 @@ function blockedState(core: GoalContextCore, goal: GoalRecord): string {
 
 function activeState(core: GoalContextCore, ctx: ExtensionContext, goal: GoalRecord, ledgerEvents: () => GoalLedgerEvent[]): GoalContextParts {
 	const settings = loadGoalSettings(ctx.cwd);
-	const { state: policy, counters, ephemeral: usage } = goalPromptParts(goal, { ...settings, commands: core.loadedCommands }, ctx.getContextUsage?.());
+	const replayed = REPLAYING_PROVIDERS.has(ctx.model?.provider ?? "");
+	const { state: policy, counters, ephemeral: usage } = goalPromptParts(goal, { ...settings, commands: core.loadedCommands }, ctx.getContextUsage?.(), replayed);
 	// Short-lived notes (stall, post-compaction) are request-only: they ride
 	// after the usage snapshot and leave no stale copy in history. An auditor
 	// rejection lasts until the next audit, so it joins the policy block, which
@@ -198,5 +210,8 @@ function activeState(core: GoalContextCore, ctx: ExtensionContext, goal: GoalRec
 			ephemeral = `${ephemeral}\n\n[POST-COMPACTION RESYNC goalId=${goal.id}]\nThe conversation was just compacted. Re-read the objective and continue from the actual artifacts/state; do not rely on memory of the prior chat.`;
 		}
 	}
+	// Where nothing may ride at the end of a request, the notes go with the task
+	// list. The list supersedes earlier ones, so a note that is gone stops counting.
+	if (replayed) return { state, counters: [counters, ephemeral.trim() ? `[GOAL NOTES]\n${ephemeral.trim()}` : NO_NOTES].filter(Boolean).join("\n"), scope: goalScope(goal), replayed };
 	return { state, ...(counters ? { counters } : {}), ephemeral, scope: goalScope(goal) };
 }

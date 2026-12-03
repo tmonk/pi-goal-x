@@ -108,6 +108,8 @@ interface FreshLiveTails {
 	interim?: boolean | undefined;
 	/** With `interim`: send nothing unless goal blocks were already sent. */
 	onlyIfSent?: boolean | undefined;
+	/** Nothing may be sent for this request only, not even the recency note (see goal-context-parts.ts). */
+	replayed?: boolean | undefined;
 }
 
 interface RetainedTail {
@@ -357,7 +359,7 @@ export class LiveTailRetention {
 		// Request-only text goes last and is never retained. While superseded
 		// policy blocks remain in history, say once per request which one counts.
 		const superseded = session.tails.filter(tail => tail.kind !== "goal-counters").length > 1;
-		const ephemeral = [superseded ? POLICY_RECENCY_NOTE : "", fresh.ephemeral ?? ""].filter(Boolean).join("\n");
+		const ephemeral = [superseded && !fresh.replayed ? POLICY_RECENCY_NOTE : "", fresh.ephemeral ?? ""].filter(Boolean).join("\n");
 		const stableLength = messages.length - notes;
 		if (ephemeral) messages.push(makeLiveMessage(ephemeral));
 		session.baseSnapshots = snapshots;

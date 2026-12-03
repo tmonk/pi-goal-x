@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- On `claude-bridge` (pi-claude-bridge), every request ended with a goal text that the next request dropped. The bridge keeps everything it is sent, so it could not extend its session and cached the whole prompt again on every request (78k to 106k tokens in the report). On providers that replay history, the usage and context lines and the idle pacing line are no longer sent, and the other notes (run count, waits, stalls, reminders after compaction) go with the task list, which is only added when it changes. Reported by @paxcalpt (#213), who also proposed the approach.
+
 ## [0.35.5] — 2026-11-30
 
 Includes #207 to #211.

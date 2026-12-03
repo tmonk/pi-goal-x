@@ -70,7 +70,7 @@ export function normalizeGoalScheduler(raw: unknown): GoalSchedulerState | undef
  * omission, so a retained stale copy would keep issuing a cancelled order:
  * they belong with the reset-on-change state, never with retained counters.
  */
-export function schedulerSummaryParts(s: GoalSchedulerState | undefined, limit?: number, showRuns = true, idleBackoff = false, commands?: GoalCommands, ui = false): { runs: string; instructions: string; idlePacing?: string } {
+export function schedulerSummaryParts(s: GoalSchedulerState | undefined, limit?: number, showRuns = true, idleBackoff = false, commands?: GoalCommands, ui = false): { runs: string; instructions: string; idlePacing?: string; standing: string } {
 	// An unlimited allowance has no limit to report, so the runs line is left
 	// empty rather than rendered as "used/unlimited". A finite allowance is
 	// reported unless showAutonomousRuns is off. Enforcement reads the limit
@@ -92,7 +92,6 @@ export function schedulerSummaryParts(s: GoalSchedulerState | undefined, limit?:
 			idlePacing = ui
 				? t("Next automatic attempt in {seconds}s ({time} local). {command} now.", { seconds, time, command: uiCommandHint("goal-resume", commands) })
 				: `Next automatic attempt in ${seconds}s (${time} local). ${commandHint("goal-resume", commands)} now.`;
-			lines.push(idlePacing);
 		}
 		if (s.wait) {
 			const deadline = new Date(s.wait.deadline).toISOString();
@@ -105,7 +104,8 @@ export function schedulerSummaryParts(s: GoalSchedulerState | undefined, limit?:
 		if (s.phase === "interrupted") lines.push(ui ? t("Turn stopped. Resume or send a message to continue.") : "Turn stopped. Resume or send a message to continue.");
 		if (s.phase === "claimed") lines.push(commandInstructions(ui ? t("Execution requires dispatch admission or explicit /goal-resume after interruption.") : "Execution requires dispatch admission or explicit /goal-resume after interruption.", commands));
 	}
-	return { runs, instructions: lines.join("\n"), idlePacing };
+	// The pacing line changes with every request, so it is kept apart from the lines that only change with the goal's state.
+	return { runs, instructions: [idlePacing, ...lines].filter(Boolean).join("\n"), idlePacing, standing: lines.join("\n") };
 }
 
 export function schedulerSummary(s: GoalSchedulerState | undefined, limit?: number, showRuns = true, idleBackoff = false, commands?: GoalCommands): string {
