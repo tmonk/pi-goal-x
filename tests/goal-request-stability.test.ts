@@ -91,26 +91,35 @@ test("pausing, resuming and changing tasks never change the advertised tools", a
 	}
 });
 
-test("on a provider that replays history, every request is a prefix of the next (#213)", async () => {
-	const h = stabilizationHarness();
-	try {
-		await h.start();
-		h.ctx.model = { provider: "claude-bridge", id: "sonnet" };
-		mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["maxAutonomousRuns"], value: 20 } });
-		mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["showContextUsage"], value: true } });
-		h.core.focus.updateFocused({ ...h.core.state.goal!, tokenBudget: 1_000_000 }, h.ctx);
-		const base: any[] = [{ role: "user", content: "history", timestamp: 1 }];
-		let previous: any[] | undefined;
-		for (let turn = 0; turn < 6; turn++) {
-			h.ctx.getContextUsage = () => ({ tokens: 100 * (turn + 1), contextWindow: 1000 });
-			h.core.state.goal!.usage.tokensUsed += 1234;
-			if (turn === 3) h.core.state.goal!.scheduler = { ...h.core.state.goal!.scheduler!, used: 2 };
-			const sent = (await h.event("context_with_system", { messages: base })).messages;
-			assert.doesNotMatch(JSON.stringify(sent), /Goal snapshot|Context snapshot|Next automatic attempt/);
-			if (previous) assert.deepEqual(sent.slice(0, previous.length), previous, `request ${turn + 1} must start with request ${turn}`);
-			previous = sent;
-			base.push({ role: "assistant", content: "work", timestamp: base.length + 1 });
-		}
-		assert.match(JSON.stringify(previous), /Autonomous runs: 2\/20/);
-	} finally { await h.cleanup?.(); }
-});
+// A provider that keeps everything it is sent (pi-claude-bridge) cannot take a request-only tail:
+// the next request lacks it, so the whole prompt is cached again (#213). Other providers can.
+for (const [provider, replays] of [[undefined, false], ["anthropic", false], ["claude-bridge", true]] as const) {
+	test(`requests keep a stable prefix on ${provider ?? "an unnamed provider"}${replays ? ", with nothing sent for one request only" : ""}`, async () => {
+		const h = stabilizationHarness();
+		try {
+			await h.start();
+			if (provider) h.ctx.model = { provider, id: "sonnet" };
+			mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["maxAutonomousRuns"], value: 20 } });
+			mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["showContextUsage"], value: true } });
+			h.core.focus.updateFocused({ ...h.core.state.goal!, tokenBudget: 1_000_000 }, h.ctx);
+			const base: any[] = [{ role: "user", content: "history", timestamp: 1 }];
+			let previous: any[] | undefined;
+			for (let turn = 0; turn < 6; turn++) {
+				h.ctx.getContextUsage = () => ({ tokens: 100 * (turn + 1), contextWindow: 1000 });
+				h.core.state.goal!.usage.tokensUsed += 1234;
+				if (turn === 3) h.core.state.goal!.scheduler = { ...h.core.state.goal!.scheduler!, used: 2 };
+				const sent = (await h.event("context_with_system", { messages: base })).messages;
+				if (previous) {
+					// The last message of a request may be request-only, unless the provider keeps what it is sent.
+					const kept = replays ? previous.length : previous.length - 1;
+					assert.deepEqual(sent.slice(0, kept), previous.slice(0, kept), `request ${turn + 1} must start with request ${turn}`);
+				}
+				if (replays) assert.doesNotMatch(JSON.stringify(sent), /Goal snapshot|Context snapshot|Next automatic attempt/);
+				else assert.match(JSON.stringify(sent.at(-1)), /Goal snapshot/);
+				previous = sent;
+				base.push({ role: "assistant", content: "work", timestamp: base.length + 1 });
+			}
+			if (replays) assert.match(JSON.stringify(previous), /Autonomous runs: 2\/20/);
+		} finally { await h.cleanup?.(); }
+	});
+}
