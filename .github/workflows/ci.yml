@@ -22,10 +22,12 @@ concurrency:
 # Every job starts at once. The setup step works out from the changed files whether the job
 # has anything to do, and the steps after it only run if so.
 jobs:
-  # Type check, lint, audit and the tests of the workflows themselves.
-  static:
+  # The quick checks one after the other: workflow tests, type check, lint, audit, then the
+  # context and cache gates (the request the model sees must stay byte-identical where it
+  # should, so the prompt cache keeps hitting), and on main the walkthrough in the real Pi CLI.
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - id: setup
@@ -44,15 +46,33 @@ jobs:
           status=0
           for job in $check $lint $audit; do wait "$job" || status=1; done
           exit $status
+      - if: steps.setup.outputs.run == 'true'
+        name: Live session, context, provider, cache and retention gates
+        env:
+          PI_GOAL_CI_LOG_DIR: ${{ runner.temp }}/pi-goal-validation
+        run: node scripts/ci-checks.mjs --only lifecycle-cli --only context --only provider --only cache --only retention
+      # The walkthrough is slow, so it runs on pushes to main only.
+      - if: steps.setup.outputs.run == 'true' && steps.setup.outputs.controls == 'true'
+        name: Controls walkthrough in the Pi CLI
+        run: node experiments/controls/cli-walkthrough.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks
+          path: |
+            ${{ runner.temp }}/pi-goal-validation/
+            experiments/runs/goal-controls/
+          retention-days: 5
+          if-no-files-found: ignore
 
-  # The unit, integration and end-to-end suite, in three parts.
+  # The unit, integration and end-to-end suite, in two parts.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: ['1/2', '2/2']
     steps:
       - uses: actions/checkout@v5
       - id: setup
@@ -68,49 +88,6 @@ jobs:
         with:
           name: tests-${{ strategy.job-index }}
           path: ${{ runner.temp }}/pi-goal-validation/
-          retention-days: 5
-          if-no-files-found: ignore
-
-  # The context and cache gates: the request the model sees must stay byte-identical
-  # where it should, so the prompt cache keeps hitting. The live session check runs here too.
-  gates:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - id: setup
-        uses: ./.github/actions/setup
-      - if: steps.setup.outputs.run == 'true'
-        name: Live session, context, provider, cache and retention gates
-        env:
-          PI_GOAL_CI_LOG_DIR: ${{ runner.temp }}/pi-goal-validation
-        run: node scripts/ci-checks.mjs --only lifecycle-cli --only context --only provider --only cache --only retention
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gates
-          path: ${{ runner.temp }}/pi-goal-validation/
-          retention-days: 5
-          if-no-files-found: ignore
-
-  # The walkthrough in the real Pi CLI. It is slow, so it runs on pushes to main only.
-  controls:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - id: setup
-        uses: ./.github/actions/setup
-        with:
-          need: controls
-      - if: steps.setup.outputs.run == 'true'
-        name: Controls walkthrough in the Pi CLI
-        run: node experiments/controls/cli-walkthrough.mjs
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: controls
-          path: experiments/runs/goal-controls/
           retention-days: 5
           if-no-files-found: ignore
 
