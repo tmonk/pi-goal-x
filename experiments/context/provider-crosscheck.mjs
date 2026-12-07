@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager} from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal-shell.ts';
+// A tree from before goal-shell.ts has the whole extension in goal.ts.
+const { default: goalExtension } = await import((await import("node:fs")).existsSync(new URL("../../extensions/goal-shell.ts", import.meta.url)) ? "../../extensions/goal-shell.ts" : "../../extensions/goal.ts");
 import {captureOne} from './capture-context.mjs';
 import {runGoalCompletionAuditor} from '../../extensions/goal-auditor.ts';
 import {runBlockerOracle} from '../../extensions/goal-oracle.ts';

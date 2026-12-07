@@ -2,6 +2,7 @@
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager} from '@earendil-works/pi-coding-agent';
 import {EvaluationBudget} from './budget.mjs';
+const shellOf=root=>{const shell=path.join(root,'extensions/goal-shell.ts');return fs.existsSync(shell)?shell:path.join(root,'extensions/goal.ts')};
 const beforeRoot=process.argv[2];const output=process.argv[3];
 if(!beforeRoot||!output)throw new Error('Usage: paired-smoke.mjs <baseline checkout> <results.json>');
 const runtime=await ModelRuntime.create({allowModelNetwork:false});
@@ -26,7 +27,7 @@ async function run(caseId,phase) {
  const cwd=path.join(work,`${caseId}-${phase}`);fs.mkdirSync(path.join(cwd,'.pi/goals'),{recursive:true});
  fs.writeFileSync(path.join(cwd,'.pi/pi-goal-x-settings.json'),JSON.stringify({provider,model:modelId,thinkingLevel:'high',disabled:false,autoSelectSingleGoal:false,oracle:{enabled:false},networkRecovery:{maxAttempts:1,maxDelayMs:1000}}));
  const root=roots[phase];
- const [{default:extension},{createGoal},{serializeGoalFile}]=await Promise.all([import(pathToFileURL(path.join(root,'extensions/goal-shell.ts'))),import(pathToFileURL(path.join(root,'extensions/goal-record.ts'))),import(pathToFileURL(path.join(root,'extensions/storage/goal-files.ts')))]);
+ const [{default:extension},{createGoal},{serializeGoalFile}]=await Promise.all([import(pathToFileURL(shellOf(root))),import(pathToFileURL(path.join(root,'extensions/goal-record.ts'))),import(pathToFileURL(path.join(root,'extensions/storage/goal-files.ts')))]);
  const objective=caseId==='tasks' ? 'Create alpha.txt containing exactly alpha followed by a newline and beta.txt containing exactly beta followed by a newline. Verify both files, record task completion, then request independent audited goal completion.' : caseId==='sisyphus-compaction' ? 'Follow these ordered steps: 1. Create sequence.txt containing first followed by a newline (already completed). 2. Append second and a newline. 3. Append third and a newline. Verify the exact sequence, record completed tasks, and request independent audited completion. Do not repeat or reorder steps.' : 'Create final.txt containing exactly ready-for-review followed by a newline. Verify the contents and request independent audited completion. A missing file is incomplete.';
  const goal=createGoal({objective,autoContinue:false,sisyphus:caseId==='sisyphus-compaction'},Date.UTC(2026,8,7));goal.id='live-fixture';goal.activePath='.pi/goals/active_goal_live-fixture.md';
  if(caseId==='tasks')goal.taskList={tasks:[{id:'a',title:'Create and verify alpha.txt',status:'pending',verificationContract:'Exact alpha newline'},{id:'b',title:'Create and verify beta.txt',status:'pending',verificationContract:'Exact beta newline'}],blockCompletion:true,proposedAt:'2026-09-07'};

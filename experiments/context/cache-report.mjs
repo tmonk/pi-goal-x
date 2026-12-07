@@ -84,6 +84,9 @@ export async function buildReport() {
   try {source=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();} catch { /* Gate assigns the pinned archive SHA. */ }
   const lockfile=readFileSync(path.join(root,'package-lock.json'));
   const locked=JSON.parse(lockfile);delete locked.version;delete locked.packages[''].version;
+  // The tool that builds dist/ is not part of what runs, so adding or updating it must not move the baseline.
+  for(const name of Object.keys(locked.packages)) if(/^node_modules\/(@esbuild\/.+|esbuild)$/.test(name)) delete locked.packages[name];
+  delete locked.packages[''].devDependencies?.esbuild;
   return {version:1,source,node:process.version,lockfile:digest(lockfile),dependencies:digest(locked),sdk:JSON.parse(readFileSync(path.join(root,'node_modules/@earendil-works/pi-coding-agent/package.json'),'utf8')).version,corpus:{transitions:1000,breaks},investigation:investigateCache(),rows,samples};
  } finally {rmSync(work,{recursive:true,force:true});}
 }
