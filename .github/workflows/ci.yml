@@ -16,9 +16,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# Every job starts at once. The setup step works out from the changed files
-# whether the job has anything to do, and the steps after it only run if so.
+# Nothing is compiled here. The package build, the packed-tarball check and the benchmark
+# gate run in publish.yml, when a release is made.
+#
+# Every job starts at once. The setup step works out from the changed files whether the job
+# has anything to do, and the steps after it only run if so.
 jobs:
+  # Type check, lint, audit and the tests of the workflows themselves.
   static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -31,7 +35,6 @@ jobs:
       - if: steps.setup.outputs.run == 'true'
         name: Publication workflow tests
         run: node --test scripts/test-publish-workflow.mjs scripts/test-ci.mjs
-      # The type check, lint and audit do not depend on each other, so they run together.
       - if: steps.setup.outputs.run == 'true'
         name: Type check, lint and dependency audit
         run: |
@@ -42,14 +45,14 @@ jobs:
           for job in $check $lint $audit; do wait "$job" || status=1; done
           exit $status
 
-  # The unit, integration and end-to-end suite, in four parts.
+  # The unit, integration and end-to-end suite, in three parts.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
+        shard: ['1/3', '2/3', '3/3']
     steps:
       - uses: actions/checkout@v5
       - id: setup
@@ -68,33 +71,8 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
 
-  package:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - id: setup
-        uses: ./.github/actions/setup
-      # The package check installs the packed tarball into a clean folder. npm's own download
-      # cache makes that install quicker; anything missing from it is fetched as before.
-      - if: steps.setup.outputs.run == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-downloads-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.setup.outputs.run == 'true'
-        name: Installed package
-        env:
-          PI_GOAL_CI_LOG_DIR: ${{ runner.temp }}/pi-goal-validation
-        run: node scripts/ci-checks.mjs --only package
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: package
-          path: ${{ runner.temp }}/pi-goal-validation/
-          retention-days: 5
-          if-no-files-found: ignore
-
+  # The context and cache gates: the request the model sees must stay byte-identical
+  # where it should, so the prompt cache keeps hitting. The live session check runs here too.
   gates:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -115,20 +93,10 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
 
-  # The walkthrough cases are independent, so they run in five groups.
-  # scripts/test-ci.mjs checks that every case is in exactly one group.
+  # The walkthrough in the real Pi CLI. It is slow, so it runs on pushes to main only.
   controls:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        cases:
-          - controls-run settings-keys foreign-focus
-          - together editor-controls command-shortcuts
-          - goal-first goal-first-finish
-          - native-interrupt dialog-keys answer-editing
-          - controls-ui settings-paths
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - id: setup
@@ -137,76 +105,21 @@ jobs:
           need: controls
       - if: steps.setup.outputs.run == 'true'
         name: Controls walkthrough in the Pi CLI
-        run: node experiments/controls/cli-walkthrough.mjs ${{ matrix.cases }}
+        run: node experiments/controls/cli-walkthrough.mjs
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: controls-${{ strategy.job-index }}
+          name: controls
           path: experiments/runs/goal-controls/
           retention-days: 5
           if-no-files-found: ignore
-
-  bench:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - id: setup
-        uses: ./.github/actions/setup
-        with:
-          need: bench
-      # Every push to main saves its benchmark result. A pull request on that commit reuses it
-      # instead of measuring the base again. If the gate fails against it, the base is measured
-      # again on this machine before the check can fail.
-      - if: steps.setup.outputs.run == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@v4
-        with:
-          path: .bench-saved
-          key: bench-${{ env.CI_BASE_SHA }}
-      - if: steps.setup.outputs.run == 'true'
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ env.CI_BASE_SHA }}
-          path: .benchmark-base
-      - if: steps.setup.outputs.run == 'true'
-        name: Runtime benchmark regression gate
-        run: |
-          ln -s "$GITHUB_WORKSPACE/node_modules" .benchmark-base/node_modules
-          # Main preserves compact historical checkpoints; use the corrected fixture for both runs.
-          cp experiments/bench/b10-checkpoint-growth.mjs .benchmark-base/experiments/bench/b10-checkpoint-growth.mjs
-          measure_base() { npm --prefix .benchmark-base run bench:naf -- after naf; }
-          saved="$GITHUB_WORKSPACE/.bench-saved/baseline-naf-after.json"
-          if [ -f "$saved" ]; then
-            npm run bench:naf -- after naf
-            if PI_GOAL_BENCH_REFERENCE="$saved" npm run bench:gate:naf; then exit 0; fi
-            echo "The gate failed against the saved base result. Measuring the base again on this machine."
-            measure_base
-          else
-            # One after the other: timings taken while another run competes for the CPU are not reliable.
-            measure_base
-            npm run bench:naf -- after naf
-          fi
-          export PI_GOAL_BENCH_REFERENCE="$GITHUB_WORKSPACE/.benchmark-base/experiments/bench/baseline-naf-after.json"
-          # A single slow sample can fail a row that is normally fast. Measure the branch once more
-          # before failing; a real slowdown shows up again, with the same limits.
-          if ! npm run bench:gate:naf; then
-            echo "The gate failed. Measuring the branch once more before failing."
-            npm run bench:naf -- after naf
-            npm run bench:gate:naf
-          fi
-          mkdir -p .bench-saved && cp experiments/bench/baseline-naf-after.json .bench-saved/
-      - if: steps.setup.outputs.run == 'true' && github.event_name == 'push'
-        uses: actions/cache/save@v4
-        with:
-          path: .bench-saved
-          key: bench-${{ github.sha }}
 
   # The one check branch protection needs. It starts with the others and watches them, so it
   # finishes a moment after the last one instead of waiting for a new runner to start.
   # It passes when every other job passed or had nothing to do.
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 17
     permissions:
       actions: read
     steps:

@@ -9,6 +9,8 @@ const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const testsRoot = join(projectRoot, "tests");
 const integrationRoot = join(testsRoot, "integration");
 const e2eRoot = join(testsRoot, "e2e");
+// Tests that compile the package. Only the release workflow runs them (npm run test:release).
+const releaseRoot = join(testsRoot, "release");
 const manifestPath = join(testsRoot, ".test-manifest.json");
 const suite = process.argv[2] ?? "unit";
 const wantSelfCheck = process.argv.includes("--selfcheck");
@@ -33,7 +35,9 @@ const rel = (file) => "./" + relative(projectRoot, file).replaceAll("\\", "/");
 const unitFiles = discover(testsRoot);
 const integrationFiles = discover(integrationRoot);
 const e2eFiles = discover(e2eRoot);
-const testFiles = suite === "integration"
+const testFiles = suite === "release"
+	? discover(releaseRoot)
+	: suite === "integration"
 	? integrationFiles
 	: suite === "e2e"
 		? e2eFiles
