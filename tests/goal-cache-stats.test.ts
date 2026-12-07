@@ -64,6 +64,9 @@ test("cache stats reach the user: turn_end feeds them, /goal-status verbose show
 		assert.equal(h.notices.some(n => /cache hits fell/i.test(n)), false, "one bad request is not a warning");
 		await turn(10000, 0);
 		assert.equal(h.notices.filter(n => /cache hits fell to 0%/i.test(n)).length, 1);
+		const recorded = h.ledger().filter(e => e.type === "goal_cache_warning");
+		assert.equal(recorded.length, 1, "the warning is also written to the ledger");
+		assert.deepEqual({ pct: (recorded[0] as any).pct, prompt: (recorded[0] as any).prompt, read: (recorded[0] as any).read }, { pct: 0, prompt: 10000, read: 0 });
 		await h.commands.get("goal-status").handler("verbose", h.ctx);
 		assert.ok(h.notices.some(n => /Prompt cache this session: \d+% of input read from cache over 3 requests/.test(n)), "verbose status shows the hit rate");
 	} finally { await h.cleanup(); }

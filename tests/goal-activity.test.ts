@@ -135,6 +135,12 @@ test("duplicate lifecycle events are merged", () => {
 	assert.deepEqual(texts, ["Paused the goal — away", "Resumed the goal.", "Paused the goal — away again"]);
 });
 
+test("a cache warning shows in the feed", () => {
+	const events = [ev("goal_cache_warning", "2026-01-01T09:00:00.000Z", { pct: 0, prompt: 10000, read: 0 })];
+	const texts = deriveGoalActivity(events, "g1", { limit: 20 }).map((a) => a.text);
+	assert.deepEqual(texts, ["Prompt cache hit rate fell to 0%: 0 of 10000 input tokens were read from cache."]);
+});
+
 test("checkpoint noise is excluded", () => {
 	const events = [
 		ev("goal_created", "2026-01-01T09:00:00.000Z", { objective: "x", sisyphus: false, autoContinue: true }),

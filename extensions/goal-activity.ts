@@ -80,6 +80,8 @@ function mapEvent(event: GoalLedgerEvent, taskTitles: ReadonlyMap<string, string
 			};
 		case "goal_budget_limited":
 			return { at: event.at, kind: "goal", text: t("Reached the configured token budget.") };
+		case "goal_cache_warning":
+			return { at: event.at, kind: "goal", text: t("Prompt cache hit rate fell to {pct}%: {read} of {prompt} input tokens were read from cache.", { pct: event.pct, read: event.read, prompt: event.prompt }) };
 		case "goal_completed":
 			return { at: event.at, kind: "goal", text: t("Completed the goal.") };
 		case "goal_aborted":
@@ -155,7 +157,7 @@ function activityEventKey(event: GoalLedgerEvent): string | undefined {
 
 const activityTypes = new Set([
 	"goal_created", "goal_tweaked", "auditor_toggled", "goal_paused", "goal_resumed", "goal_blocked",
-	"goal_budget_limited", "goal_completed", "goal_aborted", "task_started", "task_complete", "task_skipped",
+	"goal_budget_limited", "goal_cache_warning", "goal_completed", "goal_aborted", "task_started", "task_complete", "task_skipped",
 	"task_reopened", "completion_requested", "audit_started", "audit_result", "audit_skipped", "goal_archived",
 ]);
 export function isActivityEvent(event: GoalLedgerEvent): boolean { return activityTypes.has(event.type); }

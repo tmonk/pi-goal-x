@@ -230,6 +230,8 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 	if (!budgetReached(result.goal)) core.runtime.consumePostBudgetReminder();
 	else { core.runtime.armPostBudgetReminder(); core.clearActiveAccounting(); core.scheduler.cancelTimer(); }
 	core.updateUI(ctx);
+	// The draft ends first: schedule() does nothing while one is active.
+	clearGoalDrafting(core, ctx);
 	let schedulingNote = "";
 	if (resumed) {
 		// Resume glue mirrors replaceGoal: restart accounting and queue the
@@ -239,7 +241,6 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 		if (!scheduling.terminate) schedulingNote = "\n" + scheduling.content.filter(item => item.type === "text").map(item => item.text).join("\n");
 		core.scheduler.schedule(ctx);
 	}
-	clearGoalDrafting(core, ctx);
 	const statusNote = result.goal.status === "budget_limited"
 		? "\nConsumed tokens already meet this budget; the goal remains budget-limited."
 		: result.goal.status === "paused" ? commandInstructions("\nGoal remains paused. Use /goal-resume to continue when scheduling permits.", core.loadedCommands) : "";

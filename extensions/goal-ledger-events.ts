@@ -23,6 +23,7 @@ export type GoalLedgerEvent =
 	| { type: "goal_budget_changed"; goalId: string; oldBudget: number | null; newBudget: number | null; tokensUsed: number; at: string }
 	| { type: "goal_budget_limited"; goalId: string; budget: number; tokensUsed: number; at: string }
 	| { type: "goal_budget_warning"; goalId: string; budget: number; tokensUsed: number; pct: number; at: string }
+	| { type: "goal_cache_warning"; goalId: string; pct: number; prompt: number; read: number; at: string }
 	| { type: "goal_stalled"; goalId: string; reason: string; at: string }
 	| { type: "goal_blocked"; goalId: string; reason: string; source: "agent" | "system"; at: string }
 	| { type: "oracle_started"; goalId: string; fingerprint: string; provider: string; model: string; thinkingLevel?: string; reason: string; at: string }
