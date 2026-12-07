@@ -187,6 +187,7 @@ export class GoalScheduler {
 	/** Only explicit user resume resets spent allowance, including while already active/waiting. */
 	resume(ctx: ExtensionContext): boolean {
 		this.idleStreak = 0;
+		if (!this.inRun) this.denied = false;
 		invalidateGoalSettingsCache();
 		if (this.limit(ctx) === 0) { ctx.ui.notify(this.allowanceReason(ctx).notice, "warning"); return false; }
 		try {

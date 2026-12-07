@@ -1008,6 +1008,30 @@ test("no automatic continuation is sent while a draft is in progress", async t =
 	assert.ok(h.sent.length > 0, "continuations resume once the draft ends");
 });
 
+test("/goal-resume clears an active draft so continuation dispatches immediately", async t => {
+	const h = await fixture(t);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.core.pauseActiveGoal(h.ctx);
+	await startGoalDrafting(h.core, h.ctx, "tweak", "Stale tweak draft", h.core.state.goal!);
+	assert.equal(hasActiveDraft(h.core), true);
+	await h.runCommand("goal-resume", "");
+	assert.equal(hasActiveDraft(h.core), false, "/goal-resume clears any active draft");
+	t.mock.timers.tick(1);
+	assert.equal(h.sent.length, 1, "continuation dispatches after /goal-resume");
+	assert.equal(h.core.state.goal?.status, "active");
+});
+
+test("explicit resume clears a stale denied flag when not in a run", async t => {
+	const h = await fixture(t, 10);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.core.scheduler.rejectCheckpoint(h.ctx);
+	assert.equal(h.core.scheduler.isDenied(), true);
+	assert.equal(h.core.scheduler.resume(h.ctx), true);
+	assert.equal(h.core.scheduler.isDenied(), false);
+	t.mock.timers.tick(1);
+	assert.equal(h.sent.length, 1, "continuation dispatches after stale denied state is cleared");
+});
+
 test("idle-turn breaker: automatic turns with no tool call pause the goal after maxIdleTurns", async t => {
 	const h = await fixture(t, undefined, "owner", undefined, false);
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });

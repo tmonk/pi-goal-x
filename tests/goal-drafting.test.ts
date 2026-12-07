@@ -36,6 +36,7 @@ function createHarness(cwd: string, opts: { hasUI?: boolean } = {}) {
 		get notifications() { return h.notifications; },
 		activeTools: () => h.activeTools,
 		drafting: () => hasActiveDraft(h.core),
+		continuationPending: (goalId: string) => h.core.runtime.continuationPendingFor(goalId),
 		emit: h.emit,
 		toolHistory: () => h.toolHistory.map((names) => [...names]),
 		dialogResult: h.resolveDialog,
@@ -880,6 +881,7 @@ test("a tweak confirmation resumes a paused goal (active, pause metadata cleared
 		assert.equal(resumed.length, 1, "exactly one goal_resumed event");
 		assert.equal((resumed[0] as any).reason, "tweak", "resume reason is the tweak");
 		assert.equal(h.drafting(), false, "tweak draft cleared after confirmation");
+		assert.equal(h.continuationPending(after.id), true, "continuation is scheduled once the tweak draft clears");
 	} finally {
 		removeDir(cwd);
 	}

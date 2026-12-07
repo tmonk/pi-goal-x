@@ -30,7 +30,7 @@ import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { goalContextParts } from "./goal-context-parts.ts";
 import { restoreLiveTails, saveLiveTails } from "./goal-live-persist.ts";
-import { hasActiveDraft, rehydrateDraft } from "./goal-drafting.ts";
+import { clearGoalDrafting, hasActiveDraft, rehydrateDraft } from "./goal-drafting.ts";
 import { syncTerminalInputPause } from "./goal-terminal-input.ts";
 import type { GoalContextCore } from "./goal-context-parts.ts";
 import type {
@@ -486,7 +486,10 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			if (askOnResume && core.state.goal?.status === "paused") {
 				const current = core.state.goal;
 				const shouldResume = await ctx.ui.confirm(t("Resume paused goal?"), t("Goal: {objective}", { objective: current.objective }));
-				if (shouldResume && session === owner) core.scheduler.resume(ctx);
+				if (shouldResume && session === owner) {
+					clearGoalDrafting(core, ctx);
+					core.scheduler.resume(ctx);
+				}
 			}
 			if (session !== owner) return;
 			core.progress.begin();
