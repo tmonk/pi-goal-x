@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T22:16:06.865Z",
+  "generatedAt": "2026-08-23T12:26:56.596Z",
   "bench": "pi-goal-x extension",
   "agentFree": true,
   "rows": [
@@ -11,7 +11,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 1.2,
+      "max": 0,
       "ops": 0,
       "notes": "mean 0ms"
     },
@@ -36,7 +36,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 0,
+      "max": 0.3,
       "ops": 0,
       "notes": "mean 0ms"
     },
@@ -146,11 +146,11 @@
       "modules": "storage/goal-lock",
       "fixture": "fresh lock dir",
       "n": 50,
-      "p50": 0,
+      "p50": 0.1,
       "p95": 0.1,
-      "max": 0.2,
-      "ops": 2,
-      "notes": "mean 0ms"
+      "max": 0.1,
+      "ops": 3,
+      "notes": "mean 0.1ms"
     },
     {
       "id": "B1.append.single",
@@ -158,9 +158,9 @@
       "modules": "goal-ledger",
       "fixture": "1k-event ledger file",
       "n": 50,
-      "p50": 0,
+      "p50": 0.1,
       "p95": 0.1,
-      "max": 2.5,
+      "max": 0.4,
       "ops": 1,
       "notes": "mean 0.1ms"
     },
@@ -170,11 +170,11 @@
       "modules": "goal-ledger",
       "fixture": "1k-event ledger file",
       "n": 20,
-      "p50": 0,
-      "p95": 2.2,
-      "max": 2.5,
+      "p50": 0.1,
+      "p95": 0.4,
+      "max": 0.5,
       "ops": 1,
-      "notes": "mean 0.4ms; one appendFileSync for 4 events (was 4×5 ops)"
+      "notes": "mean 0.1ms; one appendFileSync for 4 events (was 4×5 ops)"
     },
     {
       "id": "B3.parse.1000",
@@ -194,9 +194,9 @@
       "fixture": "1000 in-memory events",
       "n": 30,
       "p50": 0.1,
-      "p95": 0.3,
-      "max": 0.3,
-      "notes": "mean 0.2ms"
+      "p95": 0.1,
+      "max": 0.1,
+      "notes": "mean 0.1ms"
     },
     {
       "id": "B3.parse.5000",
@@ -215,10 +215,10 @@
       "modules": "goal-ledger",
       "fixture": "5000 in-memory events",
       "n": 30,
-      "p50": 0.6,
-      "p95": 0.9,
-      "max": 3,
-      "notes": "mean 0.7ms"
+      "p50": 0.3,
+      "p95": 0.4,
+      "max": 0.8,
+      "notes": "mean 0.3ms"
     },
     {
       "id": "B3.parse.10000",
@@ -237,10 +237,10 @@
       "modules": "goal-ledger",
       "fixture": "10000 in-memory events",
       "n": 30,
-      "p50": 0.9,
-      "p95": 1.1,
-      "max": 3.3,
-      "notes": "mean 1ms"
+      "p50": 0.6,
+      "p95": 0.6,
+      "max": 1.6,
+      "notes": "mean 0.6ms"
     },
     {
       "id": "B2.readturn.1g",
@@ -249,8 +249,8 @@
       "fixture": "1 goals, 1000 events",
       "n": 20,
       "p50": 0,
-      "p95": 1.4,
-      "max": 1.4,
+      "p95": 1.1,
+      "max": 1.1,
       "ops": 0,
       "notes": "fs ops/turn 0 (p50), mean 0.1ms"
     },
@@ -261,8 +261,8 @@
       "fixture": "10 goals, 1000 events",
       "n": 20,
       "p50": 0,
-      "p95": 2.4,
-      "max": 2.4,
+      "p95": 1.4,
+      "max": 1.4,
       "ops": 0,
       "notes": "fs ops/turn 0 (p50), mean 0.1ms"
     },
@@ -272,11 +272,11 @@
       "modules": "goal-task-tools + goal-service + storage/goal-files + goal-ledger + storage/goal-lock",
       "fixture": "1 goal, 1 task",
       "n": 1,
-      "p50": 3.4,
-      "p95": 3.4,
-      "max": 3.4,
-      "ops": 21,
-      "notes": "fs ops for one task mutation: 21 (P1-3 batches to one lock+write+append)"
+      "p50": 1.3,
+      "p95": 1.3,
+      "max": 1.3,
+      "ops": 20,
+      "notes": "fs ops for one task mutation: 20 (P1-3 batches to one lock+write+append)"
     },
     {
       "id": "B4.taskListBlock.10t",
@@ -286,9 +286,9 @@
       "p50": "-",
       "p95": "-",
       "max": "-",
-      "ops": 171,
+      "ops": 277,
       "n": 1,
-      "notes": "683 chars, ~171 tokens; est prefill ~0.17s @ 1000t/s (estimate, not live)"
+      "notes": "1105 chars, ~277 tokens; est prefill ~0.28s @ 1000t/s (estimate, not live)"
     },
     {
       "id": "B4.continuationPrompt.10t",
@@ -310,9 +310,9 @@
       "p50": "-",
       "p95": "-",
       "max": "-",
-      "ops": 636,
+      "ops": 750,
       "n": 1,
-      "notes": "2544 chars, ~636 tokens; est prefill ~0.64s @ 1000t/s (estimate, not live)"
+      "notes": "2998 chars, ~750 tokens; est prefill ~0.75s @ 1000t/s (estimate, not live)"
     },
     {
       "id": "B4.taskListBlock.50t",
@@ -322,9 +322,9 @@
       "p50": "-",
       "p95": "-",
       "max": "-",
-      "ops": 119,
+      "ops": 388,
       "n": 1,
-      "notes": "473 chars, ~119 tokens; est prefill ~0.12s @ 1000t/s (estimate, not live)"
+      "notes": "1550 chars, ~388 tokens; est prefill ~0.39s @ 1000t/s (estimate, not live)"
     },
     {
       "id": "B4.continuationPrompt.50t",
@@ -346,9 +346,9 @@
       "p50": "-",
       "p95": "-",
       "max": "-",
-      "ops": 584,
+      "ops": 861,
       "n": 1,
-      "notes": "2334 chars, ~584 tokens; est prefill ~0.58s @ 1000t/s (estimate, not live)"
+      "notes": "3443 chars, ~861 tokens; est prefill ~0.86s @ 1000t/s (estimate, not live)"
     },
     {
       "id": "B5.startup.1g",
@@ -358,9 +358,9 @@
       "fixture": "1 open goals",
       "n": 6,
       "p50": 0,
-      "p95": 2,
-      "max": 2,
-      "notes": "mean 0.4ms; P1-7 parallel + cached"
+      "p95": 0.6,
+      "max": 0.6,
+      "notes": "mean 0.1ms; P1-7 parallel + cached"
     },
     {
       "id": "B5.startup.1g.lat25",
@@ -383,9 +383,9 @@
       "fixture": "10 open goals",
       "n": 6,
       "p50": 0,
-      "p95": 2.9,
-      "max": 2.9,
-      "notes": "mean 0.5ms; P1-7 parallel + cached"
+      "p95": 1,
+      "max": 1,
+      "notes": "mean 0.2ms; P1-7 parallel + cached"
     },
     {
       "id": "B5.startup.10g.lat25",
@@ -408,9 +408,9 @@
       "fixture": "50 open goals",
       "n": 6,
       "p50": 0,
-      "p95": 22,
-      "max": 22,
-      "notes": "mean 3.7ms; P1-7 parallel + cached"
+      "p95": 2.6,
+      "max": 2.6,
+      "notes": "mean 0.4ms; P1-7 parallel + cached"
     },
     {
       "id": "B5.startup.50g.lat25",
@@ -431,10 +431,10 @@
       "modules": "storage/goal-lock",
       "fixture": "2 processes, 1 goal lock",
       "n": 1,
-      "p50": 10.7,
-      "p95": 10.7,
-      "max": 10.7,
-      "notes": "fail-fast in 10.7ms; P1-5 bounded window ≈200ms (was ~2.8s frozen)"
+      "p50": 12.4,
+      "p95": 12.4,
+      "max": 12.4,
+      "notes": "fail-fast in 12.4ms; P1-5 bounded window ≈200ms (was ~2.8s frozen)"
     },
     {
       "id": "B5.auditor.dispatch",
@@ -442,10 +442,10 @@
       "modules": "goal-core-tools + goal-completion + goal-state + goal-service + goal-ledger",
       "fixture": "1 active goal each, 5 fixtures",
       "n": 5,
-      "p50": 1.1,
-      "p95": 6,
-      "max": 6,
-      "notes": "cold=1ms warm=6ms; P1-6 seeds the auditor session warm"
+      "p50": 1.2,
+      "p95": 2,
+      "max": 2,
+      "notes": "cold=1ms warm=2ms; P1-6 seeds the auditor session warm"
     },
     {
       "id": "B1.pool.cold",
@@ -453,11 +453,11 @@
       "modules": "storage/goal-files",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 0.4,
-      "p95": 7.6,
-      "max": 7.6,
+      "p50": 0.3,
+      "p95": 5.4,
+      "max": 5.4,
       "ops": 2,
-      "notes": "fresh-process cold read; wall samples 0.4/0.4/0.4/0.5/7.6ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 0.3/0.3/0.3/0.4/5.4ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.pool.cold.lat25",
@@ -465,12 +465,12 @@
       "modules": "storage/goal-files",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 51,
-      "p95": 51,
-      "max": 51,
+      "p50": 66.1,
+      "p95": 70.5,
+      "max": 70.5,
       "ops": 2,
       "latency": "25ms/op",
-      "notes": "fresh-process cold read; wall samples 50.9/50.9/51/51/51ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 53.4/56.8/66.1/70.5/70.5ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.settings.cold",
@@ -478,11 +478,11 @@
       "modules": "goal-settings",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 1.2,
-      "p95": 2,
-      "max": 2,
-      "ops": 2,
-      "notes": "fresh-process cold read; wall samples 1.2/1.2/1.2/1.3/2ms; ops = min over samples (deterministic per code state)"
+      "p50": 0.3,
+      "p95": 0.3,
+      "max": 0.3,
+      "ops": 1,
+      "notes": "fresh-process cold read; wall samples 0.3/0.3/0.3/0.3/0.3ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.settings.cold.lat25",
@@ -490,12 +490,12 @@
       "modules": "goal-settings",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 52,
-      "p95": 52.2,
-      "max": 52.2,
-      "ops": 2,
+      "p50": 29,
+      "p95": 35.4,
+      "max": 35.4,
+      "ops": 1,
       "latency": "25ms/op",
-      "notes": "fresh-process cold read; wall samples 51.8/51.9/52/52.2/52.2ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 25.7/28.8/29/35.4/35.4ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.ledger.cold",
@@ -503,11 +503,11 @@
       "modules": "goal-ledger",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 2.6,
-      "p95": 3,
-      "max": 3,
+      "p50": 1.4,
+      "p95": 1.7,
+      "max": 1.7,
       "ops": 1,
-      "notes": "fresh-process cold read; wall samples 2.4/2.5/2.6/2.6/3ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 1.2/1.3/1.4/1.4/1.7ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.ledger.cold.lat25",
@@ -515,12 +515,12 @@
       "modules": "goal-ledger",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 28.4,
-      "p95": 29.6,
-      "max": 29.6,
+      "p50": 30.4,
+      "p95": 36,
+      "max": 36,
       "ops": 1,
       "latency": "25ms/op",
-      "notes": "fresh-process cold read; wall samples 28/28.3/28.4/28.4/29.6ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 26.8/30.1/30.4/34.5/36ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B5.startup.cold",
@@ -528,11 +528,11 @@
       "modules": "goal-state + storage/goal-files + goal-settings",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 8.3,
-      "p95": 8.7,
-      "max": 8.7,
-      "ops": 4,
-      "notes": "fresh-process cold read; wall samples 5.6/5.8/8.3/8.4/8.7ms; ops = min over samples (deterministic per code state)"
+      "p50": 1.5,
+      "p95": 2.6,
+      "max": 2.6,
+      "ops": 3,
+      "notes": "fresh-process cold read; wall samples 1.4/1.4/1.5/2.6/2.6ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B5.startup.cold.lat25",
@@ -540,12 +540,12 @@
       "modules": "goal-state + storage/goal-files + goal-settings",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 105.6,
-      "p95": 106.2,
-      "max": 106.2,
-      "ops": 4,
+      "p50": 84.5,
+      "p95": 91.1,
+      "max": 91.1,
+      "ops": 3,
       "latency": "25ms/op",
-      "notes": "fresh-process cold read; wall samples 104.9/105.3/105.6/105.9/106.2ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 83.3/84.4/84.5/91.1/91.1ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.ledgerstate.cold",
@@ -553,11 +553,11 @@
       "modules": "goal-ledger",
       "fixture": "50 goals + settings + 1k-event ledger",
       "n": 5,
-      "p50": 6.1,
-      "p95": 6.9,
-      "max": 6.9,
+      "p50": 1.4,
+      "p95": 3.4,
+      "max": 3.4,
       "ops": 2,
-      "notes": "fresh-process cold read; wall samples 5.5/6.1/6.1/6.8/6.9ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 1.4/1.4/1.4/1.4/3.4ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.ledgerstate.cp.hit",
@@ -565,11 +565,11 @@
       "modules": "goal-ledger",
       "fixture": "50 goals + settings + 1k-event ledger + checkpoint",
       "n": 5,
-      "p50": 6.3,
-      "p95": 9.1,
-      "max": 9.1,
+      "p50": 1.4,
+      "p95": 2.7,
+      "max": 2.7,
       "ops": 2,
-      "notes": "fresh-process cold read; wall samples 6.1/6.2/6.3/6.3/9.1ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 1.3/1.4/1.4/1.4/2.7ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B1.ledgerstate.cp.tail",
@@ -577,11 +577,11 @@
       "modules": "goal-ledger",
       "fixture": "50 goals + settings + 1k-event ledger + checkpoint",
       "n": 5,
-      "p50": 5.8,
-      "p95": 7.2,
-      "max": 7.2,
+      "p50": 1.4,
+      "p95": 1.5,
+      "max": 1.5,
       "ops": 2,
-      "notes": "fresh-process cold read; wall samples 5.3/5.4/5.8/6.3/7.2ms; ops = min over samples (deterministic per code state)"
+      "notes": "fresh-process cold read; wall samples 1.4/1.4/1.4/1.4/1.5ms; ops = min over samples (deterministic per code state)"
     },
     {
       "id": "B7.tool.create_goal",
@@ -589,11 +589,11 @@
       "modules": "goal-core-tools + goal-state + goal-service + goal-notifications",
       "fixture": "1 focused fixture",
       "n": 5,
-      "p50": 1.6,
-      "p95": 3.9,
-      "max": 3.9,
-      "ops": 42,
-      "notes": "fs ops/case ~42; mean 2ms"
+      "p50": 0.7,
+      "p95": 1.5,
+      "max": 1.5,
+      "ops": 15,
+      "notes": "fs ops/case ~15; mean 0.9ms"
     },
     {
       "id": "B7.tool.get_goal",
@@ -601,11 +601,11 @@
       "modules": "goal-core-tools + goal-state + goal-format + goal-pool",
       "fixture": "1 focused fixture",
       "n": 5,
-      "p50": 0.1,
-      "p95": 0.7,
-      "max": 0.7,
+      "p50": 0,
+      "p95": 0.2,
+      "max": 0.2,
       "ops": 0,
-      "notes": "fs ops/case ~0; mean 0.2ms"
+      "notes": "fs ops/case ~0; mean 0.1ms"
     },
     {
       "id": "B7.tool.update_goal.paused",
@@ -613,11 +613,11 @@
       "modules": "goal-core-tools + goal-state + goal-service",
       "fixture": "1 focused fixture",
       "n": 5,
-      "p50": 0.5,
-      "p95": 0.8,
-      "max": 0.8,
-      "ops": 21,
-      "notes": "fs ops/case ~21; mean 0.6ms"
+      "p50": 1,
+      "p95": 1.1,
+      "max": 1.1,
+      "ops": 20,
+      "notes": "fs ops/case ~20; mean 1ms"
     },
     {
       "id": "B7.tool.update_goal.blocked",
@@ -625,11 +625,11 @@
       "modules": "goal-core-tools + goal-service + goal-ledger",
       "fixture": "1 focused fixture",
       "n": 5,
-      "p50": 0.5,
-      "p95": 0.8,
-      "max": 0.8,
-      "ops": 21,
-      "notes": "fs ops/case ~21; mean 0.6ms"
+      "p50": 1,
+      "p95": 1,
+      "max": 1,
+      "ops": 20,
+      "notes": "fs ops/case ~20; mean 0.9ms"
     },
     {
       "id": "B7.tool.set_goal_tasks.50",
@@ -637,11 +637,11 @@
       "modules": "goal-task-tools + goal-task-confirmation + goal-policy + goal-service",
       "fixture": "1 focused fixture",
       "n": 5,
-      "p50": 0.7,
-      "p95": 0.9,
-      "max": 0.9,
-      "ops": 21,
-      "notes": "fs ops/case ~21; mean 0.7ms"
+      "p50": 1,
+      "p95": 1.2,
+      "max": 1.2,
+      "ops": 20,
+      "notes": "fs ops/case ~20; mean 1ms"
     },
     {
       "id": "B7.tool.update_goal_task",
@@ -649,11 +649,11 @@
       "modules": "goal-task-tools + goal-service + storage/goal-lock + goal-ledger",
       "fixture": "1 goal, 20 tasks",
       "n": 5,
-      "p50": 0.8,
-      "p95": 4.2,
-      "max": 4.2,
-      "ops": 21,
-      "notes": "fs ops/case ~21; mean 1.5ms"
+      "p50": 0.9,
+      "p95": 0.9,
+      "max": 0.9,
+      "ops": 20,
+      "notes": "fs ops/case ~20; mean 0.8ms"
     },
     {
       "id": "B7.evt.before_agent_start",
@@ -662,8 +662,8 @@
       "fixture": "1 goal, 1000 events",
       "n": 5,
       "p50": 0,
-      "p95": 0,
-      "max": 0,
+      "p95": 0.1,
+      "max": 0.1,
       "notes": "mean 0ms; P1-1/2 cut the reads here"
     },
     {
@@ -685,7 +685,7 @@
       "n": 50,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -696,7 +696,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -707,8 +707,8 @@
       "n": 100,
       "p50": 0,
       "p95": 0.1,
-      "max": 0.3,
-      "notes": "mean 0.1ms"
+      "max": 0.1,
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.render.widgetComponent",
@@ -717,9 +717,20 @@
       "fixture": "1 goal, 20 tasks",
       "n": 100,
       "p50": 0,
+      "p95": 0,
+      "max": 0.1,
+      "notes": "mean 0ms"
+    },
+    {
+      "id": "B7.render.taskOverlay",
+      "label": "task-list overlay render (20 tasks)",
+      "modules": "widgets/task-list-overlay",
+      "fixture": "1 goal, 20 tasks",
+      "n": 100,
+      "p50": 0,
       "p95": 0.1,
       "max": 0.1,
-      "notes": "mean 0.1ms"
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.render.escapeDialog",
@@ -729,7 +740,7 @@
       "n": 100,
       "p50": 0,
       "p95": 0,
-      "max": 0.2,
+      "max": 0.3,
       "notes": "mean 0ms"
     },
     {
@@ -738,6 +749,17 @@
       "modules": "goal-policy",
       "fixture": "20-task tree",
       "n": 200,
+      "p50": 0,
+      "p95": 0,
+      "max": 0,
+      "notes": "mean 0ms"
+    },
+    {
+      "id": "B7.policy.validateTasks",
+      "label": "validateTaskListProposal (50 flat tasks)",
+      "modules": "goal-policy + goal-task-tools",
+      "fixture": "50 flat tasks",
+      "n": 100,
       "p50": 0,
       "p95": 0,
       "max": 0,
@@ -762,7 +784,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -795,7 +817,7 @@
       "n": 2000,
       "p50": 0,
       "p95": 0,
-      "max": 1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -810,15 +832,37 @@
       "notes": "mean 0ms"
     },
     {
+      "id": "B7.compaction.summary",
+      "label": "buildCompactionSummary (500 events)",
+      "modules": "goal-compaction + goal-ledger",
+      "fixture": "1 goal, 500 events",
+      "n": 50,
+      "p50": 0,
+      "p95": 0.1,
+      "max": 0.1,
+      "notes": "mean 0ms"
+    },
+    {
+      "id": "B7.compaction.goalSummary",
+      "label": "buildGoalCompactSummary (500 events)",
+      "modules": "goal-compaction",
+      "fixture": "1 goal, 500 events",
+      "n": 50,
+      "p50": 0,
+      "p95": 0,
+      "max": 0,
+      "notes": "mean 0ms"
+    },
+    {
       "id": "B7.ledger.reconstruct",
       "label": "reconstructGoalLedger (500 events)",
       "modules": "goal-ledger",
       "fixture": "500 events",
       "n": 50,
       "p50": 0,
-      "p95": 0.1,
-      "max": 0.1,
-      "notes": "mean 0.1ms"
+      "p95": 0,
+      "max": 0,
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.ledger.latestEvents",
@@ -828,7 +872,7 @@
       "n": 500,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -861,7 +905,7 @@
       "n": 2000,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -872,7 +916,7 @@
       "n": 1000,
       "p50": 0,
       "p95": 0,
-      "max": 1.5,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -894,7 +938,7 @@
       "n": 2000,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -905,7 +949,7 @@
       "n": 2000,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0.2,
       "notes": "mean 0ms"
     },
     {
@@ -916,7 +960,7 @@
       "n": 2000,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -938,7 +982,7 @@
       "n": 100,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -949,7 +993,7 @@
       "n": 100,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -958,10 +1002,10 @@
       "modules": "widgets/goal-dashboard-renderer",
       "fixture": "1 goal, 20 tasks",
       "n": 100,
-      "p50": 0.1,
-      "p95": 0.1,
-      "max": 0.1,
-      "notes": "mean 0.1ms"
+      "p50": 0,
+      "p95": 0,
+      "max": 0,
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.dashboard.expanded.20t",
@@ -971,8 +1015,8 @@
       "n": 100,
       "p50": 0,
       "p95": 0.1,
-      "max": 0.2,
-      "notes": "mean 0.1ms"
+      "max": 0.1,
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.dashboard.expanded.50t",
@@ -983,7 +1027,7 @@
       "p50": 0,
       "p95": 0.1,
       "max": 0.1,
-      "notes": "mean 0.1ms"
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.dashboard.currentTask",
@@ -1004,7 +1048,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -1015,7 +1059,7 @@
       "n": 200,
       "p50": 0,
       "p95": 0,
-      "max": 0.6,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -1026,7 +1070,7 @@
       "n": 100,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0,
       "notes": "mean 0ms"
     },
     {
@@ -1048,7 +1092,7 @@
       "n": 500,
       "p50": 0,
       "p95": 0,
-      "max": 0.1,
+      "max": 0.3,
       "notes": "mean 0ms"
     },
     {
@@ -1068,16 +1112,27 @@
       "modules": "goal-status + widgets/goal-dashboard-*",
       "fixture": "1 goal, 20 tasks, 12 events",
       "n": 100,
-      "p50": 0.1,
+      "p50": 0,
       "p95": 0.1,
-      "max": 0.2,
-      "notes": "mean 0.1ms"
+      "max": 0.1,
+      "notes": "mean 0ms"
     },
     {
       "id": "B7.dashboard.deriveTasks",
       "label": "deriveTasksFromObjective (5 markers)",
       "modules": "goal-task-derive",
       "fixture": "objective with 5 checklist markers",
+      "n": 500,
+      "p50": 0,
+      "p95": 0,
+      "max": 0,
+      "notes": "mean 0ms"
+    },
+    {
+      "id": "B7.dashboard.taskCount",
+      "label": "countAllTasks (50 tasks)",
+      "modules": "goal-task-count",
+      "fixture": "50-task tree",
       "n": 500,
       "p50": 0,
       "p95": 0,
@@ -1134,15 +1189,15 @@
     },
     {
       "id": "B10.checkpoint.provider-context.1000",
-      "label": "unbounded provider-visible checkpoints (1000-turn fixture)",
+      "label": "provider-visible checkpoints after compaction (1000-turn fixture)",
       "modules": "extensions/goal-events",
       "fixture": "1001 checkpoints (1000 legacy + 1 v2), 50-task tree",
       "p50": "-",
       "p95": "-",
       "max": "-",
-      "ops": 0,
+      "ops": 1,
       "n": 1,
-      "notes": "must be 0; all 1001 bounded triggers retain their history positions"
+      "notes": "must be <= 1; latest marker rewritten to bounded v2 content"
     },
     {
       "id": "B10.checkpoint.recovery.850",
@@ -1167,42 +1222,6 @@
       "ops": 1,
       "n": 1,
       "notes": "objective occurs 1x; both counts must be exactly 1"
-    },
-    {
-      "id": "B11.session.turn.early",
-      "label": "goal turn, first 20 turns",
-      "modules": "all hooks",
-      "fixture": "3 requests per turn",
-      "n": 20,
-      "p50": 1.75,
-      "p95": 1.75,
-      "max": 6.19,
-      "ops": 22,
-      "notes": "fs ops/turn 22"
-    },
-    {
-      "id": "B11.session.turn.late",
-      "label": "goal turn, last 20 of 240 turns",
-      "modules": "all hooks",
-      "fixture": "1920 messages, 2844 KiB history",
-      "n": 20,
-      "p50": 3.7,
-      "p95": 3.7,
-      "max": 4.44,
-      "ops": 22,
-      "notes": "fs ops/turn 22; growth x2.12"
-    },
-    {
-      "id": "B11.session.hook.slowest",
-      "label": "slowest hook in the last turn (context_with_system)",
-      "modules": "goal-events",
-      "fixture": "1920 messages",
-      "n": 1,
-      "p50": 3.39,
-      "p95": 3.39,
-      "max": 3.39,
-      "ops": null,
-      "notes": "before_agent_start 0.03; agent_start 0; turn_start 0.01; context_with_system 3.39; tool_call 0.02; tool_execution_end 0.04; turn_end 0.68; agent_end 0.25"
     }
   ]
 }
