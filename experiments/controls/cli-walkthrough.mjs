@@ -87,7 +87,7 @@ async function boot(label,settings={},scenario='normal'){
 async function controlsWalkthrough(){
  const h=await boot('controls-ui');
  try{
-  await h.send('/goal-settings\r');await h.keys(DOWN,DOWN,ENTER);await h.expect('Goal controls');
+  await h.send('/goal-settings\r');await h.expect('Goal settings');await h.keys(DOWN,DOWN,ENTER);await h.expect('Goal controls');
   await h.capture('01-controls-wide');
   await h.keys('Revise',ENTER,DOWN,ENTER,'/goal edit',ENTER);
   await h.saved(c=>c.commands?.['goal-tweak'],['goal-tweak','goal edit']);
@@ -95,7 +95,7 @@ async function controlsWalkthrough(){
   await h.send('\x12');await h.expect('Reloaded keybindings');
   await h.send('/goal edit Change the greeting\r');await h.expect('No goal is set');
   assert.equal(h.requests().length,0,'the alias reached the command handler without a model request');
-  await h.send('/goal-settings controls\r');await h.keys(TAB,'Pause /',ENTER,ENTER,F6,ENTER);
+  await h.send('/goal-settings controls\r');await h.expect('Goal controls');await h.keys(TAB,'Pause /',ENTER,ENTER,F6,ENTER);
   await h.saved(c=>c.keybindings?.pause,['f6']);
   await h.keys(ENTER,ENTER,'\x1b[65;6u',ENTER);await h.expect('also assigned');
   await h.capture('03-conflict');await h.saved(c=>c.keybindings?.pause,['f6']);
@@ -132,7 +132,7 @@ async function controlsRunWalkthrough(){
   await h.send(F6);await until(()=>h.goals()[0]?.status==='paused','second press pauses goal');
   await h.capture('07-goal-paused');
   // Escape leaves settings without pausing/resuming the goal or writing cancelled text.
-  await h.send('/goal-settings controls\r');await h.keys('Revise',ENTER,ENTER,'\x15','/discard-me');
+  await h.send('/goal-settings controls\r');await h.expect('Goal controls');await h.keys('Revise',ENTER,ENTER,'\x15','/discard-me');
   const before=JSON.stringify(h.config());await h.keys(ESC,ESC,ESC,ESC);
   assert.equal(JSON.stringify(h.config()),before);assert.equal(h.goals()[0].status,'paused');
   await h.send('/work continue\r');
