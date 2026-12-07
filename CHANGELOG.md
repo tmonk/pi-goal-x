@@ -4,12 +4,13 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.35.7] — 2026-12-07
+
+Includes #222.
+
 ### Fixed
 
 - A `/goal-tweak` draft stayed open after you focused another goal, and held back that goal's continuation. Focusing another goal now ends a tweak draft about the first.
-
-### Fixed
-
 - `/goal-resume`, "Resume paused goal?" on session start, and a confirmed `/goal-tweak` that revives a paused goal showed the goal as running but sent no turn when an old tweak draft was still open (a draft is restored with the session). The draft now ends first. Reported and fixed first by @yanhuojiyusheng (#219, #220).
 
 ### Added
