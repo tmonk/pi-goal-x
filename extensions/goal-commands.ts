@@ -20,7 +20,7 @@ import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings, effectiveSettingsReport } from "./settings/resolve.ts";
 import { invalidateGoalPoolCache, readActiveGoalPool, refreshActiveGoalPool } from "./storage/goal-files.ts";
 import { nowIso, type GoalMode, type GoalRecord } from "./goal-record.ts";
-import { clearGoalDrafting, hasActiveDraft, startGoalDrafting } from "./goal-drafting.ts";
+import { activeDraft, clearGoalDrafting, hasActiveDraft, startGoalDrafting } from "./goal-drafting.ts";
 import { formatCheckpointHealthReport, readSessionCheckpointHealth } from "./goal-session-health.ts";
 import type {
 	GoalCommandInvoker,
@@ -141,6 +141,13 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		}
 	}
 
+	/** Moves focus. A tweak draft is about one goal, so it ends when another goal is focused (it would hold that goal's continuation back). */
+	function setFocus(goalId: string | null, ctx: ExtensionContext, reason: Parameters<typeof core.focus.setFocus>[2], opts?: { recordLedger?: boolean }): void {
+		core.focus.setFocus(goalId, ctx, reason, opts);
+		const draft = activeDraft(core);
+		if (goalId && draft?.mode === "tweak" && draft.targetGoalId !== goalId) clearGoalDrafting(core, ctx);
+	}
+
 	async function chooseOpenGoal(ctx: ExtensionContext, title: string): Promise<GoalRecord | null> {
 		core.reconcileFocusedGoalFromDisk(ctx);
 		if (core.state.goal && core.state.goal.status !== "complete") return core.state.goal;
@@ -149,14 +156,14 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		if (open.length === 1) {
 			const only = open[0];
 			if (!only) return null;
-			core.focus.setFocus(only.id, ctx, "selected");
+			setFocus(only.id, ctx, "selected");
 			return core.state.goal;
 		}
 		if (!ctx.hasUI) {
 			ctx.ui.notify(unfocusedOpenGoalsNotice(open.length), "warning");
 			return null;
 		}
-		const picked = await pickOpenGoal(ctx, title, open, (goalId) => core.focus.setFocus(goalId, ctx, "selected"));
+		const picked = await pickOpenGoal(ctx, title, open, (goalId) => setFocus(goalId, ctx, "selected"));
 		return picked ? core.state.goal : null;
 	}
 
@@ -180,7 +187,7 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		if (open.length === 1) {
 			const only = open[0];
 			if (!only) return;
-			core.focus.setFocus(only.id, ctx, "selected");
+			setFocus(only.id, ctx, "selected");
 			core.armFocusedContinuation(ctx);
 			ctx.ui.notify(t("Focused goal: {summary}", { summary: oneLineSummary(only) }), "info");
 			return;
@@ -190,7 +197,7 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 			return;
 		}
 		const picked = await pickOpenGoal(ctx, t("Focus open goal"), open, (goalId) => {
-			core.focus.setFocus(goalId, ctx, "selected");
+			setFocus(goalId, ctx, "selected");
 			core.armFocusedContinuation(ctx);
 		});
 		if (picked) ctx.ui.notify(t("Focused goal: {summary}", { summary: oneLineSummary(core.state.goal) }), "info");
@@ -206,7 +213,7 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 			wasBusy = !ctx.isIdle();
 		} catch {}
 		if (detachedGoalId && wasBusy) core.runtime.markTurnStopped(detachedGoalId);
-		core.focus.setFocus(null, ctx, "unfocused", { recordLedger: false });
+		setFocus(null, ctx, "unfocused", { recordLedger: false });
 		core.runningGoalId = null;
 		core.runtime.setCheckpoint(null);
 		core.runtime.clearPostCompactReminder();
