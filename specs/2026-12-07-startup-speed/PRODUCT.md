@@ -1,31 +1,28 @@
 # Faster startup
 
-Issue #218: pi-goal-x is the slowest extension to load, about 110ms per start, because pi compiles the TypeScript sources with jiti. Tom asked for 100-1000x on startup and 2-5 orders of magnitude overall.
+Issue #218: pi-goal-x was the slowest extension to load, about 110ms per start, because pi compiles the TypeScript sources with jiti. Tom asked for 100-1000x on startup and a 10x or better cold start.
 
 ## What we measured
 
-`npm run bench:load` starts a fresh node process, loads pi's own modules first (pi has them before any extension), then times pi's real extension loader on `extensions/goal.ts`. Container, Node 22, pi 1.4.0, nine runs per sample set:
+`npm run bench:load` starts a fresh node process, loads pi's own modules first, then times pi's real extension loader on `extensions/goal.ts`, then runs `session_start` in a project with no goal. `npm run bench:goal` does the same for a project with a goal and also times the first request and one turn of hooks. Container, Node 22, pi 1.4.0, p50 of fresh processes:
 
 | Case | Before | After |
 | --- | --- | --- |
-| Warm jiti cache, p50 | about 60ms | about 49ms |
-| Cold jiti cache (first start after an install or update) | about 1.4-1.7s | about 1.1-1.5s |
-| Files loaded at start | 106 | 88 |
-| Source bytes loaded at start | 823 KB | 663 KB |
+| Load, warm jiti cache | about 59ms | about 8ms |
+| Load, cold jiti cache (first start after an install or update) | about 1.5s | about 0.15-0.18s |
+| `session_start`, no goal | about 40ms (the engine loaded) | about 1ms |
+| Files / source loaded at start | 106 / 823 KB | 6 / about 45 KB |
+| With a goal: `session_start` (loads the engine), warm | about 73ms | about 70ms |
+| With a goal: `session_start`, cold | about 1.2s | about 1.0s |
+| With a goal: first request, one turn of hooks | about 4ms each | about 4ms each |
 
-Runtime is not where the time goes. Every steady-state row in `bench:naf` is already under 1ms, except the hook work of a turn late in a very long session (about 6ms for 240 turns and 1,920 messages). Nothing there is worth changing for a 100x gain: it would take a negative number of milliseconds.
+With a goal, `session_start` run a second time, with the code loaded, takes about 3ms. The rest is loading 85 files, which is bounded by jiti (about 0.35ms per file and 0.02ms per KB warm, about 3ms per KB cold), not by what our code does. 100x there would need the code not to load at all; see NEXT.md for what could still go.
 
-## Where the floor is
+## What we did
 
-- An empty extension costs about 27ms in pi's loader. That is jiti itself, not us.
-- Most of the rest is per-file cost: jiti reads, compiles and evaluates each file, so cost follows files and bytes. Running our module bodies is about 6ms.
-- A single bundled file of our code loads in about 20ms warm. So warm load can go from 49ms down to about 20ms at most, around 2.5x, and only by giving up the plain source layout.
-- A bundle does not help the cold case through pi: jiti still compiles a bundle it is given (1.1s for ours). Loading it natively would need pi's loader to cooperate. A CommonJS bundle also broke on pi's package aliases (`pi-ai/utils/retry`).
+One implementation, split by when it is needed. Nothing is generated or copied.
 
-So 100-1000x is not reachable from this repo. The realistic range is 1.2x-2.5x warm.
-
-## What we do
-
-Load code only when it is used. The dashboard widget, the questionnaire and proposal dialogs, and the escape dialog are only needed once a goal is shown or a dialog opens, so a session with no goal no longer loads them. Nothing changes for the request, the tools or the commands, so the prompt cache is untouched.
-
-Not done, on purpose: a precompiled `dist` (a build step and a second copy of the code, with no cold-start benefit through jiti), and splitting the command handlers (the saving is small next to the risk).
+- `goal.ts` is a shell. It registers the tools, commands and event hooks, then loads the engine (`goal-engine.ts`: the core, services, scheduler, ledger, prompts, handlers) when a goal exists, or when a command, tool or host RPC request needs it.
+- Tool definitions (`goal-tool-defs.ts`), the command table and its descriptions (`goal-command-table.ts`) and the startup settings (`goal-startup.ts`) are plain data in light modules. The engine's tool and command files use the same objects, so each definition exists once.
+- A session with no goal, no goal entry in its session and no goals folder setting stays light. The shell sets the tool profile and listens for host RPC requests and busy reports. Events of the current run are recorded; when the engine loads in the middle of a run it runs `session_start` and replays them, so its state is the one it would have had.
+- Nothing changes in the request: the registered tools, descriptions, schemas and commands are the same as before, and the tool profile is set at `session_start` as before.

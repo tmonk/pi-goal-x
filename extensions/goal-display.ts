@@ -1,5 +1,5 @@
 import { t } from "./i18n/index.ts";
-import { truncateText } from "./goal-names.ts";
+import { truncateText } from "./goal-startup.ts";
 
 interface GoalUsageLike {
 	tokensUsed: number;

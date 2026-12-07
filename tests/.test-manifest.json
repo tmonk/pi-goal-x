@@ -42,6 +42,7 @@
     "./tests/goal-harness-shell.test.ts",
     "./tests/goal-keyboard-focus.test.ts",
     "./tests/goal-layered-settings.test.ts",
+    "./tests/goal-lazy-startup.test.ts",
     "./tests/goal-ledger-checkpoint.test.ts",
     "./tests/goal-ledger.test.ts",
     "./tests/goal-leftover-state.test.ts",

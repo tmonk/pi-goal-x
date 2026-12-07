@@ -13,7 +13,7 @@ import {
 import type { SchedulerHost } from "./goal-scheduler-host.ts";
 import { WakeTimer } from "./goal-wake-timer.ts";
 import { t } from "./i18n/index.ts";
-import { GOAL_BUSY_EVENT } from "./goal-names.ts";
+import { GOAL_BUSY_EVENT } from "./goal-startup.ts";
 
 /** The longest background work can hold continuation before one normal turn goes out anyway. */
 const BUSY_HOLD_FALLBACK_MS = 60 * 60_000;

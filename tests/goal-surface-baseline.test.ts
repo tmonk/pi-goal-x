@@ -6,7 +6,7 @@
  * This test is the interface contract for the simplification work. It pins:
  *   - the exact tools registered at extension load (registration order);
  *   - the exact slash commands registered at extension load;
- *   - the phase-dependent advertised tool sets from goal-names.ts.
+ *   - the phase-dependent advertised tool sets from goal-startup.ts.
  *
  * Stages 3-6 of TECH.md intentionally change this surface (five tools, ten
  * commands). Each change must update this baseline deliberately.
@@ -20,7 +20,7 @@ import {
 	CORE_GOAL_TOOL_NAMES,
 	DRAFTING_GOAL_TOOLS,
 	FIVE_GOAL_TOOLS,
-} from "../extensions/goal-names.ts";
+} from "../extensions/goal-startup.ts";
 import { createExtensionHarness } from "./support/extension-harness.ts";
 
 // ── Extension on the shared fake host ───────────────────────────────────────
@@ -108,10 +108,10 @@ test("baseline: execution profiles remain three/five tools and drafting is separ
 test("baseline: every registered tool name is referenced by goal-tool-names constants", () => {
 	const { registeredTools } = loadExtension();
 
-	// Every registered goal tool must be named by goal-names.ts so the
+	// Every registered goal tool must be named by goal-startup.ts so the
 	// surface stays centralized.
 	const knownNames = new Set<string>([...ALL_REGISTERED_GOAL_TOOLS]);
 	for (const tool of registeredTools) {
-		assert.ok(knownNames.has(tool), `registered tool ${tool} is not named in goal-names.ts`);
+		assert.ok(knownNames.has(tool), `registered tool ${tool} is not named in goal-startup.ts`);
 	}
 });

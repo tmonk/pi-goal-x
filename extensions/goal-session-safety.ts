@@ -5,7 +5,7 @@ export function isStaleExtensionContextError(error: unknown): boolean {
 	return error instanceof Error && error.message.startsWith("This extension ctx is stale after session replacement or reload.");
 }
 
-export { isDelegatedGoalSession } from "./goal-names.ts";
+export { isDelegatedGoalSession } from "./goal-startup.ts";
 
 /** Display-only audits must never become user messages between a tool and its result. */
 export function filterGoalSessionContext<T>(messages: readonly T[], child = false): T[] | null {

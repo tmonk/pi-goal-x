@@ -30,7 +30,15 @@ async function child() {
 	const result = await loadExtensions([path.resolve(root, process.env.BENCH_EXTENSION || "extensions/goal.ts")], process.cwd());
 	const ms = performance.now() - start;
 	if (result.errors?.length || result.extensions?.length !== 1) throw new Error(JSON.stringify(result.errors));
-	console.log(ms);
+	// session_start in a project with no goal: the cost that load alone would hide.
+	const dir = mkdtempSync(path.join(tmpdir(), "load-bench-project-"));
+	const ctx = {
+		cwd: dir, hasUI: false, sessionManager: { getBranch: () => [], getSessionId: () => "bench" },
+		ui: { notify() {}, setStatus() {}, setWidget() {}, onTerminalInput: () => () => {} },
+	};
+	const started = performance.now();
+	for (const handler of result.extensions[0].handlers.get("session_start") ?? []) await handler({ reason: "startup" }, ctx);
+	console.log(JSON.stringify({ load: ms, sessionStart: performance.now() - started }));
 }
 
 if (process.argv[2] === "--child") {
@@ -42,10 +50,10 @@ if (process.argv[2] === "--child") {
 	for (let i = 0; i < runs; i++) {
 		const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--child"], { encoding: "utf8", cwd: tmpdir(), env: cold ? { ...process.env, JITI_FS_CACHE: "false" } : process.env });
 		if (r.status !== 0) throw new Error(r.stderr || "child failed");
-		samples.push(Number(r.stdout.trim()));
+		samples.push(JSON.parse(r.stdout.trim().split("\n").pop()));
 	}
-	samples.sort((a, b) => a - b);
+	const p50 = (key) => samples.map(sample => sample[key]).sort((x, y) => x - y)[Math.floor(runs / 2)];
 	const round = (n) => Math.round(n * 10) / 10;
-	const out = { p50: round(samples[Math.floor(runs / 2)]), min: round(samples[0]), max: round(samples[runs - 1]) };
-	console.log(process.argv.includes("--json") ? JSON.stringify(out) : `extension load (${cold ? "cold jiti cache" : "warm"}, fresh process, ${runs} runs): p50 ${out.p50}ms, min ${out.min}ms, max ${out.max}ms`);
+	const out = { load: round(p50("load")), sessionStart: round(p50("sessionStart")), min: round(Math.min(...samples.map(sample => sample.load))), max: round(Math.max(...samples.map(sample => sample.load))) };
+	console.log(process.argv.includes("--json") ? JSON.stringify(out) : `extension load (${cold ? "cold jiti cache" : "warm"}, fresh process, ${runs} runs): p50 ${out.load}ms (min ${out.min}, max ${out.max}); session_start with no goal p50 ${out.sessionStart}ms`);
 }

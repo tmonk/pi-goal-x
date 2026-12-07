@@ -6,7 +6,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Changed
 
-- Starting pi loads about 20% less of pi-goal-x: the dashboard widget and the questionnaire and proposal dialogs now load the first time they are used, so a session without a goal never pays for them. Load time with a warm cache went from about 60ms to about 49ms in our measurements. Nothing changes in the prompt, the tools or the commands. Reported by @4shadowed (#218). Run `npm run bench:load` to measure it.
+- Starting pi is much faster. A session with no goal now loads only a small shell (about 45 KB, 6 files) that registers the same tools, commands and event hooks as before; the code that works on a goal loads when a goal exists or a command or tool runs. In our measurements, loading with a warm cache went from about 59ms to about 8ms, the first start after an install (cold cache) from about 1.5s to about 0.16s, and `session_start` in a project with no goal costs about 1ms. With a goal, the code still has to load: about 70ms warm and 1s cold in our measurements, of which the work itself is about 3ms. The tool list and the request are unchanged, so the prompt cache is untouched. Reported by @4shadowed (#218). Run `npm run bench:load` and `npm run bench:goal` to measure.
 
 ## [0.35.7] — 2026-12-07
 

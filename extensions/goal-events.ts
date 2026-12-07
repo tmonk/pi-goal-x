@@ -1,6 +1,6 @@
 import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
 import { commandHint, commandInstructions } from "./goal-controls.ts";
-import { FIVE_GOAL_TOOLS, registerGoalRpc } from "./goal-names.ts";
+import { FIVE_GOAL_TOOLS, registerGoalRpc } from "./goal-startup.ts";
 import { cacheGoalHistory } from "./goal-prompt-cache.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -20,7 +20,7 @@ import { invalidateGoalLedgerCache, type GoalLedgerEvent } from "./goal-ledger.t
 import { shouldArmPostCompactReminder } from "./goal-policy.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import { configureLocale } from "./i18n/locales.ts";
+import { configureLocale } from "./i18n/index.ts";
 import { asRecord, nowIso, type AssistantMessageLike, type GoalRecord } from "./goal-record.ts";
 import { goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
 import { invalidateGoalPoolCache } from "./storage/goal-files.ts";

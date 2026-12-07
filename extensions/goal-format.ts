@@ -24,8 +24,8 @@ import {
 	type GoalTask,
 } from "./goal-record.ts";
 
-export { STATE_ENTRY, FOCUS_ENTRY, GOAL_EVENT_ENTRY, GOAL_AUDIT_ENTRY } from "./goal-names.ts";
-import { GOAL_EVENT_ENTRY } from "./goal-names.ts";
+export { STATE_ENTRY, FOCUS_ENTRY, GOAL_EVENT_ENTRY, GOAL_AUDIT_ENTRY } from "./goal-startup.ts";
+import { GOAL_EVENT_ENTRY } from "./goal-startup.ts";
 
 export { oneLineSummary, renderGoalResult } from "./goal-render.ts";
 

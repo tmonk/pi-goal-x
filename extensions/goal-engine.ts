@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, type GoalCommands } from "./goal-command-table.ts";
 import { registerGoalEvents } from "./goal-events.ts";
-import { GOAL_EVENT_NAMES, type GoalEventName } from "./goal-names.ts";
+import { GOAL_EVENT_NAMES, type GoalEventName } from "./goal-startup.ts";
 import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-format.ts";
 import { createGoalCore, type GoalCore } from "./goal-state.ts";
 import { registerDraftingTools } from "./goal-drafting-tools.ts";

@@ -9,7 +9,7 @@
  */
 
 import * as fs from "node:fs";
-import { goalGlobalSettingsPath, goalSettingsPath, resolveAgentDir, PI_GOAL_SETTINGS_FILE_ENV } from "./startup.ts";
+import { goalGlobalSettingsPath, goalSettingsPath, resolveAgentDir, PI_GOAL_SETTINGS_FILE_ENV } from "../goal-startup.ts";
 import { parseSettingsLayer, type GoalSettings, type GoalSettingsLayer, type SettingsDiagnostic, type SettingsScope } from "./schema.ts";
 
 export { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, resolveAgentDir };

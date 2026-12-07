@@ -12,7 +12,7 @@ export type GoalFileContext = GoalStorageContext;
 export const GOALS_DIR = ".pi/goals";
 export const ARCHIVED_GOALS_DIR = ".pi/goals/archived";
 
-import { ACTIVE_NAME, isActiveGoalFileName } from "../goal-names.ts";
+import { ACTIVE_NAME, isActiveGoalFileName } from "../goal-startup.ts";
 export { isActiveGoalFileName };
 const ARCHIVED_NAME = /^goal_.*\.md$/;
 

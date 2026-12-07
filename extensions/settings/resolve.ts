@@ -9,7 +9,7 @@
 
 import { t } from "../i18n/index.ts";
 import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, type GoalKeybinding } from "../goal-controls.ts";
-import { resolveCommands, resolveLeaf, type ResolvedSetting } from "./startup.ts";
+import { resolveCommands, resolveLeaf, type ResolvedSetting } from "../goal-startup.ts";
 import { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, readSettingsLayer, type SettingsLayerRead } from "./files.ts";
 import {
 	DEFAULT_NETWORK_RECOVERY_MAX_DELAY_MS, asBool, asNonNegativeInt, formatGoalKeybinding,

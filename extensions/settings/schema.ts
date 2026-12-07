@@ -10,8 +10,8 @@
  */
 
 import { t } from "../i18n/index.ts";
-import { asBool, asNonEmptyString } from "./startup.ts";
-import { parseCommandsLayer } from "./startup.ts";
+import { asBool, asNonEmptyString } from "../goal-startup.ts";
+import { parseCommandsLayer } from "../goal-startup.ts";
 import { GOAL_KEY_ACTIONS, PAUSE_ORDERS, parseGoalKeybinding, type GoalCommands, type GoalKeybinding, type PauseOrder } from "../goal-controls.ts";
 
 export const GOAL_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

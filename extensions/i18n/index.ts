@@ -72,3 +72,15 @@ function fill(text: string, vars: Vars | undefined): string {
 function normalize(code: string): string {
 	return code.trim().replace(/_/g, "-").toLowerCase();
 }
+
+// ── bundled translations ──
+
+/** Locale code -> catalog. Empty until a community translation is added. To add a language,
+ * create `locales/<code>.ts` that default-exports a `Catalog` and add it here. English needs no entry. */
+export const LOCALES: Record<string, Catalog> = {};
+
+/** Registers every bundled catalog and switches to `code` (English when unset or unknown). */
+export function configureLocale(code: string | undefined): void {
+	for (const [name, catalog] of Object.entries(LOCALES)) registerLocale(name, catalog);
+	setLocale(code);
+}

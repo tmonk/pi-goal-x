@@ -176,13 +176,14 @@ function startupFiles(entry: string): Map<string, number> {
 	return seen;
 }
 
-test("code only used by commands and dialogs is not loaded at startup", () => {
+test("only the light shell loads at startup; the engine and its code load when used", () => {
 	const root = path.resolve(import.meta.dirname, "../extensions");
 	const loaded = startupFiles(path.join(root, "goal.ts"));
 	const names = new Set([...loaded.keys()].map(file => path.relative(root, file)));
-	for (const lazy of ["goal-settings-menu.ts", "goal-status.ts", "goal-recovery.ts", "goal-rpc.ts", path.join("widgets", "goal-controls-dialog.ts")]) {
-		assert.ok(!names.has(lazy), `${lazy} loads at startup; load it from the command that needs it`);
+	for (const lazy of ["goal-engine.ts", "goal-state.ts", "goal-events.ts", "goal-commands.ts", "goal-core-tools.ts", "goal-scheduler.ts", "goal-ledger.ts", path.join("settings", "resolve.ts"), "goal-settings-menu.ts", "goal-rpc.ts"]) {
+		assert.ok(!names.has(lazy), `${lazy} loads at startup; load it from the engine`);
 	}
+	// jiti compiles about 3-5ms per KB on the first start after an install, so this is the cold-start cost.
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
-	assert.ok(bytes < 830_000, `${(bytes / 1024).toFixed(0)} KiB of source loads at startup (bound 810 KiB)`);
+	assert.ok(bytes < 50_000, `${(bytes / 1024).toFixed(0)} KiB of source loads at startup (bound 49 KiB)`);
 });

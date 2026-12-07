@@ -5,12 +5,12 @@ import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, registerCommandRoots, type GoalCommandId } from "./goal-command-table.ts";
 import {
 	GOAL_AUDIT_ENTRY, GOAL_BUSY_EVENT, GOAL_EVENT_ENTRY, GOAL_EVENT_NAMES, installToolProfile, isActiveGoalFileName, isDelegatedGoalSession, listenForGoalRpc, type GoalEventName,
-} from "./goal-names.ts";
+} from "./goal-startup.ts";
 import {
 	CREATE_GOAL_TOOL, GET_GOAL_TOOL, PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, UPDATE_GOAL_TOOL, lateRender,
 } from "./goal-tool-defs.ts";
-import { configureLocale } from "./i18n/locales.ts";
-import { startupSettings, type StartupSettings } from "./settings/startup.ts";
+import { configureLocale } from "./i18n/index.ts";
+import { startupSettings, type StartupSettings } from "./goal-startup.ts";
 import type { GoalEngine } from "./goal-engine.ts";
 
 type Dependencies = { runCompletionAuditor?: typeof runGoalCompletionAuditor };
@@ -90,14 +90,14 @@ export default function goalExtension(
 		eagerReady = engine.preload();
 	}
 
+	// The engine's own renderers, once it is loaded. Anything to show was written by it.
+	pi.registerMessageRenderer(GOAL_EVENT_ENTRY, (message, options, theme) => lateRender.goalEvent?.(message as never, options as never, theme as never) as never);
+	pi.registerMessageRenderer(GOAL_AUDIT_ENTRY, (message, options, theme) => lateRender.goalAuditEvent?.(message as never, options as never, theme as never) as never);
+
 	const problems = commandProblems(startupCommands);
 	registerCommandRoots(pi, problems.length ? undefined : startupCommands, async (id: GoalCommandId, args, ctx) => {
 		await (await loadEngine()).core.invokeGoalCommand!(id, args, ctx);
 	});
-
-	// The engine's own renderers, once it is loaded. Anything to show was written by it.
-	pi.registerMessageRenderer(GOAL_EVENT_ENTRY, (message, options, theme) => lateRender.goalEvent?.(message as never, options as never, theme as never) as never);
-	pi.registerMessageRenderer(GOAL_AUDIT_ENTRY, (message, options, theme) => lateRender.goalAuditEvent?.(message as never, options as never, theme as never) as never);
 
 	for (const definition of [GET_GOAL_TOOL, CREATE_GOAL_TOOL, UPDATE_GOAL_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, QUESTIONNAIRE_TOOL, PROPOSE_DRAFT_TOOL]) {
 		pi.registerTool({

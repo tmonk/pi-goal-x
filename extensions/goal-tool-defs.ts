@@ -14,7 +14,7 @@ import {
 	SET_GOAL_TASKS_TOOL_NAME,
 	UPDATE_GOAL_TASK_TOOL_NAME,
 	truncateText,
-} from "./goal-names.ts";
+} from "./goal-startup.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
