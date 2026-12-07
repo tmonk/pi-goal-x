@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Starting pi loads about 20% less of pi-goal-x: the dashboard widget and the questionnaire and proposal dialogs now load the first time they are used, so a session without a goal never pays for them. Load time with a warm cache went from about 60ms to about 49ms in our measurements. Nothing changes in the prompt, the tools or the commands. Reported by @4shadowed (#218). Run `npm run bench:load` to measure it.
+
 ## [0.35.7] — 2026-12-07
 
 Includes #222.

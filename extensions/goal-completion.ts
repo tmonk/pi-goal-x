@@ -10,7 +10,6 @@ import {mergeGoalPromptFromDisk} from "./storage/goal-files.ts";
 import {extractVerifyCommand, isVerifyCommandTrusted, runVerifyCommand} from "./goal-verify-command.ts";
 import {isStaleExtensionContextError} from "./goal-session-safety.ts";
 import {goalStorageContext} from "./storage/goal-root.ts";
-import {showEscapeDialog} from "./widgets/goal-escape-dialog.ts";
 import type { ActiveGoalAudit } from "./goal-session-state.ts";
 import type {
 	GoalAuditQueue,
@@ -204,7 +203,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 			core.updateUI(ctx);
 			core.state.enterModal();
 			let choice;
-			try {choice = await showEscapeDialog(ctx, target.objective);}
+			try {choice = await (await import("./widgets/goal-escape-dialog.ts")).showEscapeDialog(ctx, target.objective);}
 			finally {if (current()) core.state.exitModal();}
 			if (!current()) return cancelled();
 			if (choice === "complete_without_audit") {

@@ -48,7 +48,7 @@ async function runProposal(h: Harness, params: Record<string, unknown>): Promise
 }
 
 async function confirmDialog(h: Harness, pending: Promise<any>): Promise<void> {
-	assert.ok(h.hasDialog(), "confirmation dialog must open");
+	assert.ok(await h.dialogOpened(), "confirmation dialog must open");
 	h.dialogResult({ questions: [], answers: [{ id: "confirm", question: "Confirm Goal Draft", answer: CONFIRM_ANSWER, wasCustom: false }], cancelled: false });
 	await pending;
 }
@@ -225,7 +225,7 @@ for(const answer of ["Cancel", "Continue chatting"]){
 		await h.commands.get("goal-tweak")!.handler("Set budget to 100",h.ctx);
 		const before=diskGoal(cwd);
 		const pending=runProposal(h,proposalParams(before.objective,{token_budget:100}));
-		assert.ok(h.hasDialog());
+		assert.ok(await h.dialogOpened());
 		h.dialogResult({questions:[],answers:[{id:"confirm",question:"Confirm Goal Draft",answer,wasCustom:false}],cancelled:answer==="Cancel"});
 		await pending;
 		assert.deepEqual(diskGoal(cwd),before);

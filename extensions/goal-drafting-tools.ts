@@ -11,7 +11,7 @@ import { goalTextResult, renderGoalResult } from "./goal-format.ts";
 import { budgetReached } from "./goal-accounting.ts";
 import { buildGoalCreatedReport, formatGoalBudget } from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import { DIALOG_UNAVAILABLE_HINT, proposalDialogFailureMessage, formatQuestionnaireAnswers, runGoalQuestionnaire, shouldAutoConfirmProposal, showProposalDialog, type GoalQuestionnaireQuestion, type ProposalDecision } from "./goal-questionnaire.ts";
+import type { GoalQuestionnaireQuestion, ProposalDecision } from "./goal-questionnaire.ts";
 import { currentTaskIdIsPending, nowIso, validateTokenBudgetInput, type GoalRecord, type GoalTaskList } from "./goal-record.ts";
 import type { GoalLedgerEvent } from "./goal-ledger.ts";
 import { trustVerifyCommand } from "./goal-verify-command.ts";
@@ -54,6 +54,9 @@ import { convertFlatTasks, countTasks, mergeTasksWithExisting, taskTreeSchema, t
 import { dropKey } from "./goal-tool-inputs.ts";
 import { PROPOSE_DRAFT_TOOL_NAME, QUESTIONNAIRE_TOOL_NAME } from "./goal-tool-names.ts";
 import { t } from "./i18n/index.ts";
+
+// The dialogs are big and only used while drafting, so they load on first use.
+const loadQuestionnaire = () => import("./goal-questionnaire.ts");
 
 function proposedTaskList(core: DraftingToolsCore, ctx: ExtensionContext, tasks: FlatTaskInput[] | undefined, blockCompletion: boolean | undefined): { ok: true; value?: GoalTaskList } | { ok: false; message: string } {
 	if (tasks === undefined) return { ok: true };
@@ -264,6 +267,7 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 		async execute(_id, params, _signal, _update, ctx) {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			if (!activeDraft(core)) return reply(commandInstructions("No guided goal draft is active. Ask the user to run /goal or /sisyphus.", core.loadedCommands));
+			const { DIALOG_UNAVAILABLE_HINT, formatQuestionnaireAnswers, runGoalQuestionnaire } = await loadQuestionnaire();
 			const questions: GoalQuestionnaireQuestion[] = params.questions.map((q, i) => ({
 				id: `q${i + 1}`,
 				question: q.question,
@@ -371,6 +375,7 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			const proposedBudget = params.token_budget === undefined ? target?.tokenBudget : params.token_budget ?? undefined;
 			const budgetSummary = target ? `Current ${formatGoalBudget(target.tokenBudget)}\nProposed ${formatGoalBudget(proposedBudget)}` : formatGoalBudget(proposedBudget);
 			if (draft.mode === "sisyphus" && !sisyphusObjectiveSufficient(objective)) return reply("A Sisyphus goal needs ordered steps with explicit per-step done criteria. Refine the objective with numbered steps (1) ..., 2) ...) or Step N: blocks before proposing again.");
+			const { DIALOG_UNAVAILABLE_HINT, proposalDialogFailureMessage, shouldAutoConfirmProposal, showProposalDialog } = await loadQuestionnaire();
 			let confirmation: { decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean };
 			if (shouldAutoConfirmProposal({ hasUI: ctx.hasUI, autoConfirmEnv: process.env.PI_GOAL_AUTO_CONFIRM })) {
 				confirmation = { decision: "confirm" as const, auditorEnabled: draft.auditorEnabled, unavailable: false };

@@ -120,7 +120,7 @@ test("full guided lifecycle: create → focus → tasks → audit → archive (�
 		const q = callTool(h, "goal_questionnaire", "q-1", {
 			questions: [{ question: "Which filters apply?", options: ["Active filters", "All rows"] }],
 		});
-		assert.ok(h.hasDialog(), "questionnaire dialog opens");
+		assert.ok(await h.dialogOpened(), "questionnaire dialog opens");
 		h.dialogResult({
 			questions: [{ id: "filters", question: "Which filters apply?", options: ["Active filters", "All rows"], allowCustom: true }],
 			answers: [{ id: "filters", question: "Which filters apply?", answer: "Active filters", wasCustom: false }],
@@ -150,7 +150,7 @@ test("full guided lifecycle: create → focus → tasks → audit → archive (�
 			{ id: "t5", title: "Add and run tests" },
 		];
 		const pending = callTool(h, "propose_goal_draft", "prop-1", { objective, tasks: flatTasks });
-		assert.ok(h.hasDialog(), "confirmation dialog opens");
+		assert.ok(await h.dialogOpened(), "confirmation dialog opens");
 		h.dialogResult({ questions: [], answers: [{ id: "confirm", question: "Confirm Goal Draft", answer: CONFIRM_ANSWER, wasCustom: false }], cancelled: false });
 		await pending;
 		void tasks;

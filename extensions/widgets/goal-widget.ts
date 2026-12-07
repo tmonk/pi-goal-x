@@ -35,23 +35,6 @@ export interface GoalWidgetRecord extends GoalDisplayRecordLike {
 	currentTaskId?: string;
 }
 
-export const GOAL_WIDGET_KEY = "goal";
-
-/**
- * Live display record for the widget/status line: the accounted usage view
- * (clone with live elapsed seconds) when accounting is active for the goal,
- * otherwise the goal as-is (P1-12 extraction from goal-state).
- */
-export function liveDisplayGoal(goal: GoalRecord | null, accounting: { isActiveFor(goalId: string): boolean; liveSeconds(): number }): GoalRecord | null {
-	if (!goal || goal.status !== "active" || !accounting.isActiveFor(goal.id)) return goal;
-	const liveSeconds = accounting.liveSeconds();
-	if (liveSeconds === 0) return goal;
-	return {
-		...goal,
-		usage: { ...goal.usage, activeSeconds: goal.usage.activeSeconds + liveSeconds },
-	};
-}
-
 /**
  * The above-editor widget registration factory (P1-12 extraction): builds the
  * GoalWidgetComponent factory the host UI calls at render time. Reads live

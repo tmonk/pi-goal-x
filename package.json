@@ -56,6 +56,7 @@
     "test:all": "node scripts/run-unit-tests.mjs all",
     "test:selfcheck": "node scripts/run-unit-tests.mjs --selfcheck",
     "bench": "node --import ./experiments/bench/bench-adapter-hooks.mjs --experimental-strip-types ./experiments/bench/run-bench.mjs",
+    "bench:load": "node experiments/bench/extension-load.mjs",
     "bench:gate": "node --experimental-strip-types ./experiments/bench/b6-gate.mjs",
     "bench:naf": "node --import ./experiments/bench/bench-adapter-hooks.mjs --experimental-strip-types ./experiments/bench/run-bench.mjs",
     "bench:gate:naf": "node --experimental-strip-types ./experiments/bench/b6-gate.mjs naf",

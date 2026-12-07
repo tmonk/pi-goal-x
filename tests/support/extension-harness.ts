@@ -114,6 +114,13 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		} as unknown as ExtensionContext;
 	}
 
+	function answerDialog(result: unknown, attempts: number): void {
+		const resolve = resolvePendingDialog;
+		if (!resolve && attempts > 0) { setImmediate(() => answerDialog(result, attempts - 1)); return; }
+		resolvePendingDialog = null;
+		resolve?.(result);
+	}
+
 	return {
 		pi,
 		ctx: createContext(),
@@ -136,11 +143,13 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		get activeTools() { return [...activeTools]; },
 		get abortCount() { return abortCount; },
 		hasDialog: () => resolvePendingDialog !== null,
-		resolveDialog(result: unknown): void {
-			const resolve = resolvePendingDialog;
-			resolvePendingDialog = null;
-			resolve?.(result);
+		/** Waits for the dialog to open: the dialog code loads on first use, so it is not there synchronously. */
+		async dialogOpened(): Promise<boolean> {
+			for (let i = 0; i < 100 && resolvePendingDialog === null; i++) await new Promise((resolve) => setImmediate(resolve));
+			return resolvePendingDialog !== null;
 		},
+		/** Answers the open dialog. The dialog code loads on first use, so wait a few ticks if it is not open yet. */
+		resolveDialog(result: unknown): void { answerDialog(result, 100); },
 		/** Sends a key to the extension's terminal-input handler, as pi does before the focused overlay. */
 		terminalInput: (data: string) => terminalInputHandler?.(data),
 	};
