@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { createFakeHost } from "./support/extension-harness.ts";
-import { removeDir, tempDir } from "./support/fs.ts";
-import { createGoal, goalFocusDetails } from "../extensions/goal-record.ts";
-import { writeActiveGoalFile } from "../extensions/storage/goal-files.ts";
-import sourceShell from "../extensions/goal-shell.ts";
+import { createFakeHost } from "../support/extension-harness.ts";
+import { removeDir, tempDir } from "../support/fs.ts";
+import { createGoal, goalFocusDetails } from "../../extensions/goal-record.ts";
+import { writeActiveGoalFile } from "../../extensions/storage/goal-files.ts";
+import sourceShell from "../../extensions/goal-shell.ts";
 
 /** The compiled extension (npm run build) must be the same extension as the source. */
 async function builtShell() {
 	const out = path.join(tempDir("pi-goal-dist-"), "dist");
-	const { buildDist: build } = await import("../scripts/build-dist.mjs" as string) as { buildDist: (out: string) => Promise<void> };
+	const { buildDist: build } = await import("../../scripts/build-dist.mjs" as string) as { buildDist: (out: string) => Promise<void> };
 	await build(out);
 	// The same pi packages the source tests use (the test runner swaps in its adapters).
 	(globalThis as Record<symbol, unknown>)[Symbol.for("pi-goal-x.host")] = {

@@ -7,8 +7,8 @@ export function needsRuntimeChecks(files) {
  return files.length === 0 || files.some(file => !/^(README\.md|CHANGELOG\.md|LICENSE|(?:docs|specs|assets)\/.*|pi-goal-x\.png)$/.test(file));
 }
 
-// The benchmark gate and the walkthrough in the Pi CLI are the slow checks. They run on every push
-// to main, which covers releases, and not on pull requests. A diff we cannot read runs them too.
+// The walkthrough in the Pi CLI is the slow check. It runs on every push to main,
+// not on pull requests. A diff we cannot read runs it too.
 export function runsHeavyChecks(event, files) {
  return event!=='pull_request' || files===undefined;
 }
@@ -25,8 +25,8 @@ export function changedFiles(base, cwd=process.cwd()) {
 if(process.argv[1]===fileURLToPath(import.meta.url)) {
  const files=changedFiles(process.env.CI_BASE_SHA);
  const runtime=files===undefined || needsRuntimeChecks(files);
- const heavy=runsHeavyChecks(process.env.GITHUB_EVENT_NAME,files), bench=heavy, controls=heavy;
- if(process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`runtime=${runtime}\nbench=${bench}\ncontrols=${controls}\n`);
+ const controls=runsHeavyChecks(process.env.GITHUB_EVENT_NAME,files);
+ if(process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`runtime=${runtime}\ncontrols=${controls}\n`);
  console.log(runtime?'Runtime checks required.':'Prose/assets only; runtime checks are unchanged.');
- if(runtime&&!heavy) console.log('Pull request: the benchmark gate and the walkthrough run on main.');
+ if(runtime&&!controls) console.log('Pull request: the walkthrough runs on main.');
 }

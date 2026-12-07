@@ -69,6 +69,8 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm run test:all -- --selfcheck
+      # The package is compiled here, at release, and nowhere else.
+      - run: npm run test:release
       - run: npm run context:gate
       - run: npm run context:provider-check
       - run: npm run context:cache-gate

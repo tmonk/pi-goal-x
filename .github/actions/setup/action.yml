@@ -2,7 +2,7 @@ name: Set up Node
 description: Work out whether this job has anything to do, then install the pinned Node and the locked dependencies.
 inputs:
   need:
-    description: The scope output that decides whether the job runs (runtime or bench).
+    description: The scope output that decides whether the job runs (runtime or controls).
     default: runtime
 outputs:
   run:
