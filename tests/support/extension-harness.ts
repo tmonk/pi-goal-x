@@ -9,7 +9,7 @@
  * override only what they exercise.
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import goalExtension from "../../extensions/goal.ts";
+import goalExtension from "./eager-goal-extension.ts";
 import type { GoalCore } from "../../extensions/goal-state.ts";
 import type { runGoalCompletionAuditor } from "../../extensions/goal-auditor.ts";
 

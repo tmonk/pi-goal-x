@@ -25,7 +25,7 @@ import { GoalScheduler } from "./goal-scheduler.ts";
 import { GoalService } from "./goal-service.ts";
 import { GoalAuditMessages } from "./goal-session-safety.ts";
 import { GoalSessionState, type ActiveGoalAudit } from "./goal-session-state.ts";
-import { ALL_REGISTERED_GOAL_TOOLS, applicableGoalTools } from "./goal-tool-names.ts";
+import { installToolProfile } from "./goal-tool-names.ts";
 import { GoalView } from "./goal-view.ts";
 import { GoalWatch } from "./goal-watch.ts";
 
@@ -68,29 +68,6 @@ export interface GoalCore
 	scheduler: GoalScheduler;
 	interruption: GoalInterruption;
 	accounting: GoalAccounting;
-}
-
-/**
- * Advertises the goal tools. Only the disableTasks setting changes the list;
- * goal status, focus and drafting never do, so the cached prompt prefix
- * survives them. Host tools are left alone, and nothing is set when the list is
- * already right.
- */
-function installToolProfile(pi: ExtensionAPI, session: GoalSessionState, tasksEnabled: boolean): void {
-	try {
-		const current = new Set(pi.getActiveTools());
-		for (const knownGoalTool of ALL_REGISTERED_GOAL_TOOLS) current.delete(knownGoalTool);
-		for (const goalTool of applicableGoalTools(tasksEnabled)) current.add(goalTool);
-		const next = [...current].sort();
-		const before = [...pi.getActiveTools()].sort();
-		if (next.length !== before.length || next.some((name, index) => name !== before[index])) {
-			pi.setActiveTools([...current]);
-		}
-		// Recorded so the settings menu can tell when disableTasks really changed.
-		session.tasksEnabled = tasksEnabled;
-	} catch (err) {
-		console.error("[pi-goal] installGoalToolProfile error:", err instanceof Error ? err.message : String(err));
-	}
 }
 
 export function createGoalCore(
@@ -239,7 +216,10 @@ export function createGoalCore(
 		clearContinuationState,
 		clearActiveAccounting,
 		isActionableContinuationGoal,
-		installGoalToolProfile: tasksEnabled => installToolProfile(pi, session, tasksEnabled),
+		installGoalToolProfile: tasksEnabled => {
+			// Recorded so the settings menu can tell when disableTasks really changed.
+			if (installToolProfile(pi, tasksEnabled)) session.tasksEnabled = tasksEnabled;
+		},
 		armFocusedContinuation: ctx => {
 			progress.begin();
 			if (session.goal?.status === "active" && session.goal.autoContinue) scheduler.schedule(ctx);

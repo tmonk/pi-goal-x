@@ -113,7 +113,7 @@ test("child installer registers only context filtering, without constructing goa
 			assert.equal(args[0], "context_with_system");
 			context = args[1];
 		} });
-		goalExtension(pi as ExtensionAPI);
+		await goalExtension(pi as ExtensionAPI);
 		assert.deepEqual(registrations, ["on"]);
 		assert.deepEqual(await context({ messages: [audit, checkpoint, { role: "user", content: "assignment" }] }), { messages: [{ role: "user", content: "assignment" }] });
 	} finally {

@@ -1,3 +1,5 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
 export const CREATE_GOAL_TOOL_NAME = "create_goal";
 export const GET_GOAL_TOOL_NAME = "get_goal";
 export const UPDATE_GOAL_TOOL_NAME = "update_goal";
@@ -69,4 +71,27 @@ export const POST_STOP_ALLOWED_TOOLS = ["get_goal"] as const;
  */
 export function applicableGoalTools(tasksEnabled: boolean): string[] {
 	return [...(tasksEnabled ? FIVE_GOAL_TOOLS : CORE_GOAL_TOOL_NAMES), ...DRAFTING_GOAL_TOOLS];
+}
+
+/**
+ * Advertises the goal tools. Only the disableTasks setting changes the list;
+ * goal status, focus and drafting never do, so the cached prompt prefix
+ * survives them. Host tools are left alone, and nothing is set when the list is
+ * already right. False when the host refused.
+ */
+export function installToolProfile(pi: Pick<ExtensionAPI, "getActiveTools" | "setActiveTools">, tasksEnabled: boolean): boolean {
+	try {
+		const current = new Set(pi.getActiveTools());
+		for (const knownGoalTool of ALL_REGISTERED_GOAL_TOOLS) current.delete(knownGoalTool);
+		for (const goalTool of applicableGoalTools(tasksEnabled)) current.add(goalTool);
+		const next = [...current].sort();
+		const before = [...pi.getActiveTools()].sort();
+		if (next.length !== before.length || next.some((name, index) => name !== before[index])) {
+			pi.setActiveTools([...current]);
+		}
+		return true;
+	} catch (err) {
+		console.error("[pi-goal] installGoalToolProfile error:", err instanceof Error ? err.message : String(err));
+		return false;
+	}
 }

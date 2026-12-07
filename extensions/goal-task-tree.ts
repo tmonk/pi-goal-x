@@ -6,8 +6,6 @@
  * status/evidence/timestamps for matching ids.
  */
 
-import { Type } from "@earendil-works/pi-ai";
-
 import { findSubtaskDepthViolation } from "./goal-policy.ts";
 import type { GoalTask } from "./goal-record.ts";
 
@@ -195,15 +193,4 @@ export function renderTaskLines(tasks: GoalTask[], indent = 0): string[] {
 		}
 	}
 	return lines;
-}
-
-/** The flat task list taken by set_goal_tasks and propose_goal_draft. */
-export function taskTreeSchema() {
-	return Type.Array(Type.Object({
-		id: Type.String({ description: "Short slug, e.g. task-1." }),
-		title: Type.String(),
-		parent_id: Type.Optional(Type.String({ description: "Leave out for top-level tasks." })),
-		verification_contract: Type.Optional(Type.String({ description: "Evidence needed to complete it." })),
-		lightweight_subtasks: Type.Optional(Type.Boolean({ description: "Its subtasks do not block it." })),
-	}));
 }

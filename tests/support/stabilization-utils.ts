@@ -1,7 +1,7 @@
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import goalExtension from "../../extensions/goal.ts";
+import goalExtension from "./eager-goal-extension.ts";
 import {createGoal, goalFocusDetails} from "../../extensions/goal-record.ts";
 import {writeActiveGoalFile} from "../../extensions/storage/goal-files.ts";
 import {readGoalLedger} from "../../extensions/goal-ledger.ts";

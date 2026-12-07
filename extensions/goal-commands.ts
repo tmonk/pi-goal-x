@@ -2,7 +2,7 @@ import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { trustVerifyCommand } from "./goal-verify-command.ts";
 import { t } from "./i18n/index.ts";
-import { GOAL_COMMANDS, uiCommandHint, commandPaths, commandProblems, commandRoutes, matchCommandRoute, type GoalCommandId } from "./goal-controls.ts";
+import { uiCommandHint, commandProblems, type GoalCommandId, type GoalCommands } from "./goal-controls.ts";
 import { goalStoragePath, goalStorageRoot } from "./storage/goal-root.ts";
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -33,7 +33,6 @@ import type {
 	GoalRunControl,
 	GoalTurnStopMarker,
 	FocusSlice,
-	HostSlice,
 	InterruptionSlice,
 	LifecycleSlice,
 	RuntimeSlice,
@@ -56,7 +55,6 @@ type GoalCommandsCore = SettingsMenuCore &
 	GoalModalAccess &
 	GoalRecordWriter &
 	GoalTurnStopMarker &
-	HostSlice<"registerCommand"> &
 	StateSlice<"activeAudit" | "cacheStats" | "openGoals"> &
 	FocusSlice<"setFocus" | "setGoal"> &
 	LifecycleSlice<"archive" | "create" | "syncPromptFromDisk"> &
@@ -112,13 +110,12 @@ function sessionFileOf(ctx: ExtensionContext): string | undefined {
 }
 
 /**
- * Stable command actions retain their lifecycle checks. Configured invocation
- * paths are registered at load time; aliases and subcommands share the same
- * handler and argument completion. /goal-settings remains the recovery entry.
+ * The command handlers. `core.invokeGoalCommand` runs one by id; the Pi command
+ * entries that call it are registered at startup by `registerCommandRoots`.
+ * `configured` is the command setting read at startup.
  */
-export function registerGoalCommands(core: GoalCommandsCore): void {
-	const { pi } = core;
-	type Definition = { description: string; handler: (args: string, ctx: ExtensionContext) => Promise<void> };
+export function registerGoalCommands(core: GoalCommandsCore, configured: GoalCommands | undefined): void {
+	type Definition = { handler: (args: string, ctx: ExtensionContext) => Promise<void> };
 	const actions = new Map<GoalCommandId, Definition>();
 	const define = (id: GoalCommandId, definition: Definition): void => { actions.set(id, definition); };
 
@@ -481,19 +478,16 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 
 	// /goal and /sisyphus are the guided default. -direct commands are the explicit bypass.
 	define("goal", {
-		description: t("Draft a regular goal with clarification, task planning, and confirmation."),
 		handler: async (rawArgs, ctx) => {
 			await startGoalDrafting(core, ctx, "goal", rawArgs);
 		},
 	});
 	define("sisyphus", {
-		description: t("Draft a Sisyphus goal with clarification, task planning, and confirmation."),
 		handler: async (rawArgs, ctx) => {
 			await startGoalDrafting(core, ctx, "sisyphus", rawArgs);
 		},
 	});
 	define("goal-cancel", {
-		description: t("Cancel the in-progress guided draft without creating or modifying a goal."),
 		handler: async (_rawArgs, ctx) => {
 			if (!hasActiveDraft(core)) {
 				ctx.ui.notify(t("No active draft to cancel."), "info");
@@ -505,15 +499,12 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		},
 	});
 	define("goal-direct", {
-		description: t("Create and start a regular goal immediately, without drafting."),
 		handler: async (rawArgs, ctx) => { handleDirectGoalSet(rawArgs, ctx, "goal"); },
 	});
 	define("sisyphus-direct", {
-		description: t("Create and start a Sisyphus goal immediately, without drafting."),
 		handler: async (rawArgs, ctx) => { handleDirectGoalSet(rawArgs, ctx, "sisyphus"); },
 	});
 	define("goal-list", {
-		description: t("List all open goals and the current focus."),
 		handler: async (_rawArgs, ctx) => {
 			core.reconcileFocusedGoalFromDisk(ctx);
 			ctx.ui.notify(buildGoalListText(core.state.goalsById, core.state.focusedGoalId), "info");
@@ -521,71 +512,59 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		},
 	});
 	define("goal-status", {
-		description: t("Show the unified goal dashboard (read-only). Append \"verbose\" for full detail or \"health\" for storage/runtime checks."),
 		handler: async (rawArgs, ctx) => {
 			await showGoalStatus(rawArgs ?? "", ctx);
 		},
 	});
 	define("goal-refresh", {
-		description: t("Re-read goal storage caches (pool, ledger, settings) from disk and report what changed. Picks up external edits to .pi files — no file watchers needed."),
 		handler: async (_rawArgs, ctx) => {
 			await runGoalRefresh(ctx);
 		},
 	});
 	define("goal-recovery", {
-		description: t("Read-only storage/recovery report (malformed goal files, malformed ledger lines, stale locks, orphaned snapshot data). Append \"repair\" to remove stale locks and refresh the pool snapshot after confirmation (with backup)."),
 		handler: async (rawArgs, ctx) => {
 			await runGoalRecovery((rawArgs ?? "").trim(), ctx);
 		},
 	});
 	define("goal-focus", {
-		description: t("Choose which open goal this session focuses on."),
 		handler: async (_rawArgs, ctx) => {
 			await focusGoalCommand(ctx);
 		},
 	});
 	define("goal-unfocus", {
-		description: t("Stop focusing the current goal (session only; goal stays open)."),
 		handler: async (_rawArgs, ctx) => {
 			unfocusGoalCommand(ctx);
 		},
 	});
 	define("goal-settings", {
-		description: t("Goal settings and controls; accepts controls for commands, keys and pause order."),
 		handler: async (rawArgs, ctx) => {
 			if (rawArgs.trim() === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
 			else await (await import("./goal-settings-menu.ts")).handleSettingsMenu(core, ctx);
 		},
 	});
 	define("goal-tweak", {
-		description: t("Revise the current goal or its token budget with confirmation."),
 		handler: async (rawArgs, ctx) => {
 			await runGoalTweak(rawArgs, ctx);
 		},
 	});
 	define("goal-clear", {
-		description: t("Archive the current goal after confirmation (user-owned abandonment)."),
 		handler: async (_rawArgs, ctx) => {
 			await handleGoalClear(ctx);
 		},
 	});
 	define("goal-pause", {
-		description: t("Pause the currently running goal and stop its turn."),
 		handler: async (_rawArgs, ctx) => {
 			await handleGoalPause(ctx);
 		},
 	});
 	define("goal-resume", {
-		description: t("Continue now and renew the configured autonomous-run allowance. Any text after the command is sent to the agent."),
 		handler: async (rawArgs, ctx) => {
 			await handleGoalResume(ctx, rawArgs);
 		},
 	});
-	const configured = loadGoalSettings(process.cwd()).commands;
 	const problems = commandProblems(configured);
 	core.loadedCommands = problems.length ? undefined : configured;
 	core.controlWarnings = problems;
-	const routes = commandRoutes(core.loadedCommands);
 	core.invokeGoalCommand = async (id, args, ctx) => {
 		const action = actions.get(id);
 		if (!action) return;
@@ -593,19 +572,5 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		try { await action.handler(args, ctx); }
 		finally { core.state.exitModal(); }
 	};
-	const roots = [...actions.keys()].flatMap(id => commandPaths(core.loadedCommands, id).map(route => route.split(" ")[0]!));
-	for (const root of new Set([...roots, "goal-settings"])) {
-		const rootRoutes = routes.filter(route => route.path.split(" ")[0] === root);
-		const direct = rootRoutes.find(route => route.path === root);
-		pi.registerCommand(root, {
-			description: direct ? actions.get(direct.id)!.description : t("Goal actions: {actions}", { actions: rootRoutes.map(route => route.path.slice(root.length + 1)).join(", ") }),
-			getArgumentCompletions: prefix => rootRoutes.filter(route => route.path !== root && route.path.slice(root.length + 1).startsWith(prefix)).map(route => ({ value: route.path.slice(root.length + 1), label: route.path.slice(root.length + 1), description: GOAL_COMMANDS.find(([id]) => id === route.id)![1] })),
-			handler: async (args, ctx) => {
-				const match = matchCommandRoute(routes, root, args);
-				if (match) await core.invokeGoalCommand!(match.id, match.args, ctx);
-				else ctx.ui.notify(t("Choose a goal command: {commands}", { commands: rootRoutes.map(route => `/${route.path}`).join(", ") }), "info");
-			},
-		});
-	}
 
 }

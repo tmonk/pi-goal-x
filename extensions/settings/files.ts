@@ -9,45 +9,10 @@
  */
 
 import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
-import { asNonEmptyString, parseSettingsLayer, type GoalSettings, type GoalSettingsLayer, type SettingsDiagnostic, type SettingsScope } from "./schema.ts";
+import { goalGlobalSettingsPath, goalSettingsPath, resolveAgentDir, PI_GOAL_SETTINGS_FILE_ENV } from "./startup.ts";
+import { parseSettingsLayer, type GoalSettings, type GoalSettingsLayer, type SettingsDiagnostic, type SettingsScope } from "./schema.ts";
 
-export const PI_GOAL_SETTINGS_FILE_ENV = "PI_GOAL_SETTINGS_FILE";
-const PI_GOAL_GLOBAL_SETTINGS_FILE_ENV = "PI_GOAL_GLOBAL_SETTINGS_FILE";
-
-/** Resolve the pi agent dir honoring PI_CODING_AGENT_DIR (absolute or ~-relative to homeDir). */
-export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir()): string {
-	const override = asNonEmptyString(env.PI_CODING_AGENT_DIR);
-	if (override) {
-		return path.isAbsolute(override) ? path.normalize(override) : path.resolve(homeDir, override);
-	}
-	return path.join(homeDir, ".pi", "agent");
-}
-
-/**
- * Global settings path: PI_GOAL_GLOBAL_SETTINGS_FILE if set (absolute or
- * relative to homeDir), else <agentDir>/pi-goal-x-settings.json.
- */
-export function goalGlobalSettingsPath(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir()): string {
-	const override = asNonEmptyString(env[PI_GOAL_GLOBAL_SETTINGS_FILE_ENV]);
-	if (override) {
-		return path.isAbsolute(override) ? path.normalize(override) : path.resolve(homeDir, override);
-	}
-	return path.join(resolveAgentDir(env, homeDir), "pi-goal-x-settings.json");
-}
-
-/**
- * Project settings path: PI_GOAL_SETTINGS_FILE if set (absolute or relative
- * to cwd), else <cwd>/.pi/pi-goal-x-settings.json.
- */
-export function goalSettingsPath(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
-	const override = asNonEmptyString(env[PI_GOAL_SETTINGS_FILE_ENV]);
-	if (override) {
-		return path.isAbsolute(override) ? override : path.join(cwd, override);
-	}
-	return path.join(cwd, ".pi", "pi-goal-x-settings.json");
-}
+export { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, resolveAgentDir };
 
 export interface SettingsLayerRead {
 	scope: SettingsScope;

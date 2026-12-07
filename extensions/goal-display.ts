@@ -1,4 +1,5 @@
 import { t } from "./i18n/index.ts";
+import { truncateText } from "./goal-names.ts";
 
 interface GoalUsageLike {
 	tokensUsed: number;
@@ -16,10 +17,7 @@ export interface GoalDisplayRecordLike {
 
 
 
-export function truncateText(value: string, max = 120): string {
-	const oneLine = value.replace(/\s+/g, " ").trim();
-	return oneLine.length > max ? `${oneLine.slice(0, max - 3)}...` : oneLine;
-}
+export { truncateText };
 
 export function displayObjectiveTitle(objective: string): string {
 	const lines = objective.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);

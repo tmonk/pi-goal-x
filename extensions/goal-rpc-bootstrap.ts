@@ -1,3 +1,4 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { GoalCore } from "./goal-state.ts";
 
 /**
@@ -19,9 +20,13 @@ export interface GoalRpcRequest {
 	params?: Record<string, unknown>;
 }
 
-/** Listens for requests. The implementation loads on the first one. */
-export function registerGoalRpc(core: GoalCore): (() => void) | null {
-	return core.pi.events?.on(GOAL_RPC_REQUEST, (raw) => {
-		void import("./goal-rpc.ts").then((module) => module.handleGoalRpcRequest(core, raw), () => {});
+/** Listens for requests. The implementation loads on the first one, and so does the core if it is not there yet. */
+export function listenForGoalRpc(events: ExtensionAPI["events"] | undefined, getCore: () => Promise<GoalCore>): (() => void) | null {
+	return events?.on(GOAL_RPC_REQUEST, (raw) => {
+		void Promise.all([import("./goal-rpc.ts"), getCore()]).then(([module, core]) => module.handleGoalRpcRequest(core, raw), () => {});
 	}) ?? null;
+}
+
+export function registerGoalRpc(core: GoalCore): (() => void) | null {
+	return listenForGoalRpc(core.pi.events, () => Promise.resolve(core));
 }

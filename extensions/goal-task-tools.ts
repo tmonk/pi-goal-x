@@ -3,9 +3,7 @@
  * merging live in goal-task-tree.ts.
  */
 
-import { StringEnum, Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 
 import type { GoalTaskUpdateSpec } from "./goal-service.ts";
 import type {
@@ -28,19 +26,16 @@ type TaskToolsCore = HostSlice<"registerTool"> &
 	GoalDiskSync &
 	GoalTurnStopMarker &
 	ServiceSlice<"apply" | "updateTask" | "updateTasks">;
-import { goalDetails, renderGoalResult } from "./goal-format.ts";
-import { statusLabel, truncateText } from "./goal-display.ts";
+import { goalDetails } from "./goal-format.ts";
+import { statusLabel } from "./goal-display.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { buildTaskSummary, checkSubtasksComplete, findTaskInTree, skipAllSubtasks } from "./goal-policy.ts";
 import { showTaskConfirmation, type TaskConfirmationResult } from "./goal-task-confirmation.ts";
-import { dropBlankStatus, normalizeTaskProgress, type TaskProgressInput } from "./goal-tool-inputs.ts";
+import { SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL } from "./goal-tool-defs.ts";
+import { normalizeTaskProgress, type TaskProgressInput } from "./goal-tool-inputs.ts";
 export type { TaskProgressInput } from "./goal-tool-inputs.ts";
-import {
-	SET_GOAL_TASKS_TOOL_NAME,
-	UPDATE_GOAL_TASK_TOOL_NAME,
-} from "./goal-tool-names.ts";
 import { nowIso, currentTaskIdIsPending, type GoalTask } from "./goal-record.ts";
-import { convertFlatTasks, countTasks, mergeTasksWithExisting, renderTaskLines, taskTreeSchema, type FlatTaskInput } from "./goal-task-tree.ts";
+import { convertFlatTasks, countTasks, mergeTasksWithExisting, renderTaskLines, type FlatTaskInput } from "./goal-task-tree.ts";
 
 /** The checks and the change for one task progress step. `update_goal_task` and the host RPC share it. */
 export function progressSpec(input: TaskProgressInput, core: TaskToolsCore, ctx: ExtensionContext): GoalTaskUpdateSpec {
@@ -91,17 +86,7 @@ export function registerTaskTools(core: TaskToolsCore): void {
 
 	// ── set_goal_tasks: flat parent-linked structural task-tree tool ───────────
 	pi.registerTool(defineTool({
-		name: SET_GOAL_TASKS_TOOL_NAME,
-		label: "Set Goal Tasks",
-		description: "Set or restructure the task tree with user confirmation. Matching IDs retain progress; removed IDs are deleted. Confirmation stops the turn; continuation follows.",
-		promptSnippet: "Set the goal task tree with confirmation.",
-		promptGuidelines: ["Use tasks only for useful milestones. Restructure an existing tree only when the user asks or requirements structurally change. Input is a flat parent-linked tree, at most 50 tasks, within configured depth. lightweight_subtasks is valid only on parents."],
-		parameters: Type.Object({
-			tasks: taskTreeSchema(),
-			block_completion: Type.Optional(Type.Boolean({ description: "The goal cannot complete until every task is done." })),
-			change_summary: Type.Optional(Type.String()),
-		}, { additionalProperties: false }),
-		executionMode: "sequential",
+		...SET_GOAL_TASKS_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: goalDetails(core.state.goal) });
 			core.reconcileFocusedGoalFromDisk(ctx);
@@ -170,34 +155,11 @@ export function registerTaskTools(core: TaskToolsCore): void {
 			const confirmedCount = countTasks(core.state.goal.taskList?.tasks);
 			return { ...reply(`Task list set and confirmed. ${confirmedCount} task${confirmedCount === 1 ? "" : "s"}.${gateLabel}`), terminate: true };
 		},
-		renderCall(args, theme) {
-			const summary = args?.change_summary ? truncateText(args.change_summary, 80) : `${args?.tasks?.length ?? 0} tasks`;
-			return new Text(theme.fg("toolTitle", "set_goal_tasks ") + theme.fg("muted", summary), 0, 0);
-		},
-		renderResult(result, _options, theme) {
-			return renderGoalResult(result, _options, theme);
-		},
 	}));
 
 	// ── update_goal_task: discriminated per-task status tool ───────────────────
 	pi.registerTool(defineTool({
-		name: UPDATE_GOAL_TASK_TOOL_NAME,
-		label: "Update Goal Task",
-		description: "Update task progress without stopping the turn. Use ordered updates for an atomic batch, or task_id/status for one task. An invalid update rejects the whole batch.",
-		promptSnippet: "Start, complete, skip, or reopen tasks; batch related progress.",
-		promptGuidelines: ["start requires pending and sets current task. complete requires evidence for contracted tasks and completed/skipped non-lightweight children. skipped requires a reason and explicit user direction or a hard contradiction; never skip to avoid work. pending reopens skipped tasks only; completed tasks are immutable. Completing/skipping the current task clears focus."],
-		parameters: Type.Object({
-			task_id: Type.Optional(Type.String({ description: "Single-task form; with updates, any non-empty root fields must repeat one batch entry." })),
-			status: Type.Optional(StringEnum(["start", "complete", "skipped", "pending"] as const, { description: "Single-task status. Leave it out when using updates." })),
-			updates: Type.Optional(Type.Array(Type.Object({task_id: Type.String(), status: StringEnum(["start", "complete", "skipped", "pending"] as const), evidence: Type.Optional(Type.String()), reason: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: 100, description: "Ordered atomic batch. An empty array is allowed only with valid single-task fields."})),
-			evidence: Type.Optional(Type.String({ description: "Completion evidence; max 200 chars." })),
-			reason: Type.Optional(Type.String({ description: "Required for skipped." })),
-		}, { additionalProperties: false }),
-		// Some models send "" for every optional field. Google rejects "" in an
-		// enum, so it is not in the schema; drop a blank status here instead,
-		// before Pi validates the call.
-		prepareArguments: (args) => dropBlankStatus(args) as never,
-		executionMode: "sequential",
+		...UPDATE_GOAL_TASK_TOOL,
 		async execute(_toolCallId, rawParams, _signal, _onUpdate, ctx) {
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: goalDetails(core.state.goal) });
 			const normalized = normalizeTaskProgress(rawParams);
@@ -307,13 +269,6 @@ export function registerTaskTools(core: TaskToolsCore): void {
 				},
 				ledger: (written) => [{ type: "task_reopened", goalId: written.id, taskId, at: written.updatedAt }],
 			}, () => `${taskId} reopened. ${summary()}.`);
-		},
-		renderCall(args, theme) {
-			const summary = args?.updates?.length ? `${args.updates.length} updates` : `${args?.task_id ?? ""} ${args?.status ?? ""}`;
-			return new Text(theme.fg("toolTitle", "update_goal_task ") + theme.fg("muted", summary), 0, 0);
-		},
-		renderResult(result, _options, theme) {
-			return renderGoalResult(result, _options, theme);
 		},
 	}));
 

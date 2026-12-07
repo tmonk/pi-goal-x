@@ -1,52 +1,144 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
-import { registerGoalCommands } from "./goal-commands.ts";
-import { configureLocale } from "./i18n/locales.ts";
-import { loadGoalSettings } from "./settings/resolve.ts";
-import { registerGoalEvents } from "./goal-events.ts";
+import { commandProblems, registerCommandRoots, type GoalCommandId } from "./goal-command-table.ts";
+import { GOAL_AUDIT_ENTRY, GOAL_BUSY_EVENT, GOAL_EVENT_ENTRY, GOAL_EVENT_NAMES, isActiveGoalFileName, isDelegatedGoalSession, type GoalEventName } from "./goal-names.ts";
+import { listenForGoalRpc } from "./goal-rpc-bootstrap.ts";
 import {
-	GOAL_AUDIT_ENTRY,
-	GOAL_EVENT_ENTRY,
-	renderGoalAuditEvent,
-	renderGoalEvent,
-	type GoalAuditEventDetails,
-} from "./goal-format.ts";
-import type { GoalEventDetails } from "./goal-record.ts";
-import { createGoalCore } from "./goal-state.ts";
-import { registerCoreTools } from "./goal-core-tools.ts";
-import { registerTaskTools } from "./goal-task-tools.ts";
-import { registerDraftingTools } from "./goal-drafting-tools.ts";
-import { runGoalCompletionFlow } from "./goal-completion.ts";
-import { filterGoalSessionContext, isDelegatedGoalSession } from "./goal-session-safety.ts";
-import { registerGoalContext } from "./goal-context.ts";
+	CREATE_GOAL_TOOL, GET_GOAL_TOOL, PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, UPDATE_GOAL_TOOL, lateRender,
+} from "./goal-tool-defs.ts";
+import { installToolProfile } from "./goal-tool-names.ts";
+import { configureLocale } from "./i18n/locales.ts";
+import { startupSettings, type StartupSettings } from "./settings/startup.ts";
+import type { GoalEngine } from "./goal-engine.ts";
+
+type Dependencies = { runCompletionAuditor?: typeof runGoalCompletionAuditor };
+type EngineModule = typeof import("./goal-engine.ts");
+type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
+type Recorded = { name: GoalEventName; event: unknown; ctx: ExtensionContext };
+
+/** The events of one agent run, which the engine needs to have seen if a goal appears during it. */
+const RUN_EVENTS = new Set<GoalEventName>(["before_agent_start", "agent_start", "message_start", "turn_start", "tool_call", "tool_execution_end", "turn_end", "message_end", "agent_end"]);
 
 /**
- * pi-goal thin installer. All state lives in the GoalCore (goal-state.ts);
- * the tool surface, command palette, event handlers, and widget/keybindings
- * are registered from their dedicated modules. No goal-file writes, ledger
- * appends, or prompt construction happen here.
+ * Does this session have anything for the engine to do? A goal file, an entry
+ * of ours in the session, or a goals folder set somewhere else.
+ */
+function hasGoalWork(ctx: ExtensionContext, startup: StartupSettings): boolean {
+	if (startup.customGoalsRoot) return true;
+	try {
+		if (ctx.sessionManager.getBranch().some(entry => String((entry as { customType?: unknown }).customType ?? "").startsWith("pi-goal"))) return true;
+		return fs.readdirSync(path.resolve(ctx.cwd, ".pi/goals")).some(isActiveGoalFileName);
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code !== "ENOENT";
+	}
+}
+
+/**
+ * pi-goal thin installer. It registers the tools, commands and event handlers
+ * from plain data, and the engine (goal-engine.ts, all the code that works on a
+ * goal) loads when there is something to do: a goal exists, or a command or
+ * tool runs. A session with no goal never loads it.
+ *
+ * `eager` is for tests: the engine is built now, and every event goes to it.
  */
 export default function goalExtension(
 	pi: ExtensionAPI,
-	dependencies: { runCompletionAuditor?: typeof runGoalCompletionAuditor } = {},
-): void {
+	dependencies: Dependencies = {},
+	eager?: EngineModule,
+): void | Promise<void> {
 	if (isDelegatedGoalSession()) {
 		// Inherit conversation without inheriting ownership of the parent's goal.
-		registerGoalContext(pi, messages => filterGoalSessionContext(messages, true));
-		return;
+		return import("./goal-session-safety.ts").then(({ filterGoalSessionContext }) =>
+			import("./goal-context.ts").then(({ registerGoalContext }) => registerGoalContext(pi, messages => filterGoalSessionContext(messages, true))));
 	}
-	pi.registerMessageRenderer<GoalEventDetails>(GOAL_EVENT_ENTRY, renderGoalEvent);
-	pi.registerMessageRenderer<GoalAuditEventDetails>(GOAL_AUDIT_ENTRY, renderGoalAuditEvent);
-
-	const core = createGoalCore(pi, dependencies);
-	// Test/debug hook: expose the core for harness introspection (no behavior).
-	(pi as unknown as { _goalCore?: typeof core })._goalCore = core;
 	// Command descriptions are translated once, here, so pick the language first.
 	// The session start picks it again from the session folder.
-	configureLocale(loadGoalSettings(process.cwd()).locale);
-	registerGoalCommands(core);
-	registerCoreTools(core, { runGoalCompletionFlow });
-	registerTaskTools(core);
-	registerDraftingTools(core);
-	registerGoalEvents(core);
+	let startup = startupSettings(process.cwd());
+	const startupCommands = startup.commands;
+	configureLocale(startup.locale);
+
+	let engine: GoalEngine | undefined;
+	let loading: Promise<GoalEngine> | undefined;
+	let lastStart: Recorded | undefined;
+	let run: Recorded[] = [];
+	let busyReports: unknown[] = [];
+	let stopListening: Array<() => void> = [];
+
+	const build = (module: EngineModule): GoalEngine => {
+		const built = module.createGoalEngine(pi, dependencies, startupCommands);
+		// Test/debug hook: expose the core for harness introspection (no behavior).
+		(pi as unknown as { _goalCore?: unknown })._goalCore = built.core;
+		return built;
+	};
+	/** Loads the engine and brings it up to date with the session. */
+	const loadEngine = (): Promise<GoalEngine> => loading ??= (async () => {
+		const built = build(await import("./goal-engine.ts"));
+		for (const stop of stopListening.splice(0)) stop();
+		const call = async ({ name, event, ctx }: Recorded) => { await (built.handlers.get(name) as Handler)(event, ctx); };
+		if (lastStart) await call(lastStart);
+		for (const report of busyReports.splice(0)) built.core.scheduler.reportBusy(report);
+		for (const recorded of run.splice(0)) await call(recorded).catch(() => {});
+		engine = built;
+		return built;
+	})();
+	if (eager) {
+		engine = build(eager);
+		loading = Promise.resolve(engine);
+	}
+
+	const problems = commandProblems(startupCommands);
+	registerCommandRoots(pi, problems.length ? undefined : startupCommands, async (id: GoalCommandId, args, ctx) => {
+		await (await loadEngine()).core.invokeGoalCommand!(id, args, ctx);
+	});
+
+	// The engine's own renderers, once it is loaded. Anything to show was written by it.
+	pi.registerMessageRenderer(GOAL_EVENT_ENTRY, (message, options, theme) => lateRender.goalEvent?.(message as never, options as never, theme as never) as never);
+	pi.registerMessageRenderer(GOAL_AUDIT_ENTRY, (message, options, theme) => lateRender.goalAuditEvent?.(message as never, options as never, theme as never) as never);
+
+	for (const definition of [GET_GOAL_TOOL, CREATE_GOAL_TOOL, UPDATE_GOAL_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, QUESTIONNAIRE_TOOL, PROPOSE_DRAFT_TOOL]) {
+		pi.registerTool({
+			...definition,
+			async execute(...args: never[]) {
+				const { tools } = engine ?? await loadEngine();
+				return (tools.get(definition.name)!.execute as (...a: never[]) => unknown)(...args);
+			},
+		} as never);
+	}
+
+	/** An event while the engine is not loaded: nothing to do unless a goal is about. */
+	const whileLight = (name: GoalEventName, event: unknown, ctx: ExtensionContext): unknown => {
+		if (name === "session_start" || name === "session_tree") {
+			for (const stop of stopListening.splice(0)) stop();
+			run = [];
+			busyReports = [];
+			startup = startupSettings(ctx.cwd);
+			lastStart = { name, event, ctx };
+			if (hasGoalWork(ctx, startup)) return loadEngine().then(() => undefined);
+			configureLocale(startup.locale);
+			installToolProfile(pi, !startup.disableTasks);
+			stopListening = [
+				listenForGoalRpc(pi.events, () => loadEngine().then(({ core }) => core)),
+				pi.events?.on(GOAL_BUSY_EVENT, report => { busyReports.push(report); }),
+			].filter((stop): stop is () => void => !!stop);
+		} else if (name === "session_shutdown") {
+			for (const stop of stopListening.splice(0)) stop();
+			run = [];
+			lastStart = undefined;
+		} else if (name === "agent_settled") {
+			run = [];
+		} else if (RUN_EVENTS.has(name)) {
+			run.push({ name, event, ctx });
+		}
+		// A goal is created by a command or a tool, which load the engine. Until then there is nothing for the other events to change.
+		return undefined;
+	};
+	for (const name of GOAL_EVENT_NAMES) {
+		(pi.on as (name: string, handler: Handler) => void)(name, (event, ctx) => {
+			if (engine) return (engine.handlers.get(name) as Handler)(event, ctx);
+			if (loading) return loading.then(ready => (ready.handlers.get(name) as Handler)(event, ctx));
+			return whileLight(name, event, ctx);
+		});
+	}
 }

@@ -5,7 +5,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager} from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal.ts';
+import goalExtension from './eager-goal-extension.ts';
 import {createGoal,goalFocusDetails} from '../../extensions/goal-record.ts';
 import {writeActiveGoalFile,parseGoalFile} from '../../extensions/storage/goal-files.ts';
 import {readGoalLedger} from '../../extensions/goal-ledger.ts';

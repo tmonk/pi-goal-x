@@ -28,7 +28,7 @@ process.env.PI_CODING_AGENT_DIR = agentDir;
 process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = path.join(root, "no-global");
 
 const { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } = await import("@earendil-works/pi-coding-agent");
-const { default: goalExtension } = await import("../../extensions/goal.ts");
+const { default: goalExtension } = await import("./eager-goal-extension.ts");
 const { createGoal, goalFocusDetails } = await import("../../extensions/goal-record.ts");
 const { writeActiveGoalFile, parseGoalFile } = await import("../../extensions/storage/goal-files.ts");
 

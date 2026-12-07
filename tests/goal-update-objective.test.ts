@@ -43,7 +43,7 @@ function makeGoal(overrides: Partial<GoalRecord> = {}): GoalRecord {
 // ─── updatedObjective schema rejection (removed from the model surface) ──────
 
 test("update_goal schema has additionalProperties: false and no updatedObjective", () => {
-	const source = readFileSync("extensions/goal-core-tools.ts", "utf8");
+	const source = readFileSync("extensions/goal-tool-defs.ts", "utf8");
 	const updateGoalIdx = source.indexOf('name: "update_goal"');
 	assert.ok(updateGoalIdx >= 0, "must find update_goal tool registration");
 	const registerBlock = source.substring(updateGoalIdx, updateGoalIdx + 4000);

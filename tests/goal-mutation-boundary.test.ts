@@ -71,8 +71,8 @@ describe("goal mutation boundary", () => {
 		assert.equal(goalTs.includes("appendEvents"), false, "goal.ts must not append ledger events");
 	});
 
-	it("goal.ts installs the shared core", () => {
-		const goalTs = readFileSync(path.join(extensionsDir, "goal.ts"), "utf8");
-		assert.ok(goalTs.includes("createGoalCore("), "goal.ts must install the core");
+	it("the engine installs the shared core", () => {
+		const engineTs = readFileSync(path.join(extensionsDir, "goal-engine.ts"), "utf8");
+		assert.ok(engineTs.includes("createGoalCore("), "goal-engine.ts must install the core");
 	});
 });

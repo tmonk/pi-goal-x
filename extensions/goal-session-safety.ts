@@ -5,11 +5,7 @@ export function isStaleExtensionContextError(error: unknown): boolean {
 	return error instanceof Error && error.message.startsWith("This extension ctx is stale after session replacement or reload.");
 }
 
-/** pi-subagents marks fresh, forked, resumed and nested worker processes. */
-export function isDelegatedGoalSession(env: Record<string, string | undefined> = process.env): boolean {
-	const depth = Number(env.PI_SUBAGENT_DEPTH);
-	return env.PI_SUBAGENT_CHILD === "1" || (Number.isFinite(depth) && depth > 0);
-}
+export { isDelegatedGoalSession } from "./goal-names.ts";
 
 /** Display-only audits must never become user messages between a tool and its result. */
 export function filterGoalSessionContext<T>(messages: readonly T[], child = false): T[] | null {

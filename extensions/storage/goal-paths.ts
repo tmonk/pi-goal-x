@@ -12,13 +12,9 @@ export type GoalFileContext = GoalStorageContext;
 export const GOALS_DIR = ".pi/goals";
 export const ARCHIVED_GOALS_DIR = ".pi/goals/archived";
 
-const ACTIVE_NAME = /^active_goal_.*\.md$/;
+import { ACTIVE_NAME, isActiveGoalFileName } from "../goal-names.ts";
+export { isActiveGoalFileName };
 const ARCHIVED_NAME = /^goal_.*\.md$/;
-
-/** True for the base name of an active goal file. */
-export function isActiveGoalFileName(name: string): boolean {
-	return ACTIVE_NAME.test(name);
-}
 
 function timestampForFile(iso = nowIso()): string {
 	const date = new Date(iso);
