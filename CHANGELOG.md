@@ -4,6 +4,14 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `/goal-resume`, "Resume paused goal?" on session start, and a confirmed `/goal-tweak` that revives a paused goal showed the goal as running but sent no turn when an old tweak draft was still open (a draft is restored with the session). The draft now ends first. Reported and fixed first by @yanhuojiyusheng (#219, #220).
+
+### Added
+
+- A prompt cache warning is now also written to the goal ledger and shown in the activity feed (`goal_cache_warning`, with the hit rate and token counts), so you can see afterwards when the cache broke. The toast alone was gone once it scrolled away. Reported by @whiletrue57 (#221), who also proposed the approach.
+
 ## [0.35.6] — 2026-12-03
 
 Includes #214 and #215.

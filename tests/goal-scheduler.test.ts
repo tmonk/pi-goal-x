@@ -1008,6 +1008,19 @@ test("no automatic continuation is sent while a draft is in progress", async t =
 	assert.ok(h.sent.length > 0, "continuations resume once the draft ends");
 });
 
+test("/goal-resume ends an active draft so the continuation is sent (#219)", async t => {
+	const h = await fixture(t);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.core.pauseActiveGoal(h.ctx);
+	await startGoalDrafting(h.core, h.ctx, "tweak", "Left-over tweak draft", h.core.state.goal!);
+	assert.equal(hasActiveDraft(h.core), true);
+	await h.runCommand("goal-resume", "");
+	assert.equal(hasActiveDraft(h.core), false, "the draft ended");
+	t.mock.timers.tick(1);
+	assert.equal(h.sent.length, 1, "the continuation was sent");
+	assert.equal(h.core.state.goal?.status, "active");
+});
+
 test("idle-turn breaker: automatic turns with no tool call pause the goal after maxIdleTurns", async t => {
 	const h = await fixture(t, undefined, "owner", undefined, false);
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });

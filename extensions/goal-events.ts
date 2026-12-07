@@ -30,7 +30,7 @@ import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { goalContextParts } from "./goal-context-parts.ts";
 import { restoreLiveTails, saveLiveTails } from "./goal-live-persist.ts";
-import { hasActiveDraft, rehydrateDraft } from "./goal-drafting.ts";
+import { clearGoalDrafting, hasActiveDraft, rehydrateDraft } from "./goal-drafting.ts";
 import { syncTerminalInputPause } from "./goal-terminal-input.ts";
 import type { GoalContextCore } from "./goal-context-parts.ts";
 import type {
@@ -353,7 +353,12 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		core.progress.charge(ctx, { completedTurnTokens: tokens });
 		if (!isAbortedAssistantMessage(message) && !isErrorAssistantMessage(message)) {
 			const warning = core.state.cacheStats.record((message as { usage?: unknown } | undefined)?.usage, core.state.goal?.id);
-			if (warning) ctx.ui.notify([warning, liveRetention.restartNote(), requestTrace.note()].filter(Boolean).join(" "), "warning");
+			if (warning) {
+				ctx.ui.notify([warning, liveRetention.restartNote(), requestTrace.note()].filter(Boolean).join(" "), "warning");
+				// The toast scrolls away; keep a record of when the cache broke.
+				const goalId = core.state.goal?.id;
+				if (goalId) appendBestEffort(core, ctx, { type: "goal_cache_warning", goalId, ...core.state.cacheStats.lastMiss(), at: nowIso() });
+			}
 		}
 		core.interruption.finishTurn(ctx);
 
@@ -486,7 +491,10 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			if (askOnResume && core.state.goal?.status === "paused") {
 				const current = core.state.goal;
 				const shouldResume = await ctx.ui.confirm(t("Resume paused goal?"), t("Goal: {objective}", { objective: current.objective }));
-				if (shouldResume && session === owner) core.scheduler.resume(ctx);
+				if (shouldResume && session === owner) {
+					clearGoalDrafting(core, ctx);
+					core.scheduler.resume(ctx);
+				}
 			}
 			if (session !== owner) return;
 			core.progress.begin();

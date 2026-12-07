@@ -39,6 +39,7 @@ const EVENT_FIELDS: Record<GoalLedgerEvent["type"], Record<string, Check>> = {
 	goal_budget_changed: { goalId: str, oldBudget: budget, newBudget: budget, tokensUsed: num },
 	goal_budget_limited: { goalId: str, budget: num, tokensUsed: num },
 	goal_budget_warning: { goalId: str, budget: num, tokensUsed: num, pct: num },
+	goal_cache_warning: { goalId: str, pct: num, prompt: num, read: num },
 	goal_stalled: { goalId: str, reason: str },
 	goal_blocked: { goalId: str, reason: str, source: oneOf("agent", "system") },
 	oracle_started: { goalId: str, fingerprint: str, provider: str, model: str, reason: str, thinkingLevel: optStr },

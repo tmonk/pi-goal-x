@@ -20,6 +20,8 @@ export class CacheStats {
 	private prompt = 0;
 	private read = 0;
 	private lastRatio: number | undefined;
+	private lastPrompt = 0;
+	private lastRead = 0;
 	private hadGoodHit = false;
 	private badStreak = 0;
 	private warned = false;
@@ -46,6 +48,8 @@ export class CacheStats {
 		this.read += read;
 		const ratio = read / prompt;
 		this.lastRatio = ratio;
+		this.lastPrompt = prompt;
+		this.lastRead = read;
 		if (ratio >= GOOD_RATIO) {
 			this.hadGoodHit = true;
 			this.badStreak = 0;
@@ -57,6 +61,11 @@ export class CacheStats {
 		if (this.badStreak < 2 || this.warned) return undefined;
 		this.warned = true;
 		return t("Prompt cache hits fell to {percent}% on two requests in a row, after working well. Something early in the prompt changed: another extension, a model or provider switch, compaction, or the cache expired.", { percent: Math.round(ratio * 100) });
+	}
+
+	/** The request behind the last warning, for the ledger. */
+	lastMiss(): { pct: number; prompt: number; read: number } {
+		return { pct: Math.round((this.lastRatio ?? 0) * 100), prompt: this.lastPrompt, read: this.lastRead };
 	}
 
 	/** One line for /goal-status verbose, or nothing when no request was large enough to judge. */

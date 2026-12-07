@@ -392,6 +392,8 @@ export function registerGoalCommands(core: GoalCommandsCore): void {
 		core.reconcileFocusedGoalFromDisk(ctx);
 		if (await pickWhenUnfocused(ctx, t("Resume or focus open goal")) === "cancelled") return;
 		if (!core.state.goal) { ctx.ui.notify(t("No goal is focused."), "warning"); return; }
+		// A left-over draft (rehydrated on session start) would hold the continuation back.
+		clearGoalDrafting(core, ctx);
 		if (!core.scheduler.resume(ctx)) return;
 		ctx.ui.notify(t("Goal resumed; autonomous allowance renewed."), "info");
 		// Append ledger event for resumption
