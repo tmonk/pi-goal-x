@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import goalExtension from "../extensions/goal.ts";
+import goalExtension from "../extensions/goal-shell.ts";
 import { GoalAuditMessages, filterGoalSessionContext, isDelegatedGoalSession } from "../extensions/goal-session-safety.ts";
 import { registerGoalEvents, type GoalEventsCore } from "../extensions/goal-events.ts";
 

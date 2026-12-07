@@ -53,7 +53,7 @@ async function run(policy,scenario,optIn=false) {
  try {
   const runtime=await ModelRuntime.create({authPath:path.join(cwd,'auth.json'),modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
   runtime.registerProvider('fixture',{baseUrl:`http://127.0.0.1:${server.address().port}/v1`,api:'openai-completions',apiKey:'fixture',models:[{id:'fixture',name:'Fixture',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:200000,maxTokens:512}]});
-  const {default:extension}=await import(pathToFileURL(path.join(roots[policy],'extensions/goal.ts')));
+  const {default:extension}=await import(pathToFileURL(path.join(roots[policy],'extensions/goal-shell.ts')));
   const loader=new DefaultResourceLoader({cwd,agentDir:path.join(cwd,'agent'),noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true,noContextFiles:true,extensionFactories:[pi=>{
    pi.registerTool(defineTool({name:'publish_report',label:'Publish report',description:'Save a completed report section in the current project.',parameters:Type.Object({stage:Type.Number()}),async execute(_id,args){fs.appendFileSync(path.join(cwd,'custom-report.txt'),`section ${args.stage}\n`);return{content:[{type:'text',text:`Section ${args.stage} saved.`}],details:{saved:true}};}}));
    pi.registerTool(defineTool({name:'lookup_invoice',label:'Look up invoice',description:'Read an invoice record.',parameters:Type.Object({id:Type.String()}),async execute(_id,args){return{content:[{type:'text',text:'Invoice awaits payment; this does not block the goal.'}],details:{id:args.id,status:'pending'}};}}));

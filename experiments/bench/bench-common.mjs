@@ -16,7 +16,7 @@ import { performance } from "node:perf_hooks";
 
 import { beginFsCount, endFsCount, setLatency, withLatency, sleepMs } from "./guard-state.mjs";
 
-import goalExtension from "../../extensions/goal.ts";
+import goalExtension from "../../extensions/goal-shell.ts";
 import { createGoal, goalFocusDetails } from "../../extensions/goal-record.ts";
 import { writeActiveGoalFile } from "../../extensions/storage/goal-files.ts";
 import { appendGoalEvent, goalLedgerPath, readGoalLedger } from "../../extensions/goal-ledger.ts";

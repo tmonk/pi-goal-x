@@ -178,7 +178,7 @@ function startupFiles(entry: string): Map<string, number> {
 
 test("only the light shell loads at startup; the engine and its code load when used", () => {
 	const root = path.resolve(import.meta.dirname, "../extensions");
-	const loaded = startupFiles(path.join(root, "goal.ts"));
+	const loaded = startupFiles(path.join(root, "goal-shell.ts"));
 	const names = new Set([...loaded.keys()].map(file => path.relative(root, file)));
 	for (const lazy of ["goal-engine.ts", "goal-state.ts", "goal-events.ts", "goal-commands.ts", "goal-core-tools.ts", "goal-scheduler.ts", "goal-ledger.ts", path.join("settings", "resolve.ts"), "goal-settings-menu.ts", "goal-rpc.ts"]) {
 		assert.ok(!names.has(lazy), `${lazy} loads at startup; load it from the engine`);

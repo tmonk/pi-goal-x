@@ -13,6 +13,7 @@
     "./tests/goal-auditor.test.ts",
     "./tests/goal-bounded-state.test.ts",
     "./tests/goal-budget.test.ts",
+    "./tests/goal-built-package.test.ts",
     "./tests/goal-cache-correctness.test.ts",
     "./tests/goal-cache-fuzz.test.ts",
     "./tests/goal-cache-lifecycle.test.ts",

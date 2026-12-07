@@ -5,7 +5,7 @@ the runtime work together, see [agent flow design](agent-flow-design.md).
 
 ## Runtime shape
 
-`extensions/goal.ts` is a small shell. It registers two message renderers, the
+`extensions/goal.ts` picks the compiled `dist/shell.js` when the package has one (built by `npm run build`, run on `npm pack`) and `goal-shell.ts` otherwise. `goal-shell.ts` is a small shell. It registers two message renderers, the
 commands, the tools and the event handlers from plain data, and loads the
 engine (`goal-engine.ts`, which builds one `GoalCore` and has the handlers) when
 a goal exists or a command or tool runs. A session with no goal never loads it,

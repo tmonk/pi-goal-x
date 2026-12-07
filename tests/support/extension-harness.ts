@@ -10,7 +10,7 @@
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import eagerGoalExtension from "./eager-goal-extension.ts";
-import lazyGoalExtension from "../../extensions/goal.ts";
+import lazyGoalExtension from "../../extensions/goal-shell.ts";
 import type { GoalCore } from "../../extensions/goal-state.ts";
 import type { runGoalCompletionAuditor } from "../../extensions/goal-auditor.ts";
 

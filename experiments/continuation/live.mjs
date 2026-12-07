@@ -32,7 +32,7 @@ budget.onChange=save;
 fs.writeFileSync(path.join(cwd,'normalize-name.js'), 'export function normalizeName(input) { return input; }\n');
 fs.writeFileSync(path.join(cwd,'package.json'),'{"type":"module","scripts":{"test":"node --test"}}\n');
 fs.writeFileSync(path.join(cwd,'normalize-name.test.js'),"import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {normalizeName} from './normalize-name.js';\ntest('trims and collapses name whitespace',()=>assert.equal(normalizeName('  Ada   Lovelace  '),'Ada Lovelace'));\ntest('empty or whitespace input is empty',()=>assert.equal(normalizeName('   '),''));\n");
-const {default:extension}=await import(pathToFileURL(path.join(production?repository:roots[policy],'extensions/goal.ts')));
+const {default:extension}=await import(pathToFileURL(path.join(production?repository:roots[policy],'extensions/goal-shell.ts')));
 const loader=new DefaultResourceLoader({cwd,agentDir:path.join(cwd,'agent'),noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true,noContextFiles:true,extensionFactories:[pi=>{
  extension(pi);core=pi._goalCore;
  pi.on('tool_call',event=>{result.tools.push({at:Date.now()-started,name:event.toolName,input:event.input});save();});
