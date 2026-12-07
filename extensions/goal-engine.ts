@@ -7,6 +7,7 @@ import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-
 import { createGoalCore, type GoalCore } from "./goal-state.ts";
 import { registerDraftingTools } from "./goal-drafting-tools.ts";
 import { lateRender } from "./goal-tool-defs.ts";
+import { goalTerminalInput } from "./goal-terminal-input.ts";
 
 type Handler = (event: never, ctx: ExtensionContext) => unknown;
 type GoalCommandRunner = NonNullable<GoalCore["invokeGoalCommand"]>;
@@ -24,6 +25,8 @@ export interface GoalEngine {
 	handlers: ReadonlyMap<GoalEventName, Handler>;
 	/** The tool's code, at once when it is loaded. */
 	tool(name: string): Tool | Promise<Tool>;
+	/** The keyboard hook, for a key that arrived before the engine was loaded. */
+	keyHandler(ctx: ExtensionContext): (data: string) => unknown;
 	/** Loads the command handlers and every tool. */
 	preload(): Promise<void>;
 }
@@ -68,6 +71,7 @@ export function createGoalEngine(
 	return {
 		core,
 		handlers,
+		keyHandler: ctx => goalTerminalInput(core, ctx),
 		tool: name => tools.get(name) ?? loadTools().then(() => tools.get(name)!),
 		preload: async () => { await Promise.all([loadCommands(), loadTools()]); },
 	};

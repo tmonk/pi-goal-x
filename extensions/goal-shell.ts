@@ -111,6 +111,21 @@ export default function goalExtension(
 		} as never);
 	}
 
+	/**
+	 * The command shortcuts work before there is a goal. The code that knows the keys loads in the background; a press of
+	 * one loads the engine and hands the key to it.
+	 */
+	const watchCommandKeys = (ctx: ExtensionContext): (() => void) | undefined => {
+		if (!ctx.hasUI) return undefined;
+		let keys: typeof import("./goal-key-match.ts") | undefined;
+		void import("./goal-key-match.ts").then(module => { keys = module; }, () => {});
+		return ctx.ui.onTerminalInput(data => {
+			if (!keys?.isCommandKey(data, ctx.cwd)) return undefined;
+			void loadEngine().then(ready => ready.keyHandler(ctx)(data)).catch(error => ctx.ui.notify(String(error), "error"));
+			return { consume: true };
+		});
+	};
+
 	/** An event while the engine is not loaded: nothing to do unless a goal is about. */
 	const whileLight = (name: GoalEventName, event: unknown, ctx: ExtensionContext): unknown => {
 		if (name === "session_start" || name === "session_tree") {
@@ -123,6 +138,7 @@ export default function goalExtension(
 			configureLocale(startup.locale);
 			installToolProfile(pi, !startup.disableTasks);
 			stopListening = [
+				watchCommandKeys(ctx),
 				listenForGoalRpc(pi.events, () => loadEngine().then(({ core }) => core)),
 				pi.events?.on(GOAL_BUSY_EVENT, report => { busyReports.push(report); }),
 			].filter((stop): stop is () => void => !!stop);

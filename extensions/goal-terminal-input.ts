@@ -2,6 +2,7 @@ import { GOAL_KEY_ACTIONS, GOAL_COMMAND_INPUTS, bindingKeys, keyActionBinding, t
 import { matchesKey, getKeybindings } from "@earendil-works/pi-tui";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { loadGoalSettings } from "./settings/resolve.ts";
+import { commandKeyAction } from "./goal-key-match.ts";
 import type {
 	GoalCommandInvoker,
 	GoalFocusedGoalAccess,
@@ -24,7 +25,6 @@ export type TerminalInputCore = GoalCommandInvoker &
 	InterruptionSlice<"interruptTurn" | "pause">;
 
 const KEY_ACTION_BY_PATH = new Map(GOAL_KEY_ACTIONS.map(action => [action.path.slice(1).join("."), action]));
-const COMMAND_KEYS = GOAL_KEY_ACTIONS.filter(action => action.path[1] === "commands");
 const EXPANDED_NAVIGATION = [["up", "up"], ["down", "down"], ["pageUp", "pageUp"], ["pageDown", "pageDown"], ["first", "home"], ["last", "end"]] as const;
 const COMPACT_NAVIGATION = [["scrollUp", "up"], ["scrollDown", "down"], ["scrollPageUp", "pageUp"], ["scrollPageDown", "pageDown"], ["scrollFirst", "home"], ["scrollLast", "end"]] as const;
 
@@ -39,10 +39,15 @@ function isKittyRepeatOrRelease(data: string): boolean {
  * state through the core at event time.
  */
 export function syncTerminalInputPause(core: TerminalInputCore, ctx: ExtensionContext): void {
-		if (!ctx.hasUI) return;
-		core.terminalInputUnsubscribe?.();
+	if (!ctx.hasUI) return;
+	core.terminalInputUnsubscribe?.();
+	core.terminalInputUnsubscribe = ctx.ui.onTerminalInput(goalTerminalInput(core, ctx));
+}
+
+/** The keyboard hook for one session. It reads live state through the core when a key arrives. */
+export function goalTerminalInput(core: TerminalInputCore, ctx: ExtensionContext): (data: string) => { consume: true } | undefined {
 		const goalCwd = typeof ctx.cwd === "string" ? ctx.cwd : process.cwd();
-		core.terminalInputUnsubscribe = ctx.ui.onTerminalInput((data) => {
+		return (data) => {
 			// The active dialog owns every key, including key capture and Escape.
 			if (core.state.goalModalDepth > 0) return undefined;
 			if (core.view.widgetRef.current?.isMainEditorFocused?.() === false) return undefined;
@@ -82,8 +87,8 @@ export function syncTerminalInputPause(core: TerminalInputCore, ctx: ExtensionCo
 			} else {
 				for (const [name, key] of COMPACT_NAVIGATION) if (matches(`dashboard.${name}`) && core.view.widgetRef.current?.handleCompactScrollKey(key)) return { consume: true };
 			}
-			for (const action of COMMAND_KEYS) {
-				if (!bindingKeys(keyActionBinding(settings, action)).some(key => matchesKey(data, key))) continue;
+			const action = commandKeyAction(data, settings);
+			if (action) {
 				const id = action.path[2] as GoalCommandId;
 				const revision = core.state.focusRevision;
 				const owner = core.sessionOwner;
@@ -100,5 +105,5 @@ export function syncTerminalInputPause(core: TerminalInputCore, ctx: ExtensionCo
 			}
 
 			return undefined;
-		});
+		};
 }
