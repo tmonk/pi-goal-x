@@ -10,7 +10,9 @@
  */
 
 import { t } from "../i18n/index.ts";
-import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, PAUSE_ORDERS, parseCommandPaths, parseGoalKeybinding, type GoalCommands, type GoalKeybinding, type PauseOrder } from "../goal-controls.ts";
+import { asBool, asNonEmptyString } from "../goal-startup.ts";
+import { parseCommandsLayer } from "../goal-startup.ts";
+import { GOAL_KEY_ACTIONS, PAUSE_ORDERS, parseGoalKeybinding, type GoalCommands, type GoalKeybinding, type PauseOrder } from "../goal-controls.ts";
 
 export const GOAL_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = typeof GOAL_THINKING_LEVELS[number];
@@ -190,9 +192,7 @@ const THINKING_LEVELS = new Set<string>(GOAL_THINKING_LEVELS);
 
 // ── pure path resolution ────────────────────────────────────────────────────
 
-export function asNonEmptyString(value: unknown): string | undefined {
-	return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
+export { asNonEmptyString, asBool };
 
 // ── diagnostics ─────────────────────────────────────────────────────────────
 
@@ -214,12 +214,6 @@ export interface SettingsDiagnostic {
 }
 
 // ── leaf parsers (diagnostic-producing, never throwing) ─────────────────────
-
-export function asBool(value: unknown): boolean | undefined {
-	if (value === true || value === "true") return true;
-	if (value === false || value === "false") return false;
-	return undefined;
-}
 
 function asPositiveInt(value: unknown): number | undefined {
 	if (typeof value === "number" && Number.isInteger(value) && value >= 1) return value;
@@ -446,17 +440,8 @@ export function parseSettingsLayer(
 				break;
 			}
 			case "commands": {
-				if (!value || typeof value !== "object" || Array.isArray(value)) {
-					fail("invalid_nested_key", "commands must be an object", key); break;
-				}
-				const commands: GoalCommands = {};
-				for (const [id, routes] of Object.entries(value)) {
-					if (!GOAL_COMMANDS.some(([action]) => action === id)) { fail("unknown_key", `unknown command action: ${id}`, `commands.${id}`); continue; }
-					const parsed = parseCommandPaths(routes);
-					if (!parsed) fail("invalid_value", "Expected an array of command paths, or [] to disable", `commands.${id}`);
-					else commands[id as keyof GoalCommands] = parsed;
-				}
-				layer.commands = commands;
+				const commands = parseCommandsLayer(value, fail);
+				if (commands) layer.commands = commands;
 				break;
 			}
 			case "keybindings":

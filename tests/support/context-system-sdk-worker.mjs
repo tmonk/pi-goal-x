@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal.ts';
+import goalExtension from './eager-goal-extension.ts';
 import { createGoal, goalFocusDetails } from '../../extensions/goal-record.ts';
 import { writeActiveGoalFile } from '../../extensions/storage/goal-files.ts';
 

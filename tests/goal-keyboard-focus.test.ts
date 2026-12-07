@@ -1,3 +1,5 @@
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 import test from "node:test";
 import assert from "node:assert/strict";
 import {TuiMainScreen} from "@earendil-works/pi-tui/dist/tui-main-screen.js";
@@ -31,6 +33,7 @@ for (const surface of ["dialog", "overlay", "foreign-editor"]) for (const mode o
 		tui.addChild(editor); tui.setFocus(editor); tui.start();
 		await h.start();
 		h.core.focus.updateFocused({...h.core.state.goal!, autoContinue: true}, h.ctx);
+		await settle(); // the widget code loads on first show
 		if (mode === "audit") {completion = h.call("update_goal", {status: "complete"}); await started.promise;}
 		if (mode === "wait") {
 			h.core.scheduler.begin(h.ctx);
@@ -70,6 +73,7 @@ for (const surface of ["dialog", "overlay", "foreign-editor"]) for (const mode o
 		assert.equal(h.core.state.goal?.status, "paused", "main editor keeps pause while a non-capturing overlay is visible");
 		passive.hide();
 		h.core.view.clear(h.ctx); h.core.updateUI(h.ctx);
+		await settle();
 		input("\x1b[84;6u");
 		assert.equal(h.core.view.isDashboardExpanded(), !expanded, "widget recreation keeps editor controls usable");
 	} finally {pending.resolve(rejected); await completion; await h.cleanup(); tui.stop();}

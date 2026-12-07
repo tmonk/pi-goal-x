@@ -28,6 +28,7 @@
   },
   "files": [
     "extensions",
+    "dist",
     "scripts/recover-session-checkpoints.mjs",
     "README.md",
     "LICENSE",
@@ -49,6 +50,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
+    "build": "node scripts/build-dist.mjs",
     "test": "node scripts/run-unit-tests.mjs",
     "test:serial": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.ts",
     "test:unit": "node scripts/run-unit-tests.mjs",
@@ -56,6 +58,8 @@
     "test:all": "node scripts/run-unit-tests.mjs all",
     "test:selfcheck": "node scripts/run-unit-tests.mjs --selfcheck",
     "bench": "node --import ./experiments/bench/bench-adapter-hooks.mjs --experimental-strip-types ./experiments/bench/run-bench.mjs",
+    "bench:load": "node experiments/bench/extension-load.mjs",
+    "bench:goal": "node experiments/bench/goal-path.mjs",
     "bench:gate": "node --experimental-strip-types ./experiments/bench/b6-gate.mjs",
     "bench:naf": "node --import ./experiments/bench/bench-adapter-hooks.mjs --experimental-strip-types ./experiments/bench/run-bench.mjs",
     "bench:gate:naf": "node --experimental-strip-types ./experiments/bench/b6-gate.mjs naf",
@@ -74,7 +78,8 @@
     "bench:gate:comprehensive": "node experiments/bench/comprehensive-gate.mjs",
     "test:controls-cli": "node experiments/controls/cli-walkthrough.mjs",
     "context:cache-report": "node --experimental-strip-types experiments/context/cache-report.mjs",
-    "context:cache-gate": "node --experimental-strip-types experiments/context/cache-gate.mjs"
+    "context:cache-gate": "node --experimental-strip-types experiments/context/cache-gate.mjs",
+    "prepack": "node scripts/build-dist.mjs"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.4.0 <2.0.0",
@@ -88,6 +93,7 @@
     "@earendil-works/pi-tui": "1.4.0",
     "@eslint/js": "^9.39.5",
     "@xterm/headless": "^6.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "globals": "^15.15.0",
     "typebox": "^1.3.11",

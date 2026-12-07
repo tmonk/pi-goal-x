@@ -8,7 +8,8 @@
  */
 
 import { t } from "../i18n/index.ts";
-import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, type GoalCommands, type GoalKeybinding } from "../goal-controls.ts";
+import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, type GoalKeybinding } from "../goal-controls.ts";
+import { resolveCommands, resolveLeaf, type ResolvedSetting } from "../goal-startup.ts";
 import { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, readSettingsLayer, type SettingsLayerRead } from "./files.ts";
 import {
 	DEFAULT_NETWORK_RECOVERY_MAX_DELAY_MS, asBool, asNonNegativeInt, formatGoalKeybinding,
@@ -18,35 +19,12 @@ import {
 
 // ── resolution with provenance ──────────────────────────────────────────────
 
-type SettingsSource = "environment" | "project" | "global" | "default";
-
-interface ResolvedSetting<T> {
-	value: T;
-	source: SettingsSource;
-	envVar?: string;
-}
-
 export interface SettingsSnapshot {
 	global: SettingsLayerRead;
 	project: SettingsLayerRead;
 	value: GoalSettings;
 	provenance: Map<string, ResolvedSetting<unknown>>;
 	diagnostics: SettingsDiagnostic[];
-}
-
-function resolveLeaf<T>(args: {
-	envValue?: T;
-	projectValue?: T;
-	globalValue?: T;
-	defaultValue: T;
-	envVar?: string;
-}): ResolvedSetting<T> {
-	if (args.envValue !== undefined) {
-		return { value: args.envValue, source: "environment", envVar: args.envVar };
-	}
-	if (args.projectValue !== undefined) return { value: args.projectValue, source: "project" };
-	if (args.globalValue !== undefined) return { value: args.globalValue, source: "global" };
-	return { value: args.defaultValue, source: "default" };
 }
 
 /**
@@ -100,8 +78,7 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		for (const segment of action.path.slice(1, -1)) target = (target[segment] ??= {}) as Record<string, unknown>;
 		target[action.path.at(-1)!] = resolved;
 	}
-	const commands: GoalCommands = {};
-	for (const [id] of GOAL_COMMANDS) commands[id] = resolve(`commands.${id}`, layer => layer.commands?.[id], [id]);
+	const commands = resolveCommands(project.layer.commands, global.layer.commands, id => resolve(`commands.${id}`, layer => layer.commands?.[id], [id]));
 
 	const value: GoalSettings = {
 		disableTasks: top("disableTasks", false, "PI_GOAL_DISABLE_TASKS", asBool(env.PI_GOAL_DISABLE_TASKS)),
@@ -130,7 +107,7 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		strictExecutionContract: top("strictExecutionContract", false),
 		objectiveMaxChars: top("objectiveMaxChars", 0, "PI_GOAL_OBJECTIVE_MAX_CHARS", asNonNegativeInt(env.PI_GOAL_OBJECTIVE_MAX_CHARS)),
 		keybindings,
-		...((Object.keys(global.layer.commands ?? {}).length || Object.keys(project.layer.commands ?? {}).length) ? { commands } : {}),
+		...(commands ? { commands } : {}),
 		pauseOrder: top("pauseOrder", "together"),
 		networkRecovery: {
 			maxAttempts: networkRecovery("maxAttempts", "PI_GOAL_NETWORK_RECOVERY_MAX_ATTEMPTS"),

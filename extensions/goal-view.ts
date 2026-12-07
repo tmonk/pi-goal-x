@@ -9,13 +9,25 @@ import type { GoalSessionState } from "./goal-session-state.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";
 import type { AuditVerdict } from "./widgets/auditor-dashboard-model.ts";
-import {
-	GOAL_WIDGET_KEY,
-	liveDisplayGoal,
-	makeGoalWidgetFactory,
-	type AuditorWidgetProgress,
-	type GoalWidgetComponent,
-} from "./widgets/goal-widget.ts";
+import type { AuditorWidgetProgress, GoalWidgetComponent } from "./widgets/goal-widget.ts";
+import type { GoalRecord } from "./goal-record.ts";
+
+const GOAL_WIDGET_KEY = "goal";
+
+/**
+ * The focused goal with live token and time usage added: the accounted usage
+ * view (clone with live elapsed seconds) when accounting is active for the
+ * goal, otherwise the goal as-is.
+ */
+function liveDisplayGoal(goal: GoalRecord | null, accounting: { isActiveFor(goalId: string): boolean; liveSeconds(): number }): GoalRecord | null {
+	if (!goal || goal.status !== "active" || !accounting.isActiveFor(goal.id)) return goal;
+	const liveSeconds = accounting.liveSeconds();
+	if (liveSeconds === 0) return goal;
+	return {
+		...goal,
+		usage: { ...goal.usage, activeSeconds: goal.usage.activeSeconds + liveSeconds },
+	};
+}
 
 /** The finished-audit card that shows briefly before the dashboard returns. */
 export interface AuditResultCard {
@@ -52,7 +64,8 @@ export class GoalView {
 	private auditResultTimer: ReturnType<typeof setTimeout> | null = null;
 	// Survives the host re-creating the widget, so it lives here and not in the widget.
 	private dashboardExpanded = false;
-	private widgetRegistered = false;
+	/** Set while a widget is shown or being loaded; cleared by clear(). */
+	private widgetRequest: object | null = null;
 	private flushScheduled = false;
 	private lastCtx: ExtensionContext | null = null;
 	private deps: GoalViewDeps;
@@ -130,7 +143,7 @@ export class GoalView {
 
 	clear(ctx: ExtensionContext): void {
 		this.lastCtx = null;
-		this.widgetRegistered = false;
+		this.widgetRequest = null;
 		this.widgetRef.current = null;
 		if (!ctx.hasUI) return;
 		ctx.ui.setStatus("goal", undefined);
@@ -163,28 +176,34 @@ export class GoalView {
 	}
 
 	private showWidget(ctx: ExtensionContext): void {
-		if (this.widgetRegistered) {
+		if (this.widgetRequest) {
 			this.widgetRef.current?.update();
 			return;
 		}
+		const request = {};
+		this.widgetRequest = request;
 		const { session } = this.deps;
 		const cwd = ctx.cwd;
 		const storage = goalStorageContext(ctx);
-		ctx.ui.setWidget(
-			GOAL_WIDGET_KEY,
-			makeGoalWidgetFactory({
-				getGoal: () => this.goalForDisplay() ?? session.goal,
-				getOpenGoalCount: () => otherOpenGoalCount(session.goalsById, null),
-				getAuditorProgress: () => this.auditProgress,
-				getSettings: () => ({ ...loadGoalSettings(cwd), commands: this.deps.getCommands() }),
-				getStalled: () => this.deps.isStalled(),
-				getExpanded: () => this.dashboardExpanded,
-				getLedgerEvents: () => session.goal ? goalActivityEvents(storage, session.goal.id) : [],
-				getAuditResult: () => this.auditResult,
-				componentRef: this.widgetRef,
-			}),
-			{ placement: "aboveEditor" },
-		);
-		this.widgetRegistered = true;
+		// The dashboard code loads the first time a goal is shown, so sessions
+		// without a goal never pay for it.
+		void import("./widgets/goal-widget.ts").then(({ makeGoalWidgetFactory }) => {
+			if (this.widgetRequest !== request) return; // cleared while loading
+			ctx.ui.setWidget(
+				GOAL_WIDGET_KEY,
+				makeGoalWidgetFactory({
+					getGoal: () => this.goalForDisplay() ?? session.goal,
+					getOpenGoalCount: () => otherOpenGoalCount(session.goalsById, null),
+					getAuditorProgress: () => this.auditProgress,
+					getSettings: () => ({ ...loadGoalSettings(cwd), commands: this.deps.getCommands() }),
+					getStalled: () => this.deps.isStalled(),
+					getExpanded: () => this.dashboardExpanded,
+					getLedgerEvents: () => session.goal ? goalActivityEvents(storage, session.goal.id) : [],
+					getAuditResult: () => this.auditResult,
+					componentRef: this.widgetRef,
+				}),
+				{ placement: "aboveEditor" },
+			);
+		});
 	}
 }

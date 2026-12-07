@@ -14,7 +14,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createMcpExtension, createToolSearchExtension, createCodemodeExtension, createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, defineTool } from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal.ts';
+import goalExtension from './eager-goal-extension.ts';
 
 const withGoal = process.argv[2] === 'goal';
 const behaviour = process.argv[3] ?? 'none';

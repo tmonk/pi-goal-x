@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createExtensionHarness } from "./support/extension-harness.ts";
-import { GOAL_RPC_REPLY_PREFIX, GOAL_RPC_REQUEST } from "../extensions/goal-rpc-bootstrap.ts";
+import { GOAL_RPC_REPLY_PREFIX, GOAL_RPC_REQUEST } from "../extensions/goal-startup.ts";
 import type { GoalRpcReply, GoalRpcSnapshot } from "../extensions/goal-rpc.ts";
 
 type Handler = (value: unknown) => void;

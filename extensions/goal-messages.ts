@@ -5,7 +5,7 @@
  */
 
 import { asRecord } from "./goal-record.ts";
-import { GOAL_PROGRESS_TOOL_NAMES } from "./goal-tool-names.ts";
+import { GOAL_PROGRESS_TOOL_NAMES } from "./goal-startup.ts";
 
 /**
  * Tools that count as "real work" toward the active goal. If a non-tool-use

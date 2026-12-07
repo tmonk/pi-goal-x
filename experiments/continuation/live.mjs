@@ -9,6 +9,7 @@ import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,Set
 import {EvaluationBudget} from '../live/budget.mjs';
 import {output,roots,repository} from './prepare.mjs';
 import {piVersion} from '../../scripts/pi-host.mjs';
+const shellOf=root=>{const shell=path.join(root,'extensions/goal-shell.ts');return fs.existsSync(shell)?shell:path.join(root,'extensions/goal.ts')};
 
 const policy=process.argv[2]??'candidate';
 const production=process.env.PI_GOAL_EVAL_PRODUCTION==='1';
@@ -32,7 +33,7 @@ budget.onChange=save;
 fs.writeFileSync(path.join(cwd,'normalize-name.js'), 'export function normalizeName(input) { return input; }\n');
 fs.writeFileSync(path.join(cwd,'package.json'),'{"type":"module","scripts":{"test":"node --test"}}\n');
 fs.writeFileSync(path.join(cwd,'normalize-name.test.js'),"import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {normalizeName} from './normalize-name.js';\ntest('trims and collapses name whitespace',()=>assert.equal(normalizeName('  Ada   Lovelace  '),'Ada Lovelace'));\ntest('empty or whitespace input is empty',()=>assert.equal(normalizeName('   '),''));\n");
-const {default:extension}=await import(pathToFileURL(path.join(production?repository:roots[policy],'extensions/goal.ts')));
+const {default:extension}=await import(pathToFileURL(shellOf(production?repository:roots[policy])));
 const loader=new DefaultResourceLoader({cwd,agentDir:path.join(cwd,'agent'),noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true,noContextFiles:true,extensionFactories:[pi=>{
  extension(pi);core=pi._goalCore;
  pi.on('tool_call',event=>{result.tools.push({at:Date.now()-started,name:event.toolName,input:event.input});save();});

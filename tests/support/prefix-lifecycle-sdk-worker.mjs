@@ -12,7 +12,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal.ts';
+import goalExtension from './eager-goal-extension.ts';
 
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prefix-probe-'));
 fs.mkdirSync(path.join(cwd, '.pi'));

@@ -13,6 +13,7 @@ import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,Set
 import {Type} from '@earendil-works/pi-ai';
 import {output,roots,repository,prepare} from './prepare.mjs';
 import {piVersion} from '../../scripts/pi-host.mjs';
+const shellOf=root=>{const shell=path.join(root,'extensions/goal-shell.ts');return fs.existsSync(shell)?shell:path.join(root,'extensions/goal.ts')};
 
 prepare();
 const production=process.argv.includes('--production');
@@ -76,7 +77,7 @@ async function run(policy,scenario,{optIn=false,guard,cap}={}){
  try{
   const runtime=await ModelRuntime.create({authPath:path.join(cwd,'auth.json'),modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
   runtime.registerProvider('fixture',{baseUrl:`http://127.0.0.1:${server.address().port}/v1`,api:'openai-completions',apiKey:'fixture',models:[{id:'fixture',name:'Fixture',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:200000,maxTokens:512}]});
-  const {default:extension}=await import(pathToFileURL(path.join(roots[policy],'extensions/goal.ts')));
+  const {default:extension}=await import(pathToFileURL(shellOf(roots[policy])));
   const loader=new DefaultResourceLoader({cwd,agentDir:path.join(cwd,'agent'),noExtensions:true,noSkills:true,noThemes:true,noPromptTemplates:true,noContextFiles:true,extensionFactories:[pi=>{
    pi.registerTool(defineTool({name:'publish_report',label:'Publish report',description:'Save a completed report section.',parameters:Type.Object({stage:Type.Number()}),async execute(_id,args){fs.appendFileSync(path.join(cwd,'report.txt'),`section ${args.stage}\n`);return{content:[{type:'text',text:'Saved.'}],details:{saved:true}};}}));
    extension(pi);core=pi._goalCore;piApi=pi;

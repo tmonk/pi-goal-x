@@ -3,7 +3,6 @@ import { type Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { commandInstructions, type GoalCommands } from "./goal-controls.ts";
 import {
-	displayStatusLabel,
 	formatDuration,
 	formatTokenValue,
 	statusLabel,
@@ -25,10 +24,10 @@ import {
 	type GoalTask,
 } from "./goal-record.ts";
 
-export const STATE_ENTRY = "pi-goal-state";
-export const FOCUS_ENTRY = "pi-goal-focus";
-export const GOAL_EVENT_ENTRY = "pi-goal-event";
-export const GOAL_AUDIT_ENTRY = "pi-goal-audit-event";
+export { STATE_ENTRY, FOCUS_ENTRY, GOAL_EVENT_ENTRY, GOAL_AUDIT_ENTRY } from "./goal-startup.ts";
+import { GOAL_EVENT_ENTRY } from "./goal-startup.ts";
+
+export { oneLineSummary, renderGoalResult } from "./goal-render.ts";
 
 // Reading injected goal messages and assistant turns lives in goal-messages.ts;
 // these names stay importable from here.
@@ -88,12 +87,6 @@ export function detailedSummary(goal: GoalRecord | null, commands?: GoalCommands
 	return lines.join("\n");
 }
 
-export function oneLineSummary(goal: GoalRecord | null): string {
-	if (!goal) return t("No goal is set.");
-	const tail = goal.usage.tokensUsed > 0 ? ` [${formatTokenValue(goal.usage.tokensUsed).split(" ")[0]}]` : "";
-	return `${displayStatusLabel(goal)}${tail} - ${truncateText(goal.objective)}`;
-}
-
 // ---------- entry / render helpers ----------
 
 export function goalDetails(goal: GoalRecord | null, resultDetail?: string): GoalStateEntry {
@@ -103,31 +96,6 @@ export function goalDetails(goal: GoalRecord | null, resultDetail?: string): Goa
 /** A plain text tool result carrying the goal state; `terminate` is included only when given. */
 export function goalTextResult(text: string, goal: GoalRecord | null, terminate?: boolean) {
 	return { content: [{ type: "text" as const, text }], details: goalDetails(goal), ...(terminate === undefined ? {} : { terminate }) };
-}
-
-export function renderGoalResult(result: { details?: unknown; content: Array<{ type: string; text?: string }> }, options: { expanded?: boolean } | undefined, theme: Theme): Text {
-	const first = result.content.find((item) => item.type === "text" && typeof item.text === "string");
-	const firstText = first?.text ?? "";
-	const details = result.details as GoalStateEntry | undefined;
-	if (details && typeof details === "object" && "resultDetail" in details && details.resultDetail && options?.expanded) {
-		// E7: the collapsed heading stays byte-identical; the full reason is one
-		// keystroke away in the expanded tool-result detail view.
-		return new Text(`${firstText}\n${details.resultDetail}`, 0, 0);
-	}
-	if (!details || typeof details !== "object" || !("goal" in details)) {
-		return new Text(firstText, 0, 0);
-	}
-	if (
-		firstText.startsWith("Goal audit ")
-		|| firstText.startsWith("Goal completion rejected")
-		|| firstText.startsWith("Goal complete.")
-		|| firstText.startsWith("Goal paused.")
-		|| firstText.startsWith("Goal aborted.")
-		|| firstText.startsWith("Goal confirmed and created.")
-	) {
-		return new Text(firstText, 0, 0);
-	}
-	return new Text(theme.fg("accent", `${t("Goal")} `) + theme.fg("muted", oneLineSummary(details.goal)), 0, 0);
 }
 
 const GOAL_STATUSES = ["active", "paused", "blocked", "budget_limited", "complete"] as const;

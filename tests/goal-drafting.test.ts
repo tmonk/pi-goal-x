@@ -41,6 +41,7 @@ function createHarness(cwd: string, opts: { hasUI?: boolean } = {}) {
 		toolHistory: () => h.toolHistory.map((names) => [...names]),
 		dialogResult: h.resolveDialog,
 		hasDialog: h.hasDialog,
+		dialogOpened: h.dialogOpened,
 		selectResult: (result: string | undefined) => { selectAnswer = result; },
 		sessionStart: async () => { await h.sessionStart(); },
 		sessionTree: async () => { await h.emit("session_tree"); },
@@ -87,7 +88,7 @@ test("dialog cancel is a durable no-op and clears the draft", async () => {
 		await h.sessionStart();
 		await h.commands.get("goal")!.handler("Ship a small feature", h.ctx);
 		const pending = runProposal(h, proposalParams("Ship a small feature.\nSuccess criteria: tests pass."));
-		assert.ok(h.hasDialog(), "confirmation dialog must open");
+		assert.ok(await h.dialogOpened(), "confirmation dialog must open");
 		h.dialogResult({ questions: [], answers: [{ id: "confirm", question: "Confirm Goal Draft", answer: CANCEL_ANSWER, wasCustom: false }], cancelled: false });
 		const result = await pending;
 		assert.match(result.content[0].text, /Draft cancelled/);
@@ -129,7 +130,7 @@ test("regression: the proposal emits the complete goal presentation to the trans
 		];
 		const params = proposalParams(objective, { tasks });
 		const pending = runProposal(h, params);
-		assert.ok(h.hasDialog(), "confirmation dialog must be open");
+		assert.ok(await h.dialogOpened(), "confirmation dialog must be open");
 
 		// The tool-call renderer is what pi puts into the transcript while the
 		// dialog is open; render it exactly as pi would at call time.
@@ -158,7 +159,7 @@ test("regression: the proposal emits the complete goal presentation to the trans
 		// objective's ordered-step structure (F2), so the user can review them.
 		const derivedObjective = "Present the complete goal.\n1. Add the failing regression tests.\n2. Fix the dialog slice.\n3. Guarantee scrollback completeness.";
 		const pending2 = runProposal(h, proposalParams(derivedObjective));
-		assert.ok(h.hasDialog(), "second confirmation dialog must be open");
+		assert.ok(await h.dialogOpened(), "second confirmation dialog must be open");
 		const proposal2 = h.tools.get("propose_goal_draft");
 		const component2 = proposal2.renderCall(proposalParams(derivedObjective), theme, {});
 		const rendered2 = (component2 as { render(w: number): string[] }).render(120).join("\n");
@@ -538,7 +539,7 @@ test("questionnaire tools require an active draft and return structured answers"
 				{ id: "deadline", question: "When?", options: [] },
 			],
 		}, new AbortController().signal, undefined, h.ctx);
-		assert.ok(h.hasDialog(), "batch questionnaire opens the dialog");
+		assert.ok(await h.dialogOpened(), "batch questionnaire opens the dialog");
 		h.dialogResult({
 			questions: [
 				{ id: "scope", question: "Which systems?", options: ["A", "B"], allowCustom: true },
@@ -568,7 +569,7 @@ test("a single question returns a structured answer", async () => {
 		await h.commands.get("goal")!.handler("Automate deploys", h.ctx);
 		const question = h.tools.get("goal_questionnaire");
 		const pending = question.execute("q-1", { questions: [{ question: "Which environment first?", options: ["staging", "production"] }] }, new AbortController().signal, undefined, h.ctx);
-		assert.ok(h.hasDialog(), "single question opens the dialog");
+		assert.ok(await h.dialogOpened(), "single question opens the dialog");
 		h.dialogResult({
 			questions: [{ id: "q1", question: "Which environment first?", options: ["staging", "production"], allowCustom: true }],
 			answers: [{ id: "q1", question: "Which environment first?", answer: "staging", wasCustom: false }],
@@ -1122,7 +1123,7 @@ test("questionnaire answers are captured in the confirmed-goal report (E5 §14)"
 		const pendingQ = questionnaire.execute("q-echo", {
 			questions: [{ id: "scope", question: "Which systems?", options: ["A", "B"] }],
 		}, new AbortController().signal, undefined, h.ctx);
-		assert.ok(h.hasDialog());
+		assert.ok(await h.dialogOpened());
 		h.dialogResult({
 			questions: [{ id: "scope", question: "Which systems?", options: ["A", "B"], allowCustom: true }],
 			answers: [{ id: "scope", question: "Which systems?", answer: "A", wasCustom: false }],

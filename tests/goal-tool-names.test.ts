@@ -17,7 +17,7 @@ import {
 	TASK_TOOL_NAMES,
 	UPDATE_GOAL_TASK_TOOL_NAME,
 	UPDATE_GOAL_TOOL_NAME,
-} from "../extensions/goal-tool-names.ts";
+} from "../extensions/goal-startup.ts";
 
 const CORE = ["create_goal", "get_goal", "update_goal"];
 
@@ -64,10 +64,10 @@ test("the module declares drafting names only in the transient profile", () => {
 
 test("no steady-state lifecycle tools or phase heuristics remain", async () => {
 	const fs = await import("node:fs/promises");
-	const source = await fs.readFile("extensions/goal-tool-names.ts", "utf8");
+	const source = await fs.readFile("extensions/goal-startup.ts", "utf8");
 	for (const removed of REMOVED_STEADY) {
 		assert.ok(!source.includes(`const ${removed.toUpperCase().replace(/-/g, "_")}_TOOL_NAME`),
-			`removed constant ${removed} must not exist in goal-tool-names.ts`);
+			`removed constant ${removed} must not exist in goal-startup.ts`);
 	}
 	assert.ok(!source.includes("GoalToolPhase"), "GoalToolPhase must be gone");
 	assert.ok(!source.includes("lifecycleToolNamesForGoalStatus"), "lifecycleToolNamesForGoalStatus must be gone");

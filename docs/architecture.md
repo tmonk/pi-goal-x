@@ -5,9 +5,12 @@ the runtime work together, see [agent flow design](agent-flow-design.md).
 
 ## Runtime shape
 
-`extensions/goal.ts` is a thin installer. It registers two message renderers,
-builds one `GoalCore`, then registers commands, tools and event handlers. A
-delegated session (the auditor or Oracle) only installs the context filter.
+`extensions/goal.ts` picks the compiled `dist/shell.js` when the package has one (built by `npm run build`, run on `npm pack`) and `goal-shell.ts` otherwise. `goal-shell.ts` is a small shell. It registers two message renderers, the
+commands, the tools and the event handlers from plain data, and loads the
+engine (`goal-engine.ts`, which builds one `GoalCore` and has the handlers) when
+a goal exists or a command or tool runs. A session with no goal never loads it,
+so starting pi stays cheap. A delegated session (the auditor or Oracle) only
+installs the context filter.
 
 `GoalCore` (`goal-state.ts`) is a facade with 28 members. The state lives in
 `GoalSessionState`; each group of behavior lives in its own service, and
@@ -19,8 +22,9 @@ declares only the slices it uses, taken from `goal-core-types.ts`, so its
 signature shows what it touches and a test can fake just that.
 
 ```text
-goal.ts
- └─ createGoalCore (goal-state.ts)
+goal.ts (shell)
+ └─ goal-engine.ts
+     └─ createGoalCore (goal-state.ts)
      ├─ GoalSessionState   pool, focus, revision, flags (no I/O, no UI)
      ├─ GoalFocus          change focus, drop a goal, restore focus at session start
      ├─ GoalLifecycle      create, stop, pause, archive, auditor toggle, save
@@ -43,7 +47,8 @@ All files are in `extensions/`.
 
 | File | Responsibility |
 |---|---|
-| `goal.ts` | Installer: renderers, core, commands, tools, events |
+| `goal.ts` | Shell: renderers, commands, tools and events; loads the engine when needed |
+| `goal-engine.ts` | The engine: builds the core, registers the handlers the shell calls |
 | `goal-state.ts` | `GoalCore` interface and `createGoalCore` wiring |
 | `goal-core-types.ts` | The small slices of `GoalCore` (`GoalDiskSync`, `GoalUiRefresh`, ...) that modules combine with `&` |
 | `goal-session-state.ts` | `GoalSessionState`, `ActiveGoalAudit`, `FocusToken` |
@@ -70,7 +75,7 @@ All files are in `extensions/`.
 | `goal-task-confirmation.ts` | Task list confirmation dialog |
 | `goal-task-index.ts`, `goal-task-count.ts`, `goal-task-derive.ts` | Cached task snapshots, the one subtree walker, tasks derived from an ordered objective |
 | `goal-tool-inputs.ts` | Normalizes `update_goal` and task progress inputs |
-| `goal-tool-names.ts` | Tool names, the fixed tool list, work/progress classification |
+| `goal-startup.ts` | Tool names, the fixed tool list, work/progress classification |
 | `goal-drafting.ts` | Guided draft state, stored as `pi-goal-draft` session entries |
 | `goal-drafting-tools.ts` | `goal_questionnaire`, `propose_goal_draft`, goal creation and tweak from a draft |
 | `goal-commands.ts` | Command routing and handlers for the sixteen actions |
@@ -165,7 +170,7 @@ All files are in `extensions/`.
 | `settings/resolve.ts` | Merge layers and environment into `GoalSettings`; effective report |
 | `settings/mutate.ts` | Locked read-modify-write of one layer |
 | `i18n/index.ts` | `t()` and `tn()`: English text at the call site is the key and the fallback |
-| `i18n/locales.ts` | Registered translation catalogs and `configureLocale` |
+| `i18n/index.ts` | Registered translation catalogs and `configureLocale` |
 
 ### Questionnaire and dialogs
 

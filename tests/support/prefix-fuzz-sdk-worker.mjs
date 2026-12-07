@@ -13,7 +13,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
-import goalExtension from '../../extensions/goal.ts';
+import goalExtension from './eager-goal-extension.ts';
 import { startMockAnthropic, blocksOf } from './mock-anthropic-cache.mjs';
 import { PROVIDERS, atomsOf } from './provider-cache-models.mjs';
 

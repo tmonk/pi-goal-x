@@ -9,7 +9,8 @@
  * override only what they exercise.
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import goalExtension from "../../extensions/goal.ts";
+import eagerGoalExtension from "./eager-goal-extension.ts";
+import lazyGoalExtension from "../../extensions/goal-shell.ts";
 import type { GoalCore } from "../../extensions/goal-state.ts";
 import type { runGoalCompletionAuditor } from "../../extensions/goal-auditor.ts";
 
@@ -37,6 +38,8 @@ export interface ExtensionHarnessOptions {
 	pi?: Record<string, unknown>;
 	/** "dialog" makes ctx.ui.custom wait for resolveDialog(). */
 	custom?: "dialog";
+	/** Starts the extension as pi does: nothing of the engine is loaded until it is needed. `core` is then undefined until it loads. */
+	lazy?: boolean;
 }
 
 export interface Notice { message: string; level?: string }
@@ -114,6 +117,13 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		} as unknown as ExtensionContext;
 	}
 
+	function answerDialog(result: unknown, attempts: number): void {
+		const resolve = resolvePendingDialog;
+		if (!resolve && attempts > 0) { setImmediate(() => answerDialog(result, attempts - 1)); return; }
+		resolvePendingDialog = null;
+		resolve?.(result);
+	}
+
 	return {
 		pi,
 		ctx: createContext(),
@@ -136,11 +146,13 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		get activeTools() { return [...activeTools]; },
 		get abortCount() { return abortCount; },
 		hasDialog: () => resolvePendingDialog !== null,
-		resolveDialog(result: unknown): void {
-			const resolve = resolvePendingDialog;
-			resolvePendingDialog = null;
-			resolve?.(result);
+		/** Waits for the dialog to open: the dialog code loads on first use, so it is not there synchronously. */
+		async dialogOpened(): Promise<boolean> {
+			for (let i = 0; i < 100 && resolvePendingDialog === null; i++) await new Promise((resolve) => setImmediate(resolve));
+			return resolvePendingDialog !== null;
 		},
+		/** Answers the open dialog. The dialog code loads on first use, so wait a few ticks if it is not open yet. */
+		resolveDialog(result: unknown): void { answerDialog(result, 100); },
 		/** Sends a key to the extension's terminal-input handler, as pi does before the focused overlay. */
 		terminalInput: (data: string) => terminalInputHandler?.(data),
 	};
@@ -152,19 +164,23 @@ export function createExtensionHarness(options: ExtensionHarnessOptions) {
 	const host = createFakeHost(options);
 	const { pi, ctx, handlers, tools, commands } = host;
 
-	goalExtension(pi as any, options.runCompletionAuditor ? { runCompletionAuditor: options.runCompletionAuditor as typeof runGoalCompletionAuditor } : {});
-	const core = (pi as unknown as { _goalCore: GoalCore })._goalCore;
+	const dependencies = options.runCompletionAuditor ? { runCompletionAuditor: options.runCompletionAuditor as typeof runGoalCompletionAuditor } : {};
+	// Tests build the engine now, so `core` exists; the lazy path has its own tests.
+	void (options.lazy ? lazyGoalExtension(pi as any, dependencies) : eagerGoalExtension(pi as any, dependencies));
+	const coreNow = () => (pi as unknown as { _goalCore?: GoalCore })._goalCore as GoalCore;
 	const emit = async (event: string, data: unknown = {}, context: ExtensionContext = ctx) => handlers.get(event)?.(data, context);
 
 	// Object.assign keeps the host's getters live; a spread would freeze them.
-	return Object.assign(host, {
-		core,
+	const harness = Object.assign(host, {
 		emit,
 		sessionStart: (reason = "start") => emit("session_start", { reason }),
 		callTool: (name: string, params: unknown, id = "call", context: ExtensionContext = ctx) =>
 			tools.get(name).execute(id, params, new AbortController().signal, undefined, context),
 		runCommand: (name: string, args = "", context: ExtensionContext = ctx) => commands.get(name).handler(args, context),
 	});
+	// Read when used: with `lazy` the core appears when the engine loads.
+	Object.defineProperty(harness, "core", { get: coreNow, enumerable: true });
+	return harness as typeof harness & { core: GoalCore };
 }
 
 export type ExtensionHarness = ReturnType<typeof createExtensionHarness>;

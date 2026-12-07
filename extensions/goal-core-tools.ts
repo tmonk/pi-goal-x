@@ -3,12 +3,11 @@ import { commandHint } from "./goal-controls.ts";
 import { schedulerSummary } from "./goal-scheduler-state.ts";
 import { goalDetailPage, type GoalDetailSection } from "./goal-detail.ts";
 import { taskIndex } from "./goal-task-index.ts";
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { CREATE_GOAL_TOOL, GET_GOAL_TOOL, UPDATE_GOAL_TOOL } from "./goal-tool-defs.ts";
 import { defineTool, type AgentToolResult, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 import { formatDuration, formatTokenValue, statusLabel, truncateText } from "./goal-display.ts";
 import { extractVerificationContract } from "./goal-contract.ts";
-import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, goalDetails, goalTextResult, renderGoalResult } from "./goal-format.ts";
+import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, goalDetails, goalTextResult } from "./goal-format.ts";
 import { modelBudgetLine } from "./goal-accounting.ts";
 import { buildGoalCreatedReport, buildTaskSummary, sisyphusStepProgress } from "./goal-policy.ts";
 import { buildUnfocusedOpenGoalsSummary, otherOpenGoalCount } from "./goal-pool.ts";
@@ -143,18 +142,7 @@ export function registerCoreTools(
 	const { pi } = core;
 
 	pi.registerTool(defineTool({
-		name: "get_goal",
-		label: "Get Goal",
-		description: "Read focused goal state. Default: compact summary. Retrieve full objective/contracts, tasks, or history in 4000-character pages with section and cursor. verbose preserves full legacy output.",
-		promptSnippet: "Inspect goal state or retrieve omitted requirements.",
-		promptGuidelines: [],
-		parameters: Type.Object({
-			section: Type.Optional(StringEnum(["summary", "objective", "tasks", "history"] as const)),
-			task_id: Type.Optional(Type.String({description: "With section=tasks, retrieve one task."})),
-			cursor: Type.Optional(Type.String({maxLength: 256, description: "Next page; repeat section/task."})),
-			verbose: Type.Optional(Type.Boolean({ description: "Full detail mode." })),
-			include_history: Type.Optional(Type.Boolean()),
-		}, { additionalProperties: false }),
+		...GET_GOAL_TOOL,
 		async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
 			core.reconcileFocusedGoalFromDisk(ctx);
 			if (core.state.goal) core.lifecycle.syncPromptFromDisk(ctx);
@@ -182,26 +170,10 @@ export function registerCoreTools(
 				: compactGoalLines(core, ctx, view, Boolean(params.include_history));
 			return goalTextResult(lines.join("\n"), view);
 		},
-		renderCall(_args, theme) {
-			return new Text(theme.fg("toolTitle", "get_goal"), 0, 0);
-		},
-		renderResult(result, _options, theme) {
-			return renderGoalResult(result, _options, theme);
-		},
 	}));
 
 	pi.registerTool(defineTool({
-		name: "create_goal",
-		label: "Create Goal",
-		description: "Create and focus a persistent goal only on explicit user request; other open goals remain unchanged.",
-		promptSnippet: "Create a goal only when explicitly requested.",
-		promptGuidelines: ["Never infer persistent goals, Sisyphus mode, or token budgets from an ordinary task. The objective must faithfully preserve all user requirements and ordered steps."],
-		parameters: Type.Object({
-			objective: Type.String({ description: "Full objective; preserve ordered steps and done criteria." }),
-			mode: Type.Optional(StringEnum(["regular", "sisyphus"] as const, { description: "Default regular; sisyphus only if requested." })),
-			token_budget: Type.Optional(Type.Integer({ minimum: 1, description: "Whole-token budget, only if supplied by the user." })),
-		}, { additionalProperties: false }),
-		executionMode: "sequential",
+		...CREATE_GOAL_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			core.reconcileFocusedGoalFromDisk(ctx);
 			const objective = params.objective.trim();
@@ -239,36 +211,13 @@ export function registerCoreTools(
 			const report = buildGoalCreatedReport({ objective: created?.objective ?? objective, detailedSummary: detailedSummary(created), tokenBudget: created?.tokenBudget });
 			return goalTextResult(`${report}${bootstrapLine}${otherLine}`, created, true);
 		},
-		renderCall(args, theme) {
-			const prefix = args?.mode === "sisyphus" ? "create_goal sisyphus " : "create_goal ";
-			return new Text(theme.fg("toolTitle", prefix) + theme.fg("muted", args?.objective ?? ""), 0, 0);
-		},
-		renderResult(result, _options, theme) {
-			return renderGoalResult(result, _options, theme);
-		},
 	}));
 
 	// update_goal is the model's terminal-outcome surface. complete → the
 	// independent auditor verifies from actual evidence (no paperwork field);
 	// blocked and paused → agent-initiated states that stop continuation.
 	pi.registerTool(defineTool({
-		name: "update_goal",
-		label: "Update Goal",
-		description: "Update lifecycle status or optionally save continuation. New waits require strictExecutionContract opt-in. Wait: future ISO deadline; reuse wait_id/deadline without polling on recheck. Completion is audited.",
-		promptSnippet: "Complete, block, pause, or optionally save a scheduling decision.",
-		promptGuidelines: [],
-		parameters: Type.Object({
-			status: Type.Optional(StringEnum(["complete", "blocked", "paused"] as const, { description: "Exclusive with continuation." })),
-			continuation: Type.Optional(Type.Union([
-				Type.Object({ kind: Type.Literal("ready") }, { additionalProperties: false }),
-				Type.Object({ kind: Type.Literal("wait"), reason: Type.String({ minLength: 1, maxLength: 2000 }), deadline: Type.String(), wait_id: Type.Optional(Type.String()), polling: Type.Optional(Type.Object({ interval_seconds: Type.Integer({ minimum: 1 }), max_checks: Type.Integer({ minimum: 1 }) }, { additionalProperties: false })) }, { additionalProperties: false }),
-			])),
-			reason: Type.Optional(Type.String({ description: "Required when status is paused or blocked: describe the concrete blocker." })),
-			attempted_actions: Type.Optional(Type.Array(Type.String({ maxLength: 240 }), { maxItems: 8, description: "Actions attempted against the blocker." })),
-			suggested_action: Type.Optional(Type.String({ description: "Optional suggested next step when status is paused." })),
-			completion_summary: Type.Optional(Type.String({ description: "Untrusted completion claim; never evidence." })),
-		}, { additionalProperties: false }),
-		executionMode: "sequential",
+		...UPDATE_GOAL_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const planned = planUpdateGoal(params);
 			if (!planned.ok) return {isError: true, content: [{type: "text", text: planned.message}], details: {}, terminate: false};
@@ -280,12 +229,6 @@ export function registerCoreTools(
 				case "paused": return runGoalAgentPauseFlow(core, ctx, plan.reason, plan.suggestedAction);
 				case "complete": return deps.runGoalCompletionFlow(core, ctx, plan.completionSummary);
 			}
-		},
-		renderCall(args, theme) {
-			return new Text(theme.fg("toolTitle", "update_goal ") + theme.fg("muted", args?.status ?? ""), 0, 0);
-		},
-		renderResult(result, _options, theme) {
-			return renderGoalResult(result, _options, theme);
 		},
 	}));
 }

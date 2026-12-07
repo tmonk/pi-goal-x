@@ -13,6 +13,7 @@ import {
 import type { SchedulerHost } from "./goal-scheduler-host.ts";
 import { WakeTimer } from "./goal-wake-timer.ts";
 import { t } from "./i18n/index.ts";
+import { GOAL_BUSY_EVENT } from "./goal-startup.ts";
 
 /** The longest background work can hold continuation before one normal turn goes out anyway. */
 const BUSY_HOLD_FALLBACK_MS = 60 * 60_000;
@@ -128,14 +129,16 @@ export class GoalScheduler {
 		this.ctx = ctx;
 		this.unsubscribe?.();
 		this.unsubscribeBusy?.();
-		this.unsubscribeBusy = this.core.pi.events?.on("pi-goal:busy", (event: unknown) => {
-			const raw = asRecord(event);
-			if (raw) this.setBusy(raw.source, raw.count);
-		});
+		this.unsubscribeBusy = this.core.pi.events?.on(GOAL_BUSY_EVENT, (event: unknown) => this.reportBusy(event));
 		this.unsubscribe = this.core.pi.events?.on("pi-goal:wake", (event: unknown) => {
 			const raw = asRecord(event);
 			if (raw && this.ctx) this.signal(this.ctx, raw.goalId, raw.waitToken);
 		});
+	}
+	/** A "pi-goal:busy" event. The shell passes on the ones that came before the engine was loaded. */
+	reportBusy(event: unknown): void {
+		const raw = asRecord(event);
+		if (raw) this.setBusy(raw.source, raw.count);
 	}
 	/** A source reports how many background jobs it has running. Zero from every source releases the hold. */
 	private setBusy(source: unknown, count: unknown): void {

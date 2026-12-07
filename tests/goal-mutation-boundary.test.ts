@@ -62,17 +62,17 @@ describe("goal mutation boundary", () => {
 		assert.ok(services.includes("goalService.appendEvents("), "the core services must append ledger events through the service");
 	});
 
-	it("goal.ts is a thin installer with no direct mutation or ledger calls", () => {
-		const goalTs = readFileSync(path.join(extensionsDir, "goal.ts"), "utf8");
+	it("goal-shell.ts is a thin installer with no direct mutation or ledger calls", () => {
+		const goalTs = readFileSync(path.join(extensionsDir, "goal-shell.ts"), "utf8");
 		for (const primitive of FORBIDDEN_CALL_SITES) {
-			assert.equal(goalTs.includes(primitive), false, `goal.ts must not call ${primitive}`);
+			assert.equal(goalTs.includes(primitive), false, `goal-shell.ts must not call ${primitive}`);
 		}
-		assert.equal(goalTs.includes("goalService."), false, "goal.ts must not reference the service directly");
+		assert.equal(goalTs.includes("goalService."), false, "goal-shell.ts must not reference the service directly");
 		assert.equal(goalTs.includes("appendEvents"), false, "goal.ts must not append ledger events");
 	});
 
-	it("goal.ts installs the shared core", () => {
-		const goalTs = readFileSync(path.join(extensionsDir, "goal.ts"), "utf8");
-		assert.ok(goalTs.includes("createGoalCore("), "goal.ts must install the core");
+	it("the engine installs the shared core", () => {
+		const engineTs = readFileSync(path.join(extensionsDir, "goal-engine.ts"), "utf8");
+		assert.ok(engineTs.includes("createGoalCore("), "goal-engine.ts must install the core");
 	});
 });

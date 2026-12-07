@@ -28,7 +28,7 @@ UI, without making it harder for English speakers to add features.
 
 Create `extensions/i18n/locales/<code>.ts` that default-exports a `Catalog`
 (English text -> translation; plural entries map `one`/`other`/... to text),
-then add it to `LOCALES` in `extensions/i18n/locales.ts`. Set it with the
+then add it to `LOCALES` in `extensions/i18n/index.ts`. Set it with the
 `locale` setting or `PI_GOAL_LOCALE`. Missing entries show English.
 
 `npm run i18n:extract` lists every string in the code (`node

@@ -1,17 +1,16 @@
 import { commandHint, commandInstructions } from "./goal-controls.ts";
 import { randomUUID } from "node:crypto";
-import { Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { extractVerificationContract, sisyphusObjectiveSufficient } from "./goal-contract.ts";
 import { buildDraftConfirmationText, buildProposalSummary, buildTweakConfirmationText } from "./prompts/goal-draft-prompts.ts";
 import { renderConfirmationTasks } from "./goal-task-confirmation.ts";
 import { deriveTasksFromObjective } from "./goal-task-derive.ts";
-import { goalTextResult, renderGoalResult } from "./goal-format.ts";
+import { goalTextResult } from "./goal-format.ts";
 import { budgetReached } from "./goal-accounting.ts";
 import { buildGoalCreatedReport, formatGoalBudget } from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import { DIALOG_UNAVAILABLE_HINT, proposalDialogFailureMessage, formatQuestionnaireAnswers, runGoalQuestionnaire, shouldAutoConfirmProposal, showProposalDialog, type GoalQuestionnaireQuestion, type ProposalDecision } from "./goal-questionnaire.ts";
+import type { GoalQuestionnaireQuestion, ProposalDecision } from "./goal-questionnaire.ts";
 import { currentTaskIdIsPending, nowIso, validateTokenBudgetInput, type GoalRecord, type GoalTaskList } from "./goal-record.ts";
 import type { GoalLedgerEvent } from "./goal-ledger.ts";
 import { trustVerifyCommand } from "./goal-verify-command.ts";
@@ -50,10 +49,12 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	RuntimeSlice<"armPostBudgetReminder" | "consumePostBudgetReminder"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
-import { convertFlatTasks, countTasks, mergeTasksWithExisting, taskTreeSchema, type FlatTaskInput } from "./goal-task-tree.ts";
-import { dropKey } from "./goal-tool-inputs.ts";
-import { PROPOSE_DRAFT_TOOL_NAME, QUESTIONNAIRE_TOOL_NAME } from "./goal-tool-names.ts";
+import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
+import { PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, lateRender } from "./goal-tool-defs.ts";
 import { t } from "./i18n/index.ts";
+
+// The dialogs are big and only used while drafting, so they load on first use.
+const loadQuestionnaire = () => import("./goal-questionnaire.ts");
 
 function proposedTaskList(core: DraftingToolsCore, ctx: ExtensionContext, tasks: FlatTaskInput[] | undefined, blockCompletion: boolean | undefined): { ok: true; value?: GoalTaskList } | { ok: false; message: string } {
 	if (tasks === undefined) return { ok: true };
@@ -249,21 +250,11 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 
 function registerQuestionnaireTool(core: DraftingToolsCore): void {
 	core.pi.registerTool(defineTool({
-		name: QUESTIONNAIRE_TOOL_NAME,
-		label: "Ask Drafting Questions",
-		description: "During a goal draft, ask the user one or more questions in a dialog.",
-		parameters: Type.Object({
-			questions: Type.Array(Type.Object({
-				question: Type.String(),
-				options: Type.Optional(Type.Array(Type.String())),
-				recommended: Type.Optional(Type.Integer({ minimum: 0, description: "Index of the suggested option." })),
-				allow_custom: Type.Optional(Type.Boolean({ description: "Default true." })),
-				context: Type.Optional(Type.String()),
-			}), { minItems: 1 }),
-		}, { additionalProperties: false }),
+		...QUESTIONNAIRE_TOOL,
 		async execute(_id, params, _signal, _update, ctx) {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			if (!activeDraft(core)) return reply(commandInstructions("No guided goal draft is active. Ask the user to run /goal or /sisyphus.", core.loadedCommands));
+			const { DIALOG_UNAVAILABLE_HINT, formatQuestionnaireAnswers, runGoalQuestionnaire } = await loadQuestionnaire();
 			const questions: GoalQuestionnaireQuestion[] = params.questions.map((q, i) => ({
 				id: `q${i + 1}`,
 				question: q.question,
@@ -287,8 +278,6 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 				core.state.exitModal();
 			}
 		},
-		renderCall() { return new Text(QUESTIONNAIRE_TOOL_NAME, 0, 0); },
-		renderResult(result, _opts, theme) { return renderGoalResult(result, _opts, theme); },
 	}));
 }
 
@@ -332,20 +321,9 @@ function renderProposalCall(core: DraftingToolsCore, args: { objective?: unknown
 }
 
 function registerProposeTool(core: DraftingToolsCore): void {
+	lateRender.proposalCall = (args, theme) => renderProposalCall(core, args, theme);
 	core.pi.registerTool(defineTool({
-		name: PROPOSE_DRAFT_TOOL_NAME,
-		label: "Propose Goal Draft",
-		description: "Show the drafted goal, and tasks if any, for the user to confirm.",
-		parameters: Type.Object({
-			objective: Type.String({ description: "The whole goal block, headings included." }),
-			tasks: Type.Optional(taskTreeSchema()),
-			block_completion: Type.Optional(Type.Boolean({ description: "The goal cannot complete until every task is done." })),
-			token_budget: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], { description: "Only if the user asked for a budget. null removes it." })),
-			auto_continue: Type.Optional(Type.Boolean({ description: "Default true." })),
-		}, { additionalProperties: false }),
-		// Older prompts asked for a sisyphus flag. The draft already knows its mode.
-		prepareArguments: (args) => dropKey(args, "sisyphus") as never,
-		executionMode: "sequential",
+		...PROPOSE_DRAFT_TOOL,
 		async execute(_id, params, _signal, _update, ctx) {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			const draft = activeDraft(core);
@@ -371,6 +349,7 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			const proposedBudget = params.token_budget === undefined ? target?.tokenBudget : params.token_budget ?? undefined;
 			const budgetSummary = target ? `Current ${formatGoalBudget(target.tokenBudget)}\nProposed ${formatGoalBudget(proposedBudget)}` : formatGoalBudget(proposedBudget);
 			if (draft.mode === "sisyphus" && !sisyphusObjectiveSufficient(objective)) return reply("A Sisyphus goal needs ordered steps with explicit per-step done criteria. Refine the objective with numbered steps (1) ..., 2) ...) or Step N: blocks before proposing again.");
+			const { DIALOG_UNAVAILABLE_HINT, proposalDialogFailureMessage, shouldAutoConfirmProposal, showProposalDialog } = await loadQuestionnaire();
 			let confirmation: { decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean };
 			if (shouldAutoConfirmProposal({ hasUI: ctx.hasUI, autoConfirmEnv: process.env.PI_GOAL_AUTO_CONFIRM })) {
 				confirmation = { decision: "confirm" as const, auditorEnabled: draft.auditorEnabled, unavailable: false };
@@ -424,8 +403,6 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			if (!target) return reply(commandInstructions("The goal changed while drafting; review it and start /goal-tweak again.", core.loadedCommands));
 			return applyGoalTweak(core, ctx, proposal, target, proposalToken!, proposalRevision);
 		},
-		renderCall(args, theme) { return renderProposalCall(core, args, theme); },
-		renderResult(result, _opts, theme) { return renderGoalResult(result, _opts, theme); },
 	}));
 }
 
