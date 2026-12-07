@@ -186,3 +186,24 @@ test("the startup settings read what the full settings read", () => {
 		}
 	} finally { removeDir(cwd); }
 });
+
+test("a command shortcut works before there is a goal, and the engine loads when it is pressed", async () => {
+	const key = "\x1b[121;6u"; // kitty protocol: ctrl+shift+y
+	const projects = [project("lazy-key-"), project("lazy-key-")];
+	const hosts = projects.map(({ cwd, entries }, index) => {
+		writeFileSync(path.join(cwd, ".pi", "pi-goal-x-settings.json"), JSON.stringify({ keybindings: { commands: { "goal-status": "ctrl+shift+y" } } }));
+		return createExtensionHarness({ cwd, sessionEntries: [...entries], hasUI: true, lazy: index === 1, sessionId: index === 1 ? "lazy" : "eager" });
+	}) as [ExtensionHarness, ExtensionHarness];
+	try {
+		const [eager, lazy] = hosts;
+		for (const h of hosts) await h.sessionStart("startup");
+		assert.equal(lazy.core, undefined, "no goal, so the engine is not loaded yet");
+		// The code that knows the keys loads in the background; give it a moment.
+		for (let waited = 0; waited < 500 && lazy.terminalInput("x") === undefined && lazy.terminalInput(key) === undefined; waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+		assert.deepEqual(eager.terminalInput(key), { consume: true });
+		for (let waited = 0; waited < 3000 && (lazy.notifications.length === 0 || eager.notifications.length === 0); waited += 10) await new Promise(resolve => setTimeout(resolve, 10));
+		assert.ok(lazy.core, "the shortcut loaded the engine");
+		assert.deepEqual(lazy.notifications, eager.notifications);
+		assert.ok(lazy.notifications.length > 0, "the command ran");
+	} finally { for (const { cwd } of projects) removeDir(cwd); }
+});
