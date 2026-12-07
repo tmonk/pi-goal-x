@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-07
+
+Includes #227.
+
 ### Changed
 
 - Starting pi is much faster. A session with no goal loads only a small shell that registers the same tools, commands and event hooks as before; the code that works on a goal loads when a goal exists or a command or tool runs. The published package now also carries the extension compiled to plain JavaScript (`dist/`, built when the package is packed), so pi no longer transpiles about 600 KB of TypeScript on the first start after an install. In our measurements, loading with a warm cache went from about 59ms to about 6ms, and the first start after an install from about 1.5s to about 35ms. `session_start` in a project with a goal went from about 70ms warm and 1s cold to about 30ms either way; with no goal it costs about 1ms. A git checkout has no `dist/` and runs the TypeScript as before. The tool list and the request are unchanged, so the prompt cache is untouched. Reported by @4shadowed (#218). Run `npm run bench:load` and `npm run bench:goal` (add `-- --cold` for a first start) to measure.
