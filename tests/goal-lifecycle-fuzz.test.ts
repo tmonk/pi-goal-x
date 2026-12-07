@@ -17,7 +17,7 @@ import { random } from "./support/cache-walk.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { renderGoalWidgetLines } from "../extensions/widgets/goal-widget.ts";
 import { createMockTheme } from "./support/tui-test-utils.ts";
-import { GOAL_RPC_REPLY_PREFIX, GOAL_RPC_REQUEST } from "../extensions/goal-rpc-bootstrap.ts";
+import { GOAL_RPC_REPLY_PREFIX, GOAL_RPC_REQUEST } from "../extensions/goal-names.ts";
 
 const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const TO = Number(process.env.FUZZ_TO ?? 30);

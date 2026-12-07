@@ -2,7 +2,7 @@ import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { trustVerifyCommand } from "./goal-verify-command.ts";
 import { t } from "./i18n/index.ts";
-import { uiCommandHint, commandProblems, type GoalCommandId, type GoalCommands } from "./goal-controls.ts";
+import { uiCommandHint, type GoalCommandId } from "./goal-controls.ts";
 import { goalStoragePath, goalStorageRoot } from "./storage/goal-root.ts";
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -110,11 +110,10 @@ function sessionFileOf(ctx: ExtensionContext): string | undefined {
 }
 
 /**
- * The command handlers. `core.invokeGoalCommand` runs one by id; the Pi command
+ * The command handlers: the function returned runs one by id. The Pi command
  * entries that call it are registered at startup by `registerCommandRoots`.
- * `configured` is the command setting read at startup.
  */
-export function registerGoalCommands(core: GoalCommandsCore, configured: GoalCommands | undefined): void {
+export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["invokeGoalCommand"] & {} {
 	type Definition = { handler: (args: string, ctx: ExtensionContext) => Promise<void> };
 	const actions = new Map<GoalCommandId, Definition>();
 	const define = (id: GoalCommandId, definition: Definition): void => { actions.set(id, definition); };
@@ -562,10 +561,7 @@ export function registerGoalCommands(core: GoalCommandsCore, configured: GoalCom
 			await handleGoalResume(ctx, rawArgs);
 		},
 	});
-	const problems = commandProblems(configured);
-	core.loadedCommands = problems.length ? undefined : configured;
-	core.controlWarnings = problems;
-	core.invokeGoalCommand = async (id, args, ctx) => {
+	return async (id, args, ctx) => {
 		const action = actions.get(id);
 		if (!action) return;
 		core.state.enterModal();

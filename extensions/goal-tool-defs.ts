@@ -8,13 +8,13 @@ import { StringEnum, Type, type TSchema } from "@earendil-works/pi-ai";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import type { renderGoalResult as RenderGoalResultFunction } from "./goal-render.ts";
-import { truncateText } from "./goal-names.ts";
 import {
 	QUESTIONNAIRE_TOOL_NAME,
 	PROPOSE_DRAFT_TOOL_NAME,
 	SET_GOAL_TASKS_TOOL_NAME,
 	UPDATE_GOAL_TASK_TOOL_NAME,
-} from "./goal-tool-names.ts";
+	truncateText,
+} from "./goal-names.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 

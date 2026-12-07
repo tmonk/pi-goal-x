@@ -1,6 +1,6 @@
 import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
 import { commandHint, commandInstructions } from "./goal-controls.ts";
-import { FIVE_GOAL_TOOLS } from "./goal-tool-names.ts";
+import { FIVE_GOAL_TOOLS, registerGoalRpc } from "./goal-names.ts";
 import { cacheGoalHistory } from "./goal-prompt-cache.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -95,7 +95,6 @@ import { filterGoalSessionContext, isStaleExtensionContextError } from "./goal-s
 import { registerGoalContext } from "./goal-context.ts";
 import type { GoalMutationOutcome } from "./goal-service.ts";
 import { t } from "./i18n/index.ts";
-import { registerGoalRpc } from "./goal-rpc-bootstrap.ts";
 import type { GoalCore } from "./goal-state.ts";
 
 /** Normalize checkpoints independently: deleting old markers shifts the cached prefix. */

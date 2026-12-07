@@ -3,12 +3,12 @@ import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, registerCommandRoots, type GoalCommandId } from "./goal-command-table.ts";
-import { GOAL_AUDIT_ENTRY, GOAL_BUSY_EVENT, GOAL_EVENT_ENTRY, GOAL_EVENT_NAMES, isActiveGoalFileName, isDelegatedGoalSession, type GoalEventName } from "./goal-names.ts";
-import { listenForGoalRpc } from "./goal-rpc-bootstrap.ts";
+import {
+	GOAL_AUDIT_ENTRY, GOAL_BUSY_EVENT, GOAL_EVENT_ENTRY, GOAL_EVENT_NAMES, installToolProfile, isActiveGoalFileName, isDelegatedGoalSession, listenForGoalRpc, type GoalEventName,
+} from "./goal-names.ts";
 import {
 	CREATE_GOAL_TOOL, GET_GOAL_TOOL, PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, UPDATE_GOAL_TOOL, lateRender,
 } from "./goal-tool-defs.ts";
-import { installToolProfile } from "./goal-tool-names.ts";
 import { configureLocale } from "./i18n/locales.ts";
 import { startupSettings, type StartupSettings } from "./settings/startup.ts";
 import type { GoalEngine } from "./goal-engine.ts";
@@ -64,6 +64,7 @@ export default function goalExtension(
 	let lastStart: Recorded | undefined;
 	let run: Recorded[] = [];
 	let busyReports: unknown[] = [];
+	let eagerReady: Promise<void> | undefined;
 	let stopListening: Array<() => void> = [];
 
 	const build = (module: EngineModule): GoalEngine => {
@@ -86,6 +87,7 @@ export default function goalExtension(
 	if (eager) {
 		engine = build(eager);
 		loading = Promise.resolve(engine);
+		eagerReady = engine.preload();
 	}
 
 	const problems = commandProblems(startupCommands);
@@ -100,9 +102,11 @@ export default function goalExtension(
 	for (const definition of [GET_GOAL_TOOL, CREATE_GOAL_TOOL, UPDATE_GOAL_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, QUESTIONNAIRE_TOOL, PROPOSE_DRAFT_TOOL]) {
 		pi.registerTool({
 			...definition,
-			async execute(...args: never[]) {
-				const { tools } = engine ?? await loadEngine();
-				return (tools.get(definition.name)!.execute as (...a: never[]) => unknown)(...args);
+			// Straight into the tool when it is loaded: a call waits for nothing.
+			execute(...args: never[]) {
+				const tool = engine ? engine.tool(definition.name) : loadEngine().then(ready => ready.tool(definition.name));
+				const run = (found: { execute(...a: never[]): unknown }) => found.execute(...args);
+				return tool instanceof Promise ? tool.then(run) : run(tool);
 			},
 		} as never);
 	}
@@ -141,4 +145,5 @@ export default function goalExtension(
 			return whileLight(name, event, ctx);
 		});
 	}
+	return eagerReady;
 }

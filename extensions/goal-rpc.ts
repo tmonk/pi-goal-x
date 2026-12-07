@@ -5,7 +5,7 @@ import { changeGoalSetting } from "./goal-settings-menu.ts";
 import { progressSpec } from "./goal-task-tools.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";
-import { GOAL_RPC_REPLY_PREFIX, type GoalRpcRequest } from "./goal-rpc-bootstrap.ts";
+import { GOAL_RPC_REPLY_PREFIX, type GoalRpcRequest } from "./goal-names.ts";
 import { deriveGoalDashboardModel, type DashboardTaskNode, type GoalDashboardModel } from "./widgets/goal-dashboard-model.ts";
 import type { GoalRecord } from "./goal-record.ts";
 import type { GoalCore } from "./goal-state.ts";

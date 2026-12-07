@@ -42,7 +42,7 @@ Pinned by `tests/goal-surface-baseline.test.ts`.
 
 Pinned by `tests/goal-surface-baseline.test.ts`.
 
-### Phase-advertised tool sets (extensions/goal-tool-names.ts)
+### Phase-advertised tool sets (extensions/goal-names.ts)
 
 - ACTIVE_GOAL_TOOL_NAMES (8): `get_goal`, `complete_goal`, `pause_goal`, `abort_goal`,
   `propose_goal_tweak`, `propose_task_list`, `complete_task`, `skip_task`
