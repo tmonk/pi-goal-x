@@ -132,6 +132,7 @@
     "./tests/e2e/goal-print-mode-cli.test.ts",
     "./tests/e2e/goal-prompt-cache-sdk.test.ts",
     "./tests/e2e/goal-real-flow-sdk.test.ts",
+    "./tests/e2e/goal-restart-rpc.test.ts",
     "./tests/e2e/goal-scheduler-sdk.test.ts",
     "./tests/e2e/goal-session-safety.test.ts",
     "./tests/e2e/goal-stale-dispatch-sdk.test.ts",

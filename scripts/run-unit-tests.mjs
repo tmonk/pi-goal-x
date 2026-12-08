@@ -60,6 +60,7 @@ const SLOW_SECONDS = {
 	"tests/e2e/goal-tool-input-sdk.test.ts": 1.9,
 	"tests/e2e/goal-stale-dispatch-sdk.test.ts": 1.9,
 	"tests/e2e/goal-commands-rpc.test.ts": 5.5,
+	"tests/e2e/goal-restart-rpc.test.ts": 6,
 	"tests/e2e/goal-print-mode-cli.test.ts": 1.5,
 	"tests/goal-network-recovery.test.ts": 1.6,
 	"tests/e2e/goal-context-system-sdk.test.ts": 1.5,
