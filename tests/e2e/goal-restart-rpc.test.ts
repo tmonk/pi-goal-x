@@ -23,7 +23,7 @@ const goalOnDisk = (projectDir: string) => {
 const started = () => new Promise((resolve) => setTimeout(resolve, 800));
 const sessionFiles = (workDir: string) => { try { return readdirSync(path.join(workDir, "agent", "sessions"), {recursive: true}).filter((name) => String(name).endsWith(".jsonl")); } catch { return []; } };
 
-describe("real pi: restarts and provider errors", {concurrency: true}, () => {
+describe("real pi: restarts and provider errors", {concurrency: 3}, () => {
 	test("pi is stopped mid-goal and reopened with --continue: the goal is still there and resumes on /goal-resume", {timeout: 60000}, async (t) => {
 		const first = await startPi(t, {seed: seedOne(), args: []});
 		await started();

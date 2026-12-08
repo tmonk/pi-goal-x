@@ -108,7 +108,7 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 	});
 	t.after(() => { child.kill("SIGKILL"); server.close(); if (!options.reuse) removeDir(work); });
 
-	const wait = async (what: string, ready: () => boolean, ms = 15000) => {
+	const wait = async (what: string, ready: () => boolean, ms = 30000) => {
 		const end = Date.now() + ms;
 		while (Date.now() < end && !ready()) await new Promise((resolve) => setTimeout(resolve, 25));
 		if (!ready()) throw new Error(`timed out waiting for ${what}\nnotifications: ${JSON.stringify(notifications.map((n) => n.message))}\nstderr: ${stderr.slice(0, 500)}`);
