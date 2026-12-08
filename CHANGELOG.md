@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- In print and JSON mode (`pi -p`), `create_goal` no longer ends the run. There is no auto-continue there, so the run stopped with no output and the rest of the prompt was dropped. The model now carries on in the same turn. Interactive sessions are unchanged. Reported by @subashc2023 (#238).
+
 ## [0.36.1] — 2026-12-08
 
 Includes #233, #234, #235 and #236.
