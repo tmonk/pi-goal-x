@@ -7,7 +7,7 @@ import { CREATE_GOAL_TOOL, GET_GOAL_TOOL, UPDATE_GOAL_TOOL } from "./goal-tool-d
 import { defineTool, type AgentToolResult, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { formatDuration, formatTokenValue, statusLabel, truncateText } from "./goal-display.ts";
 import { extractVerificationContract } from "./goal-contract.ts";
-import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, goalDetails, goalTextResult } from "./goal-format.ts";
+import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, canContinueAfterTurn, goalDetails, goalTextResult } from "./goal-format.ts";
 import { modelBudgetLine } from "./goal-accounting.ts";
 import { buildGoalCreatedReport, buildTaskSummary, sisyphusStepProgress } from "./goal-policy.ts";
 import { buildUnfocusedOpenGoalsSummary, otherOpenGoalCount } from "./goal-pool.ts";
@@ -209,10 +209,8 @@ export function registerCoreTools(
 				? `\n\nThe objective contains ${derived.length} ordered step${derived.length === 1 ? "" : "s"}; propose them as the task tree with set_goal_tasks if the user wants tracked milestones.`
 				: "";
 			const report = buildGoalCreatedReport({ objective: created?.objective ?? objective, detailedSummary: detailedSummary(created), tokenBudget: created?.tokenBudget });
-			// Ending the turn hands over to the goal's auto-continue. `pi -p` (print
-			// and JSON mode) exits when the agent stops, so nothing would follow: let
-			// the model carry on with the prompt in the same run.
-			return goalTextResult(`${report}${bootstrapLine}${otherLine}`, created, ctx.mode !== "print" && ctx.mode !== "json");
+			// Ending the turn hands over to the goal's auto-continue.
+			return goalTextResult(`${report}${bootstrapLine}${otherLine}`, created, canContinueAfterTurn(ctx));
 		},
 	}));
 

@@ -26,7 +26,7 @@ type TaskToolsCore = HostSlice<"registerTool"> &
 	GoalDiskSync &
 	GoalTurnStopMarker &
 	ServiceSlice<"apply" | "updateTask" | "updateTasks">;
-import { goalDetails } from "./goal-format.ts";
+import { canContinueAfterTurn, goalDetails } from "./goal-format.ts";
 import { statusLabel } from "./goal-display.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { buildTaskSummary, checkSubtasksComplete, findTaskInTree, skipAllSubtasks } from "./goal-policy.ts";
@@ -150,10 +150,12 @@ export function registerTaskTools(core: TaskToolsCore): void {
 				// silently merge unknown new structure (follow-up Stage 4).
 				return reply(`Task list not applied: ${applyResult.message ?? "the state mutation was rejected"}. Review the current goal and re-propose the task list.`);
 			}
-			core.runtime.markTurnStopped(core.state.goal.id);
+			// Confirming ends the turn so the continuation starts with the new tasks.
+			const endsTurn = canContinueAfterTurn(ctx);
+			if (endsTurn) core.runtime.markTurnStopped(core.state.goal.id);
 			core.updateUI(ctx);
 			const confirmedCount = countTasks(core.state.goal.taskList?.tasks);
-			return { ...reply(`Task list set and confirmed. ${confirmedCount} task${confirmedCount === 1 ? "" : "s"}.${gateLabel}`), terminate: true };
+			return { ...reply(`Task list set and confirmed. ${confirmedCount} task${confirmedCount === 1 ? "" : "s"}.${gateLabel}`), terminate: endsTurn };
 		},
 	}));
 
