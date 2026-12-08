@@ -8,6 +8,9 @@ outputs:
   run:
     description: "'true' when the job should run its checks."
     value: ${{ steps.scope.outputs[inputs.need] }}
+  controls:
+    description: "'true' when the slow Pi CLI walkthrough should run (pushes to main)."
+    value: ${{ steps.scope.outputs.controls }}
 runs:
   using: composite
   steps:
