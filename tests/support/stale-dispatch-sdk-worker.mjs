@@ -53,7 +53,7 @@ try{
 	}]});
 	await loader.reload();
 	({session}=await createAgentSession({cwd,agentDir:cwd,modelRuntime:runtime,model:runtime.getModel('fixture','fixture'),resourceLoader:loader,sessionManager:manager,settingsManager:SettingsManager.inMemory({retry:{enabled:false},compaction:{enabled:false}})}));
-	await session.bindExtensions({});
+	await session.bindExtensions({mode:'rpc'});
 	let settlements=0;
 	session.subscribe(event=>{if(event.type==='agent_settled')settlements++;});
 	const until=async predicate=>{const end=Date.now()+5000;while(!predicate()&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,10));assert.ok(predicate(),'SDK did not settle');};

@@ -31,6 +31,7 @@ interface HarnessOptions {
 	cwd: string;
 	sessionEntries: unknown[];
 	hasUI?: boolean;
+	mode?: "tui" | "rpc" | "json" | "print";
 	runCompletionAuditor?: (...args: any[]) => Promise<any>;
 	settings?: Record<string, unknown>;
 	uiCustom?: (...args: any[]) => Promise<any>;
@@ -42,6 +43,7 @@ function createHarness(options: HarnessOptions) {
 		cwd: options.cwd,
 		sessionEntries: options.sessionEntries,
 		hasUI: options.hasUI,
+		mode: options.mode,
 		sessionId: "core-tools-session",
 		systemPrompt: "base prompt",
 		runCompletionAuditor: options.runCompletionAuditor,
@@ -125,16 +127,17 @@ test("create_goal creates, focuses, and reports other open goals", async () => {
 });
 
 test("create_goal ends the turn only where a continuation can follow", async () => {
-	for (const hasUI of [true, false]) {
+	for (const mode of ["tui", "rpc", "print", "json"] as const) {
 		const f = makeFixture();
 		try {
-			const h = createHarness({ cwd: f.cwd, sessionEntries: f.sessionEntries, hasUI });
+			const h = createHarness({ cwd: f.cwd, sessionEntries: f.sessionEntries, mode });
 			await start(h);
 			const result = await (h.tools.get("create_goal")!.execute as any)("create-ui", {
 				objective: "=== Goal ===\nObjective: Terminate check",
 				mode: "regular",
 			}, undefined, undefined, h.ctx);
-			assert.equal(result.terminate, hasUI, hasUI ? "interactive: the auto-continue takes over" : "print mode: the run goes on in the same turn");
+			const continues = mode === "tui" || mode === "rpc";
+			assert.equal(result.terminate, continues, continues ? `${mode}: the auto-continue takes over` : `${mode}: the run goes on in the same turn`);
 		} finally {
 			f.cleanup();
 		}

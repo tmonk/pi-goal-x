@@ -209,10 +209,10 @@ export function registerCoreTools(
 				? `\n\nThe objective contains ${derived.length} ordered step${derived.length === 1 ? "" : "s"}; propose them as the task tree with set_goal_tasks if the user wants tracked milestones.`
 				: "";
 			const report = buildGoalCreatedReport({ objective: created?.objective ?? objective, detailedSummary: detailedSummary(created), tokenBudget: created?.tokenBudget });
-			// Ending the turn hands over to the goal's auto-continue. Print and JSON
-			// mode (no UI) exit when the agent stops, so nothing would follow: let
+			// Ending the turn hands over to the goal's auto-continue. `pi -p` (print
+			// and JSON mode) exits when the agent stops, so nothing would follow: let
 			// the model carry on with the prompt in the same run.
-			return goalTextResult(`${report}${bootstrapLine}${otherLine}`, created, ctx.hasUI);
+			return goalTextResult(`${report}${bootstrapLine}${otherLine}`, created, ctx.mode !== "print" && ctx.mode !== "json");
 		},
 	}));
 
