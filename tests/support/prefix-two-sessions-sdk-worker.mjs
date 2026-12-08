@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
+import { settle } from './settle.mjs';
 
 const seed = Number(process.argv[2] ?? 1);
 let a = seed >>> 0;
@@ -52,6 +52,9 @@ async function open(name, modelId) {
 }
 // The second session opens part-way, while the first one has blocks in its history.
 const sessions = [await open('one', 'one')];
+// Quiet means neither session is busy and no request has arrived.
+const busy = { get isStreaming() { return sessions.some(s => s.session.isStreaming); }, get isCompacting() { return false; } };
+const quiet = () => settle(() => busy, requests);
 const log = [];
 for (let step = 0; step < 18; step++) {
 	if (step === 6) sessions.push(await open('two', 'two'));
@@ -71,9 +74,9 @@ for (let step = 0; step < 18; step++) {
 			await s.session.prompt(`work on tasks ${step}`);
 		} else if (action === 'complete' && s.core.state.goal) { queue.push(['update_goal', { status: 'complete', completion_summary: 'done' }]); await s.session.prompt(`finish ${step}`); }
 	} catch (error) { if (!/Wait for|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step}: ${error?.stack ?? error}\n${log.join(' ')}`); }
-	await delay(300);
+	await quiet();
 }
-await delay(800);
+await quiet();
 
 let checked = 0;
 for (const name of ['one', 'two']) {

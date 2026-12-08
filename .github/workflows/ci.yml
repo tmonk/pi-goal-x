@@ -65,14 +65,14 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
 
-  # The unit, integration and end-to-end suite, in two parts.
+  # The unit, integration and end-to-end suite, in four parts, so a push to main finishes in about the time of the slowest part.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        shard: ['1/4', '2/4', '3/4', '4/4']
     steps:
       - uses: actions/checkout@v5
       - id: setup
