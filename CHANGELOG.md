@@ -6,6 +6,10 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- `pi -p "/goal <topic>"` (and `/goal-tweak`) no longer ends with a "ctx is stale" error and no goal. A one-shot run now waits for the draft turn to finish, and the proposal confirms itself because there is no user to ask.
+
+### Fixed
+
 - In print and JSON mode (`pi -p`), `set_goal_tasks` (and the draft and tweak confirmations) no longer end the run either. There is no auto-continue there, so the run stopped after the tool call. Interactive sessions are unchanged.
 
 ### Fixed

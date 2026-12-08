@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {mkdirSync, writeFileSync} from "node:fs";
+import {mkdirSync, readdirSync, writeFileSync} from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import test from "node:test";
@@ -19,7 +19,7 @@ const PI = path.join(root, "node_modules", ".bin", "pi");
 const EXTENSION = path.join(root, "extensions", "goal.ts");
 
 /** Runs real `pi` against a fake provider. Request n answers with `toolCalls[n - 1]`, and every request after the list gets a plain "AFTER" reply. */
-async function runPi(t: import("node:test").TestContext, args: string[], options: {toolCalls?: Array<{name: string; args: object}>; seed?: (projectDir: string) => void}) {
+async function runPi(t: import("node:test").TestContext, args: string[], options: {rpcUser?: boolean; toolCalls?: Array<{name: string; args: object}>; seed?: (projectDir: string) => void; prompt?: string}) {
 	let requests = 0;
 	const server = http.createServer((req, res) => {
 		req.resume();
@@ -50,14 +50,47 @@ async function runPi(t: import("node:test").TestContext, args: string[], options
 	if (options.seed) writeFileSync(path.join(agentDir, "pi-goal-x-settings.json"), JSON.stringify({autoSelectSingleGoal: true}));
 	writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({defaultProvider: "fixture", defaultModel: "fixture", retry: {enabled: false}}));
 	writeFileSync(path.join(agentDir, "models.json"), JSON.stringify({providers: {fixture: {baseUrl: `http://127.0.0.1:${(server.address() as {port: number}).port}/v1`, api: "openai-completions", apiKey: "dummy", compat: {supportsDeveloperRole: false, supportsReasoningEffort: false}, models: [{id: "fixture", name: "Fixture"}]}}}));
-	const child = spawn(PI, [...args, "-e", EXTENSION, "-ne", "--no-session", "Reply AFTER."], {cwd: projectDir, env: {...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1"}, stdio: ["ignore", "pipe", "pipe"]});
+	const child = spawn(PI, [...args, "-e", EXTENSION, "-ne", "--no-session", ...(options.rpcUser ? [] : [options.prompt ?? "Reply AFTER."])], {cwd: projectDir, env: {...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1"}, stdio: [options.rpcUser ? "pipe" : "ignore", "pipe", "pipe"]});
+	const asked: string[] = [];
+	if (options.rpcUser) {
+		// A pretend user in front of `pi --mode rpc`: confirms every proposal and answers other questions simply.
+		let buffer = "";
+		child.stdout!.on("data", (chunk) => {
+			buffer += chunk;
+			for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
+				const line = buffer.slice(0, end);
+				buffer = buffer.slice(end + 1);
+				try {
+					const event = JSON.parse(line);
+					if (event.type !== "extension_ui_request" || !event.id) continue;
+					if (event.method === "select") {
+						asked.push(String(event.title).split("\n")[0] ?? "");
+						const choice = (event.options as string[]).find((option) => /confirm.*create/i.test(option)) ?? event.options[0];
+						child.stdin!.write(JSON.stringify({type: "extension_ui_response", id: event.id, value: choice}) + "\n");
+					} else if (event.method === "confirm") {
+						child.stdin!.write(JSON.stringify({type: "extension_ui_response", id: event.id, confirmed: true}) + "\n");
+					} else if (event.method === "input" || event.method === "editor") {
+						child.stdin!.write(JSON.stringify({type: "extension_ui_response", id: event.id, value: "Use the stated objective."}) + "\n");
+					}
+				} catch {}
+			}
+		});
+		child.stdin!.write(JSON.stringify({type: "prompt", message: options.prompt ?? ""}) + "\n");
+	}
 	t.after(() => child.kill("SIGKILL"));
 	let stdout = "";
 	let stderr = "";
-	child.stdout.on("data", (d) => { stdout += d; });
-	child.stderr.on("data", (d) => { stderr += d; });
-	const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
-	return {code, stdout, stderr, requests: () => requests, projectDir};
+	child.stdout!.on("data", (d) => { stdout += d; });
+	child.stderr!.on("data", (d) => { stderr += d; });
+	if (options.rpcUser) {
+		// RPC never exits on its own: wait for the goal file and the model's reply, then stop it.
+		const end = Date.now() + 25000;
+		const goalSaved = () => { try { return readdirSync(path.join(projectDir, ".pi", "goals")).some((name) => name.startsWith("active_goal_")); } catch { return false; } };
+		while (Date.now() < end && !(goalSaved() && requests >= 2)) await new Promise((resolve) => setTimeout(resolve, 100));
+		child.kill("SIGKILL");
+	}
+	const code = options.rpcUser ? 0 : await new Promise<number | null>((resolve) => child.on("close", resolve));
+	return {asked,code, stdout, stderr, requests: () => requests, projectDir};
 }
 
 const withOpenGoal = (projectDir: string) => {
@@ -95,4 +128,22 @@ for (const call of [{status: "blocked", reason: "Needs a key", attempted_actions
 	const run = await runPi(t, ["-p"], {toolCalls: [{name: "update_goal", args: call}], seed: withOpenGoal});
 	assert.equal(run.code, 0, run.stderr);
 	assert.equal(run.requests(), 1, "the tool result tells the model to stop");
+});
+
+// `/goal <topic>` drafts a goal. With no user to ask, the proposal confirms itself and the run waits for the draft to finish.
+for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: /goal drafts and creates a goal`, {timeout: 40000}, async (t) => {
+	const run = await runPi(t, [...args], {prompt: "/goal Say AFTER", toolCalls: [{name: "propose_goal_draft", args: {objective: "Say AFTER"}}]});
+	assert.equal(run.code, 0, run.stderr);
+	assert.ok(!run.stderr.includes("stale"), run.stderr);
+	assert.equal(run.requests(), 2, `${mode}: the draft turn ran and the model replied after the proposal`);
+	const goals = path.join(run.projectDir, ".pi", "goals");
+	assert.ok(readdirSync(goals).some((name) => name.startsWith("active_goal_")), `${mode}: the confirmed goal was saved`);
+});
+
+// The same draft in a live `pi --mode rpc` with a pretend user who answers the dialogs.
+test("pi --mode rpc: a user confirms a /goal draft and the goal is created", {timeout: 40000}, async (t) => {
+	const run = await runPi(t, ["--mode", "rpc"], {rpcUser: true, prompt: "/goal Say AFTER", toolCalls: [{name: "propose_goal_draft", args: {objective: "Say AFTER"}}]});
+	assert.ok(run.asked.some((title) => /confirm/i.test(title)), `the user was asked to confirm, got: ${JSON.stringify(run.asked)}`);
+	assert.ok(run.requests() >= 2, "the draft turn ran, then the goal carried on (auto-continue)");
+	assert.ok(readdirSync(path.join(run.projectDir, ".pi", "goals")).some((name) => name.startsWith("active_goal_")), "the confirmed goal was saved");
 });
