@@ -111,6 +111,23 @@ function activeGoal(cwd: string) {
 	return parseGoalFile(path.join(cwd, ".pi", "goals", files[0]!));
 }
 
+test("set_goal_tasks ends the turn only where a continuation can follow", async () => {
+	for (const mode of ["tui", "rpc", "print", "json"] as const) {
+		const f = fixtureWithTasks([]);
+		try {
+			const h = createExtensionHarness({ cwd: f.cwd, sessionEntries: f.sessionEntries, sessionId: "task-tools-mode", mode });
+			await h.handlers.get("session_start")?.({ reason: "start" }, h.ctx);
+			await h.handlers.get("before_agent_start")?.({ systemPrompt: "base", prompt: "go", systemPromptOptions: {} }, h.ctx);
+			const result = await (h.tools.get("set_goal_tasks")!.execute as any)("set-mode", { tasks: [{ id: "t1", title: "Task one" }] }, undefined, undefined, h.ctx);
+			const continues = mode === "tui" || mode === "rpc";
+			assert.equal(result.terminate, continues, `${mode}: ${continues ? "the continuation takes over" : "the run goes on in the same turn"}`);
+			assert.equal(activeGoal(f.cwd)?.taskList?.tasks.length, 1, `${mode}: the task list is saved either way`);
+		} finally {
+			f.cleanup();
+		}
+	}
+});
+
 test("set_goal_tasks sets a structural task tree (headless auto-confirm)", async () => {
 	const f = fixtureWithTasks([]);
 	try {

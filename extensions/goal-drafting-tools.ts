@@ -6,7 +6,7 @@ import { extractVerificationContract, sisyphusObjectiveSufficient } from "./goal
 import { buildDraftConfirmationText, buildProposalSummary, buildTweakConfirmationText } from "./prompts/goal-draft-prompts.ts";
 import { renderConfirmationTasks } from "./goal-task-confirmation.ts";
 import { deriveTasksFromObjective } from "./goal-task-derive.ts";
-import { goalTextResult } from "./goal-format.ts";
+import { canContinueAfterTurn, goalTextResult } from "./goal-format.ts";
 import { budgetReached } from "./goal-accounting.ts";
 import { buildGoalCreatedReport, formatGoalBudget } from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
@@ -140,7 +140,7 @@ function createGoalFromDraft(core: DraftingToolsCore, ctx: ExtensionContext, pro
 		verificationContract: created?.verificationContract,
 		auditorEnabled: !proposal.skipAuditor,
 		tokenBudget: created?.tokenBudget,
-	})}`, core.state.goal), terminate: true };
+	})}`, core.state.goal), terminate: canContinueAfterTurn(ctx) };
 }
 
 /** Ledger events for a confirmed tweak: budget changes, the tweak itself, and a replaced task list. */
@@ -245,7 +245,7 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 	const statusNote = result.goal.status === "budget_limited"
 		? "\nConsumed tokens already meet this budget; the goal remains budget-limited."
 		: result.goal.status === "paused" ? commandInstructions("\nGoal remains paused. Use /goal-resume to continue when scheduling permits.", core.loadedCommands) : "";
-	return { ...goalTextResult(`${summary}\n\nGoal tweak confirmed and applied.\n${formatGoalBudget(result.goal.tokenBudget)}${schedulingNote}${statusNote}`, result.goal), terminate: true };
+	return { ...goalTextResult(`${summary}\n\nGoal tweak confirmed and applied.\n${formatGoalBudget(result.goal.tokenBudget)}${schedulingNote}${statusNote}`, result.goal), terminate: canContinueAfterTurn(ctx) };
 }
 
 function registerQuestionnaireTool(core: DraftingToolsCore): void {

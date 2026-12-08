@@ -93,6 +93,15 @@ export function goalDetails(goal: GoalRecord | null, resultDetail?: string): Goa
 	return { version: 3, goal: goal ? cloneGoal(goal) : null, ...(resultDetail ? { resultDetail } : {}) };
 }
 
+/**
+ * Whether a goal's auto-continue can start another turn after this one. `pi -p` (print and
+ * JSON mode) exits when the agent stops, so a tool that ends the turn "for the continuation"
+ * would end the whole run. In those modes the model carries on in the same turn instead.
+ */
+export function canContinueAfterTurn(ctx: { mode?: string }): boolean {
+	return ctx.mode !== "print" && ctx.mode !== "json";
+}
+
 /** A plain text tool result carrying the goal state; `terminate` is included only when given. */
 export function goalTextResult(text: string, goal: GoalRecord | null, terminate?: boolean) {
 	return { content: [{ type: "text" as const, text }], details: goalDetails(goal), ...(terminate === undefined ? {} : { terminate }) };
