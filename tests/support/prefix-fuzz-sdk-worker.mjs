@@ -14,6 +14,7 @@ import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
+import { settle } from './settle.mjs';
 import { startMockAnthropic, blocksOf } from './mock-anthropic-cache.mjs';
 import { PROVIDERS, atomsOf } from './provider-cache-models.mjs';
 
@@ -111,13 +112,7 @@ async function openSession(sessionManager, modelId = 'fixture') {
 await openSession(manager);
 
 const ctx = () => session.extensionRunner.createContext();
-/** Wait until nothing has been streaming for a while, so goal continuations have had time to start. */
-async function settle() {
-	for (let quiet = 0; quiet < 8;) {
-		await delay(100);
-		quiet = session.isStreaming || session.isCompacting ? 0 : quiet + 1;
-	}
-}
+const quiet = () => settle(() => session, requests);
 const log = [];
 const read = ['read', { path: 'sample.txt' }];
 const actions = ['prompt', 'prompt', 'prompt', 'goal', 'goal', 'pause', 'resume', 'tasks', 'complete', 'steer', 'abort', 'error', 'model', 'compact', 'tree', 'restart', 'settings'];
@@ -191,9 +186,9 @@ for (let step = 0; step < steps; step++) {
 	} catch (error) {
 		if (!/Wait for|aborted|fixture failure|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step} (${action}): ${error?.stack ?? error}\n${log.join(' ')}`);
 	}
-	await settle();
+	await quiet();
 }
-await settle();
+await quiet();
 
 // Every request must start with the one before it, except after the few things that rewrite the history.
 const REWRITES = new Set(['compact', 'tree', 'model']);

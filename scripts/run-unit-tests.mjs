@@ -50,7 +50,8 @@ const testFiles = suite === "release"
 // slowest first, so no shard is left holding all the slow ones. The shards together cover every file exactly once.
 // Seconds each slow file takes on a CI-sized machine. Every other file takes about half a second.
 const SLOW_SECONDS = {
-	"tests/e2e/goal-prefix-lifecycle-sdk.test.ts": 24,
+	"tests/e2e/goal-prefix-lifecycle-sdk.test.ts": 11,
+	"tests/e2e/goal-codemode-requests-sdk.test.ts": 7,
 	"tests/e2e/goal-session-safety.test.ts": 8,
 	"tests/goal-cache-simulation.test.ts": 6.5,
 	"tests/e2e/goal-real-flow-sdk.test.ts": 4,

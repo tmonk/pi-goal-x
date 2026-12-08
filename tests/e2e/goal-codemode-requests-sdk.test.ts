@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -33,17 +33,20 @@ const cases: Array<{ name: string; args: string[]; toolChanges: number }> = [
 	{ name: "the same MCP server with `deferred` exposure", args: ["goal", "mcp-deferred"], toolChanges: 0 },
 ];
 
-for (const { name, args, toolChanges } of cases) {
-	test(`real SDK, goal active then paused and resumed, with ${name}: we add no cache break`, { timeout: 120000 }, async () => {
-		const report = await run(...args);
-		assert.ok(report.length >= 9, `only ${report.length} requests`);
-		assert.deepEqual(report.filter(row => row.lostFrom !== null).map(row => row.request), [], "a request lost history from the one before");
-		assert.equal(report.filter(row => row.toolsChanged).length, toolChanges, "tool list changes");
-	});
-}
+// Each case runs in its own process, so they run side by side.
+describe("codemode and the request prefix", { concurrency: true }, () => {
+	for (const { name, args, toolChanges } of cases) {
+		test(`real SDK, goal active then paused and resumed, with ${name}: we add no cache break`, { timeout: 120000 }, async () => {
+			const report = await run(...args);
+			assert.ok(report.length >= 9, `only ${report.length} requests`);
+			assert.deepEqual(report.filter(row => row.lostFrom !== null).map(row => row.request), [], "a request lost history from the one before");
+			assert.equal(report.filter(row => row.toolsChanged).length, toolChanges, "tool list changes");
+		});
+	}
 
-test("real SDK: a tool description rewritten after each call breaks the cache with or without a goal", { timeout: 120000 }, async () => {
-	const [withGoal, without] = await Promise.all([run("goal", "description"), run("plain", "description")]);
-	assert.ok(without.some(row => row.toolsChanged), "the plain run shows the break, so it is not ours");
-	assert.ok(withGoal.some(row => row.toolsChanged));
+	test("real SDK: a tool description rewritten after each call breaks the cache with or without a goal", { timeout: 120000 }, async () => {
+		const [withGoal, without] = await Promise.all([run("goal", "description"), run("plain", "description")]);
+		assert.ok(without.some(row => row.toolsChanged), "the plain run shows the break, so it is not ours");
+		assert.ok(withGoal.some(row => row.toolsChanged));
+	});
 });

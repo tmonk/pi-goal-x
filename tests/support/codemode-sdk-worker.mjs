@@ -13,6 +13,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { settle } from './settle.mjs';
 import { createMcpExtension, createToolSearchExtension, createCodemodeExtension, createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, defineTool } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
 
@@ -133,7 +134,7 @@ await delay(100);
 const call = n => mcpExposure === 'direct' ? ['mcp__duck__duckdb_query', { sql: `select ${n}` }] : mcpExposure ? ['codemode', { code: `return await tools.mcp__duck__duckdb_query({ sql: 'select ${n}' })` }] : ['codemode', { code: realMode ? `const a = await tools.read({ path: 'sample.txt' }); const b = await tools.bash({ command: 'echo ${n}' }); ${behaviour.includes('late') ? "const c = await tools.duckdb_query({ code: 'x' }); " : ''}return [a, b].join('|')` : `step ${n}` }];
 fs.writeFileSync(path.join(cwd, 'sample.txt'), 'hello');
 const log = [];
-const run = async (label, text, calls) => { log.push(label); script.push(...calls); await session.prompt(text); await delay(150); };
+const run = async (label, text, calls) => { log.push(label); script.push(...calls); await session.prompt(text); await settle(() => session, requests); };
 const ctx = () => session.extensionRunner.createContext();
 if (withGoal) goalCore.lifecycle.create({ objective: 'Look at the data.', autoContinue: false, sisyphus: false }, ctx());
 await run('prompt-1', 'look at the data', [call(1), call(2), call(3)]);

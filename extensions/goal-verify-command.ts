@@ -74,11 +74,16 @@ export function runVerifyCommand(cwd: string, command: string, timeoutMs = VERIF
 	return new Promise(resolve => {
 		let tail = "";
 		let timedOut = false;
-		const child = spawn(command, { cwd, shell: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+		const child = spawn(command, { cwd, shell: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
 		const keep = (chunk: Buffer) => { tail = (tail + chunk.toString("utf8")).slice(-OUTPUT_TAIL_CHARS * 2); };
 		child.stdout.on("data", keep);
 		child.stderr.on("data", keep);
-		const stop = () => { child.kill("SIGKILL"); };
+		// The shell starts the command as a child of its own. Kill the whole group, or that child
+		// keeps the output pipes open and the result waits until it exits by itself.
+		const stop = () => {
+			try { if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); }
+			catch { child.kill("SIGKILL"); }
+		};
 		const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
 		signal?.addEventListener("abort", stop, { once: true });
 		const finish = (exitCode: number | null) => {
