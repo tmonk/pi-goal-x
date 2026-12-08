@@ -31,6 +31,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      checks: read
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
@@ -58,6 +59,16 @@ jobs:
           assert.equal(lock.version, pkg.version);
           assert.equal(lock.packages[''].version, pkg.version);
           NODE
+      # Every commit on main runs CI before it can be tagged. When that run passed, the type check,
+      # lint, tests and gates below have already run on this exact commit, so they are not repeated.
+      - name: Look for a passing CI run on this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "validate" and .conclusion == "success")] | length')
+          if [ "$passed" -gt 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; echo "CI passed on $sha."; else echo "No passing CI run on $sha; running the checks here."; fi
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -66,14 +77,20 @@ jobs:
       - name: Use verified OIDC-capable npm
         run: npm install --global npm@11.19.0
       - run: npm ci --no-audit --no-fund
-      - run: npm run check
-      - run: npm run lint
-      - run: npm run test:all -- --selfcheck
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run check
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run lint
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run test:all -- --selfcheck
       # The package is compiled here, at release, and nowhere else.
       - run: npm run test:release
-      - run: npm run context:gate
-      - run: npm run context:provider-check
-      - run: npm run context:cache-gate
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run context:gate
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run context:provider-check
+      - if: steps.ci.outputs.passed != 'true'
+        run: npm run context:cache-gate
       - run: npm audit --omit=dev
       - run: npm run bench:gate:naf
       - name: Download release ranking

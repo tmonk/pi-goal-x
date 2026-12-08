@@ -71,3 +71,11 @@ test('failed-job retries use the successful ranking artifact output', () => {
  assert.match(workflow, /artifact_id: \$\{\{ steps\.ranking_artifact\.outputs\.artifact-id \}\}/);
  assert.match(workflow, /name: Save release ranking for package\n {8}id: ranking_artifact/);
 });
+
+test('a passing CI run on the tagged commit skips the repeated checks, but never the build', () => {
+ for (const command of ['npm run check', 'npm run lint', 'npm run test:all -- --selfcheck', 'npm run context:cache-gate']) {
+  assert.match(workflow, new RegExp(`- if: steps\\.ci\\.outputs\\.passed != 'true'\\n {8}run: ${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`));
+ }
+ assert.match(workflow, /\n {6}- run: npm run test:release\n/);
+ assert.match(workflow, /\n {6}- run: npm audit --omit=dev\n/);
+});
