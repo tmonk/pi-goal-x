@@ -124,6 +124,23 @@ test("create_goal creates, focuses, and reports other open goals", async () => {
 	}
 });
 
+test("create_goal ends the turn only where a continuation can follow", async () => {
+	for (const hasUI of [true, false]) {
+		const f = makeFixture();
+		try {
+			const h = createHarness({ cwd: f.cwd, sessionEntries: f.sessionEntries, hasUI });
+			await start(h);
+			const result = await (h.tools.get("create_goal")!.execute as any)("create-ui", {
+				objective: "=== Goal ===\nObjective: Terminate check",
+				mode: "regular",
+			}, undefined, undefined, h.ctx);
+			assert.equal(result.terminate, hasUI, hasUI ? "interactive: the auto-continue takes over" : "print mode: the run goes on in the same turn");
+		} finally {
+			f.cleanup();
+		}
+	}
+});
+
 test("create_goal accepts token_budget and sisyphus mode", async () => {
 	const cwd = tempDir("goal-core-budget-");
 	mkdirSync(path.join(cwd, ".pi", "goals", "archived"), { recursive: true });
