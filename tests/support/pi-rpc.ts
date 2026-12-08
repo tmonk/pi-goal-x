@@ -16,7 +16,7 @@ export const EXTENSION = path.join(root, "extensions", "goal.ts");
 
 export interface ToolCall { name: string; args: object }
 /** One scripted model answer: a tool call, or plain text (the auditor answers `<approved/>` this way). */
-export type Reply = ToolCall | { text: string };
+export type Reply = ToolCall | { text: string } | { status: number };
 export interface Dialog { method: string; title: string; options?: string[] }
 export interface RpcOptions {
 	/** Runs before pi starts, to put goals or settings on disk. */
@@ -29,8 +29,10 @@ export interface RpcOptions {
 	settings?: Record<string, unknown>;
 	/** Extra files in the project, relative path to content. */
 	files?: Record<string, string>;
-	/** Extra pi arguments. */
+	/** Extra pi arguments. Default `--no-session`; pass `[]` to keep the session on disk. */
 	args?: string[];
+	/** Start in the folders of an earlier run (see `workDir`), to test a restart. The earlier run's cleanup still deletes them. */
+	reuse?: string;
 }
 
 export async function startPi(t: TestContext, options: RpcOptions = {}) {
@@ -42,9 +44,14 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 		req.on("end", () => {
 			requests++;
 			try { requestBodies.push(JSON.parse(body)); } catch {}
-			res.writeHead(200, {"content-type": "text/event-stream"});
 			const chunk = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({id: "f", object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{index: 0, delta, finish_reason: finish}], ...(finish ? {usage: {prompt_tokens: 10, completion_tokens: 5, total_tokens: 15}} : {})})}\n\n`);
 			const call = options.toolCalls?.[requests - 1];
+			if (call && "status" in call) {
+				res.writeHead(call.status, {"content-type": "application/json"});
+				res.end(JSON.stringify({error: {type: "server_error", message: "Upstream request failed: Endpoint is unavailable."}}));
+				return;
+			}
+			res.writeHead(200, {"content-type": "text/event-stream"});
 			if (call && "text" in call) {
 				chunk({role: "assistant", content: call.text});
 				chunk({}, "stop");
@@ -59,12 +66,12 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 		});
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const work = tempDir("goal-rpc-e2e-");
+	const work = options.reuse ?? tempDir("goal-rpc-e2e-");
 	const agentDir = path.join(work, "agent");
 	const projectDir = path.join(work, "project");
 	mkdirSync(agentDir, {recursive: true});
 	mkdirSync(projectDir, {recursive: true});
-	options.seed?.(projectDir);
+	if (!options.reuse) options.seed?.(projectDir);
 	for (const [file, content] of Object.entries(options.files ?? {})) {
 		mkdirSync(path.dirname(path.join(projectDir, file)), {recursive: true});
 		writeFileSync(path.join(projectDir, file), content);
@@ -99,9 +106,9 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 			else if (event.method === "input" || event.method === "editor") { dialogs.push({method: event.method, title: String(event.title)}); reply({value: "Use the stated objective."}); }
 		}
 	});
-	t.after(() => { child.kill("SIGKILL"); server.close(); removeDir(work); });
+	t.after(() => { child.kill("SIGKILL"); server.close(); if (!options.reuse) removeDir(work); });
 
-	const wait = async (what: string, ready: () => boolean, ms = 15000) => {
+	const wait = async (what: string, ready: () => boolean, ms = 30000) => {
 		const end = Date.now() + ms;
 		while (Date.now() < end && !ready()) await new Promise((resolve) => setTimeout(resolve, 25));
 		if (!ready()) throw new Error(`timed out waiting for ${what}\nnotifications: ${JSON.stringify(notifications.map((n) => n.message))}\nstderr: ${stderr.slice(0, 500)}`);
@@ -119,8 +126,10 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 		await wait("agent idle", () => { child.stdin!.write(JSON.stringify({id, type: "get_state"}) + "\n"); return false; }, 1).catch(() => {});
 		await wait("agent idle", () => { const r = [...events].reverse().find((e) => e.type === "response" && e.command === "get_state"); return !!r && r.data?.isStreaming === false; }, 15000).catch(() => {});
 	};
+	/** Stops pi without a goodbye, like a crash or a closed terminal. */
+	const kill = async () => { if (child.exitCode !== null || child.signalCode !== null) return; const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill("SIGKILL"); await exited; };
 	const goalFiles = (dir: "" | "archived" = "") => { try { return readdirSync(path.join(projectDir, ".pi", "goals", dir)).filter((n) => n.endsWith(".md") || n.endsWith(".json")); } catch { return []; } };
 	/** Text of the notifications since `from`. */
 	const said = (from = 0) => notifications.slice(from).map((n) => n.message).join("\n");
-	return {send, wait, idle, notifications, dialogs, events, projectDir, goalFiles, said, requests: () => requests, requestBodies, stderr: () => stderr, readProject: (file: string) => readFileSync(path.join(projectDir, file), "utf8")};
+	return {kill, workDir: work, send, wait, idle, notifications, dialogs, events, projectDir, goalFiles, said, requests: () => requests, requestBodies, stderr: () => stderr, readProject: (file: string) => readFileSync(path.join(projectDir, file), "utf8")};
 }

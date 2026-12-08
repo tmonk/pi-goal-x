@@ -30,7 +30,7 @@ const say = async (pi: Awaited<ReturnType<typeof startPi>>, command: string) => 
 const started = (ms = 800) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Each test runs its own pi process, so they run side by side.
-describe("real pi: commands and tools", {concurrency: true}, () => {
+describe("real pi: commands and tools", {concurrency: 3}, () => {
 	test("two open goals: list, focus, status, pause, unfocus, refresh, recovery, clear", {timeout: 60000}, async (t) => {
 		const pi = await startPi(t, {seed: seed({objective: "First goal"}, {objective: "Second goal"}), settings: {autoSelectSingleGoal: false}});
 		await started();
