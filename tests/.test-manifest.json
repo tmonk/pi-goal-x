@@ -128,6 +128,7 @@
     "./tests/e2e/goal-continuation-user.test.ts",
     "./tests/e2e/goal-lifecycle-dashboard.test.ts",
     "./tests/e2e/goal-prefix-lifecycle-sdk.test.ts",
+    "./tests/e2e/goal-print-mode-cli.test.ts",
     "./tests/e2e/goal-prompt-cache-sdk.test.ts",
     "./tests/e2e/goal-real-flow-sdk.test.ts",
     "./tests/e2e/goal-scheduler-sdk.test.ts",
