@@ -10,9 +10,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
+import { settle } from './settle.mjs';
 
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prefix-probe-'));
 fs.mkdirSync(path.join(cwd, '.pi'));
@@ -48,6 +48,7 @@ function anthropicReply(res, call) {
 	ev('message_stop', {});
 	res.end();
 }
+const quiet = () => settle(() => session, requests);
 const read = ['read', { path: 'sample.txt' }];
 // The next requests answer with these tool calls, in order; after that the fake model just replies with text.
 let compactedAt = -1;
@@ -95,9 +96,9 @@ for (const step of steps) {
 		continue;
 	}
 	if (step === '@pause') { core.lifecycle.pause(session.extensionRunner.createContext()); continue; }
-	if (step === '@resume') { core.scheduler.resume(session.extensionRunner.createContext()); await delay(300); continue; }
-	if (step.startsWith('@new:')) { core.lifecycle.create({ objective: step.slice(5), autoContinue: true, sisyphus: false }, session.extensionRunner.createContext()); await delay(1500); continue; }
-	if (step.startsWith('@settings:')) { fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), step.slice(10)); await delay(300); continue; }
+	if (step === '@resume') { core.scheduler.resume(session.extensionRunner.createContext()); await quiet(); continue; }
+	if (step.startsWith('@new:')) { core.lifecycle.create({ objective: step.slice(5), autoContinue: true, sisyphus: false }, session.extensionRunner.createContext()); await quiet(); continue; }
+	if (step.startsWith('@settings:')) { fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), step.slice(10)); await quiet(); continue; }
 	if (step === '@complete') { queue.push(['update_goal', { status: 'complete', completion_summary: 'done' }]); await session.prompt('Finish the goal now.'); continue; }
 	if (step === '@compact') {
 		// Compaction rewrites history on purpose, so the request after it may start over.
@@ -107,18 +108,17 @@ for (const step of steps) {
 		compactedAt = requests.length;
 		continue;
 	}
-	if (step === '@wait') { await delay(1500); continue; }
-	if (step === '@wake') { const w = core.state.goal?.scheduler?.wait; piApi.events.emit('pi-goal:wake', { goalId: core.state.goal.id, waitToken: w?.token }); await delay(1500); continue; }
+	if (step === '@wait') { await quiet(); continue; }
+	if (step === '@wake') { const w = core.state.goal?.scheduler?.wait; piApi.events.emit('pi-goal:wake', { goalId: core.state.goal.id, waitToken: w?.token }); await quiet(); continue; }
 	await session.prompt(step);
 }
-await delay(1500);
-await delay(1000);
+await quiet();
 // A new process: nothing retained in memory, the same session file reopened.
 await session.dispose?.();
 delete globalThis[Symbol.for('pi-goal-x.liveRetention')];
 await openSession(SessionManager.open(manager.getSessionFile()));
 await session.prompt('Back after a restart.');
-await delay(1000);
+await quiet();
 if (process.env.DECORATE) {
 	// The edited message changes the cache from that message on, whatever the goal extension does.
 	// The goal blocks must not add to that by moving: the first one keeps its place except across
