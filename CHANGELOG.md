@@ -4,6 +4,18 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.36.1] — 2026-12-08
+
+Includes #233, #234, #235 and #236.
+
+### Fixed
+
+- A verify command that times out is now killed, so it no longer keeps running in the background.
+
+### Changed
+
+- Tests and CI run faster: slow tests were sped up, the test parts are balanced, the prefix tests and the controls walkthrough run their cases side by side, and the compile step now happens only at release.
+
 ## [0.36.0] — 2026-12-07
 
 Includes #227.
