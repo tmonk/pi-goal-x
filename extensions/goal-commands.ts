@@ -20,7 +20,8 @@ import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings, effectiveSettingsReport } from "./settings/resolve.ts";
 import { invalidateGoalPoolCache, readActiveGoalPool, refreshActiveGoalPool } from "./storage/goal-files.ts";
 import { nowIso, type GoalMode, type GoalRecord } from "./goal-record.ts";
-import { activeDraft, clearGoalDrafting, hasActiveDraft, startGoalDrafting } from "./goal-drafting.ts";
+import { activeDraft, clearGoalDrafting, hasActiveDraft } from "./goal-drafting.ts";
+import { startGoalDrafting } from "./goal-draft-start.ts";
 import { formatCheckpointHealthReport, readSessionCheckpointHealth } from "./goal-session-health.ts";
 import type {
 	GoalCommandInvoker,
@@ -41,7 +42,7 @@ import type {
 	ViewSlice,
 } from "./goal-core-types.ts";
 import type { SettingsMenuCore } from "./goal-settings-menu.ts";
-import type { GoalDraftingCore } from "./goal-drafting.ts";
+import type { GoalDraftingCore } from "./goal-draft-start.ts";
 
 /** What the slash commands read and change. */
 type GoalCommandsCore = SettingsMenuCore &

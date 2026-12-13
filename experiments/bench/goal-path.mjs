@@ -7,7 +7,7 @@
  *   npm run bench:goal -- --cold  # compile every file, as on the first start after an install
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,5 +83,10 @@ if (process.argv[2] === "--child") {
 		const values = samples.map(s => s[key]).sort((a, b) => a - b);
 		out[key] = Math.round(values[Math.floor(runs / 2)] * 10) / 10;
 	}
+	// How many of our files, and how many KB, the loader read (jiti prints one line per file).
+	const debug = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--child"], { encoding: "utf8", cwd: tmpdir(), env: { ...process.env, JITI_DEBUG: "1" } });
+	const files = new Set([...(debug.stdout + debug.stderr).replace(/\x1b\[[0-9;]*m/g, "").matchAll(/\[cache\] \[(?:hit|miss)\] \S*?(extensions\/\S+\.ts)/g)].map(match => match[1]));
+	out.files = files.size;
+	out.kb = Math.round([...files].reduce((sum, file) => sum + statSync(path.join(root, file)).size, 0) / 1024);
 	console.log(`goal path (${cold ? "cold jiti cache" : "warm"}, p50 of ${runs} fresh processes, ms): ${JSON.stringify(out)}`);
 }
