@@ -7,7 +7,7 @@ import http from 'node:http';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager,defineTool} from '@earendil-works/pi-coding-agent';
-import {Type} from '@earendil-works/pi-ai';
+import {Type} from 'typebox';
 import goalExtension from './eager-goal-extension.ts';
 import {hasActiveDraft} from '../../extensions/goal-drafting.ts';
 
@@ -97,7 +97,7 @@ try{
  if(!lifecycle)assert.equal(fs.readFileSync(path.join(cwd,'report.txt'),'utf8'),'section 1\n');
  assert.deepEqual(errors,[]);
  const execution=requests.filter(r=>r.phase==='execution');
- for(const request of execution){assert.ok(request.system.includes('expert coding assistant'));assert.ok(request.system.includes('create_goal'));assert.ok(request.tools.includes('update_goal'));}
+ for(const request of execution){assert.ok(request.system.includes('coding assistant'));assert.ok(request.system.includes('create_goal'));assert.ok(request.tools.includes('update_goal'));}
  assert.equal(nativePromptPreparation,true);
  for(const request of execution)assert.ok(request.system.includes(externalGuard),'native prompt preparation preserves another extension instruction');
  assert.equal(new Set(execution.map(r=>r.hash)).size,1,'initial and subsequent executor system prefixes match');

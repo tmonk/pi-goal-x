@@ -18,6 +18,7 @@ async function builtShell() {
 		"@earendil-works/pi-ai": await import("@earendil-works/pi-ai"),
 		"@earendil-works/pi-coding-agent": await import("@earendil-works/pi-coding-agent"),
 		"@earendil-works/pi-tui": await import("@earendil-works/pi-tui"),
+		typebox: await import("typebox"),
 	};
 	return (await import(path.join(out, "shell.js"))).default as typeof sourceShell;
 }

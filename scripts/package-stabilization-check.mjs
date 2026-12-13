@@ -52,7 +52,7 @@ try {
   const result=await loadExtensions([${JSON.stringify(entry)}],${JSON.stringify(project)});
   console.log(JSON.stringify({errors:result.errors,tools:[...result.extensions[0].tools.keys()].length,events:result.extensions[0].handlers.size,dist:Object.keys(globalThis[Symbol.for('pi-goal-x.host')]??{}).length}));
  `],project);
- assert.deepEqual(JSON.parse(loaded.trim().split('\n').at(-1)),{errors:[],tools:7,events:18,dist:3});
+ assert.deepEqual(JSON.parse(loaded.trim().split('\n').at(-1)),{errors:[],tools:7,events:18,dist:4});
  const files=['support','goal-audit-lifecycle.test.ts','goal-drafting.test.ts','goal-update-goal.test.ts','goal-task-count.test.ts','goal-context-usage.test.ts','goal-keyboard-focus.test.ts'];
  mkdirSync(path.join(artifact,'tests'));
  for(const file of files)cpSync(path.join(root,'tests',file),path.join(artifact,'tests',file),{recursive:true});

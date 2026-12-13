@@ -590,7 +590,7 @@ test("questionnaire submit, text cancellation and paging hints match remapped ke
 	try {
 		let component: { render(width: number): string[]; handleInput(data: string): void } | undefined;
 		h.ctx.ui.custom = (factory => new Promise(resolve => {
-			component = factory(createMockTUI({ terminalRows: 32 }).tui, createMockTheme(), getKeybindings() as never, resolve) as typeof component;
+			component = factory(createMockTUI({ terminalRows: 32 }).tui, createMockTheme(), getKeybindings() as never, resolve) as unknown as typeof component;
 		})) as typeof h.ctx.ui.custom;
 		const question = { id: "one", question: "First?", options: ["Yes"], allowCustom: false };
 		const result = runGoalQuestionnaire(h.ctx, [question, { ...question, id: "two", question: "Second?" }]);
@@ -617,7 +617,7 @@ test("letter-based dialog controls preserve answer text, cursor keys and native 
 		assert.equal(controls.cancelEditing(ESC), true);
 		let component: { render(width: number): string[]; handleInput(data: string): void } | undefined;
 		h.ctx.ui.custom = (factory => new Promise(resolve => {
-			component = factory(createMockTUI({ terminalRows: 32 }).tui, createMockTheme(), getKeybindings() as never, resolve) as typeof component;
+			component = factory(createMockTUI({ terminalRows: 32 }).tui, createMockTheme(), getKeybindings() as never, resolve) as unknown as typeof component;
 		})) as typeof h.ctx.ui.custom;
 		const result = runGoalQuestionnaire(h.ctx, [{ id: "first", question: "First answer?", options: [] }, { id: "second", question: "Second answer?", options: [] }]);
 		for (const letter of "qnp") component!.handleInput(letter);

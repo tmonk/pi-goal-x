@@ -1,6 +1,6 @@
 {
   "generatedAtCommit": "main",
-  "measuredAt": "2026-11-26",
+  "measuredAt": "2026-12-13",
   "fixtures": [
     {
       "fixture": "active-regular-10-tasks",
@@ -10,15 +10,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2946,
         "extensionAttributableChars": 10173,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2058,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 6086,
         "messageChars": 3347,
-        "totalSerializedChars": 15662,
-        "estimatedTokens": 3916
+        "totalSerializedChars": 15215,
+        "estimatedTokens": 3804
       },
       "semantic": {
         "objective": 1,
@@ -46,15 +46,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2801,
         "extensionAttributableChars": 10028,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1913,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 6086,
         "messageChars": 3202,
-        "totalSerializedChars": 15517,
-        "estimatedTokens": 3880
+        "totalSerializedChars": 15070,
+        "estimatedTokens": 3768
       },
       "semantic": {
         "objective": 1,
@@ -82,15 +82,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2350,
         "extensionAttributableChars": 9577,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1565,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 6086,
         "messageChars": 2750,
-        "totalSerializedChars": 15065,
-        "estimatedTokens": 3767
+        "totalSerializedChars": 14618,
+        "estimatedTokens": 3655
       },
       "semantic": {
         "objective": 1,
@@ -115,18 +115,18 @@
       "breakdown": {
         "sdkGuidanceChars": 1141,
         "hostToolSchemaChars": 2555,
-        "childRequestChars": 5348,
+        "childRequestChars": 5467,
         "extensionMessageChars": 681,
-        "extensionAttributableChars": 13256,
-        "baseSystemChars": 3671,
+        "extensionAttributableChars": 13375,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 0,
         "checkpointChars": 222,
         "historicalCheckpointChars": 148,
         "toolSchemaChars": 6086,
         "messageChars": 1080,
-        "totalSerializedChars": 13395,
-        "estimatedTokens": 3349
+        "totalSerializedChars": 12948,
+        "estimatedTokens": 3237
       },
       "semantic": {
         "objective": 0,
@@ -154,15 +154,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 1075,
         "extensionAttributableChars": 8302,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 322,
         "checkpointChars": 207,
         "historicalCheckpointChars": 138,
         "toolSchemaChars": 6086,
         "messageChars": 1475,
-        "totalSerializedChars": 13790,
-        "estimatedTokens": 3448
+        "totalSerializedChars": 13343,
+        "estimatedTokens": 3336
       },
       "semantic": {
         "objective": 1,
@@ -187,18 +187,18 @@
       "breakdown": {
         "sdkGuidanceChars": 1141,
         "hostToolSchemaChars": 2555,
-        "childRequestChars": 5352,
+        "childRequestChars": 5471,
         "extensionMessageChars": 705,
-        "extensionAttributableChars": 13284,
-        "baseSystemChars": 3671,
+        "extensionAttributableChars": 13403,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 0,
         "checkpointChars": 234,
         "historicalCheckpointChars": 156,
         "toolSchemaChars": 6086,
         "messageChars": 1104,
-        "totalSerializedChars": 13419,
-        "estimatedTokens": 3355
+        "totalSerializedChars": 12972,
+        "estimatedTokens": 3243
       },
       "semantic": {
         "objective": 0,
@@ -226,15 +226,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 3212,
         "extensionAttributableChars": 10439,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2280,
         "checkpointChars": 231,
         "historicalCheckpointChars": 154,
         "toolSchemaChars": 6086,
         "messageChars": 3613,
-        "totalSerializedChars": 15928,
-        "estimatedTokens": 3982
+        "totalSerializedChars": 15481,
+        "estimatedTokens": 3871
       },
       "semantic": {
         "objective": 1,
@@ -262,15 +262,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 4541,
         "extensionAttributableChars": 11768,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2063,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 6086,
         "messageChars": 4944,
-        "totalSerializedChars": 17259,
-        "estimatedTokens": 4315
+        "totalSerializedChars": 16812,
+        "estimatedTokens": 4203
       },
       "semantic": {
         "objective": 3,
@@ -298,15 +298,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 0,
         "extensionAttributableChars": 7227,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 0,
         "checkpointChars": 0,
         "historicalCheckpointChars": 0,
         "toolSchemaChars": 6086,
         "messageChars": 204,
-        "totalSerializedChars": 12519,
-        "estimatedTokens": 3130
+        "totalSerializedChars": 12072,
+        "estimatedTokens": 3018
       },
       "semantic": {
         "objective": 0,
@@ -334,15 +334,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 0,
         "extensionAttributableChars": 7227,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 0,
         "checkpointChars": 0,
         "historicalCheckpointChars": 0,
         "toolSchemaChars": 6086,
         "messageChars": 206,
-        "totalSerializedChars": 12521,
-        "estimatedTokens": 3131
+        "totalSerializedChars": 12074,
+        "estimatedTokens": 3019
       },
       "semantic": {
         "objective": 0,
@@ -370,15 +370,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2983,
         "extensionAttributableChars": 10210,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2065,
         "checkpointChars": 225,
         "historicalCheckpointChars": 150,
         "toolSchemaChars": 6086,
         "messageChars": 3384,
-        "totalSerializedChars": 15699,
-        "estimatedTokens": 3925
+        "totalSerializedChars": 15252,
+        "estimatedTokens": 3813
       },
       "semantic": {
         "objective": 1,
@@ -406,15 +406,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 1694,
         "extensionAttributableChars": 8921,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 875,
         "checkpointChars": 237,
         "historicalCheckpointChars": 158,
         "toolSchemaChars": 6086,
         "messageChars": 2094,
-        "totalSerializedChars": 14409,
-        "estimatedTokens": 3603
+        "totalSerializedChars": 13962,
+        "estimatedTokens": 3491
       },
       "semantic": {
         "objective": 1,
@@ -442,15 +442,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 3951,
         "extensionAttributableChars": 11178,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 3127,
         "checkpointChars": 228,
         "historicalCheckpointChars": 152,
         "toolSchemaChars": 6086,
         "messageChars": 4351,
-        "totalSerializedChars": 16666,
-        "estimatedTokens": 4167
+        "totalSerializedChars": 16219,
+        "estimatedTokens": 4055
       },
       "semantic": {
         "objective": 0,
@@ -478,15 +478,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2900,
         "extensionAttributableChars": 10127,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1988,
         "checkpointChars": 222,
         "historicalCheckpointChars": 148,
         "toolSchemaChars": 6086,
         "messageChars": 3301,
-        "totalSerializedChars": 15616,
-        "estimatedTokens": 3904
+        "totalSerializedChars": 15169,
+        "estimatedTokens": 3793
       },
       "semantic": {
         "objective": 1,
@@ -511,18 +511,18 @@
       "breakdown": {
         "sdkGuidanceChars": 1141,
         "hostToolSchemaChars": 2555,
-        "childRequestChars": 4528,
+        "childRequestChars": 4647,
         "extensionMessageChars": 2336,
-        "extensionAttributableChars": 14091,
-        "baseSystemChars": 3671,
+        "extensionAttributableChars": 14210,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1563,
         "checkpointChars": 204,
         "historicalCheckpointChars": 136,
         "toolSchemaChars": 6086,
         "messageChars": 2736,
-        "totalSerializedChars": 15051,
-        "estimatedTokens": 3763
+        "totalSerializedChars": 14604,
+        "estimatedTokens": 3651
       },
       "semantic": {
         "objective": 1,
@@ -550,15 +550,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 1317,
         "extensionAttributableChars": 8544,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 568,
         "checkpointChars": 204,
         "historicalCheckpointChars": 136,
         "toolSchemaChars": 6086,
         "messageChars": 1717,
-        "totalSerializedChars": 14032,
-        "estimatedTokens": 3508
+        "totalSerializedChars": 13585,
+        "estimatedTokens": 3397
       },
       "semantic": {
         "objective": 1,
@@ -586,15 +586,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2510,
         "extensionAttributableChars": 9737,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2180,
         "checkpointChars": 0,
         "historicalCheckpointChars": 0,
         "toolSchemaChars": 6086,
         "messageChars": 2781,
-        "totalSerializedChars": 15096,
-        "estimatedTokens": 3774
+        "totalSerializedChars": 14649,
+        "estimatedTokens": 3663
       },
       "semantic": {
         "objective": 1,
@@ -622,15 +622,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2886,
         "extensionAttributableChars": 10113,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 2092,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 6086,
         "messageChars": 3286,
-        "totalSerializedChars": 15601,
-        "estimatedTokens": 3901
+        "totalSerializedChars": 15154,
+        "estimatedTokens": 3789
       },
       "semantic": {
         "objective": 0,
@@ -658,15 +658,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 699,
         "extensionAttributableChars": 7926,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 384,
         "checkpointChars": 68,
         "historicalCheckpointChars": 0,
         "toolSchemaChars": 6086,
         "messageChars": 702,
-        "totalSerializedChars": 13017,
-        "estimatedTokens": 3255
+        "totalSerializedChars": 12570,
+        "estimatedTokens": 3143
       },
       "semantic": {
         "objective": 1,
@@ -694,15 +694,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2346,
         "extensionAttributableChars": 6901,
-        "baseSystemChars": 2904,
+        "baseSystemChars": 2457,
         "extensionSystemChars": 0,
         "goalStateChars": 1561,
         "checkpointChars": 210,
         "historicalCheckpointChars": 140,
         "toolSchemaChars": 4181,
         "messageChars": 2746,
-        "totalSerializedChars": 12389,
-        "estimatedTokens": 3098
+        "totalSerializedChars": 11942,
+        "estimatedTokens": 2986
       },
       "semantic": {
         "objective": 1,
@@ -730,15 +730,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 1065,
         "extensionAttributableChars": 8292,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 283,
         "checkpointChars": 222,
         "historicalCheckpointChars": 148,
         "toolSchemaChars": 6086,
         "messageChars": 1465,
-        "totalSerializedChars": 13780,
-        "estimatedTokens": 3445
+        "totalSerializedChars": 13333,
+        "estimatedTokens": 3334
       },
       "semantic": {
         "objective": 1,
@@ -766,15 +766,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2543,
         "extensionAttributableChars": 9770,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1638,
         "checkpointChars": 222,
         "historicalCheckpointChars": 148,
         "toolSchemaChars": 6086,
         "messageChars": 2944,
-        "totalSerializedChars": 15259,
-        "estimatedTokens": 3815
+        "totalSerializedChars": 14812,
+        "estimatedTokens": 3703
       },
       "semantic": {
         "objective": 1,
@@ -802,15 +802,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 2528,
         "extensionAttributableChars": 9755,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 1629,
         "checkpointChars": 219,
         "historicalCheckpointChars": 146,
         "toolSchemaChars": 6086,
         "messageChars": 2929,
-        "totalSerializedChars": 15244,
-        "estimatedTokens": 3811
+        "totalSerializedChars": 14797,
+        "estimatedTokens": 3700
       },
       "semantic": {
         "objective": 1,
@@ -838,15 +838,15 @@
         "childRequestChars": 0,
         "extensionMessageChars": 474,
         "extensionAttributableChars": 7701,
-        "baseSystemChars": 3671,
+        "baseSystemChars": 3224,
         "extensionSystemChars": 0,
         "goalStateChars": 374,
         "checkpointChars": 0,
         "historicalCheckpointChars": 0,
         "toolSchemaChars": 6086,
         "messageChars": 535,
-        "totalSerializedChars": 12850,
-        "estimatedTokens": 3213
+        "totalSerializedChars": 12403,
+        "estimatedTokens": 3101
       },
       "semantic": {
         "objective": 0,
@@ -868,10 +868,10 @@
     }
   ],
   "totals": {
-    "totalSerializedChars": 349784,
-    "estimatedTokens": 87455,
-    "childRequestChars": 15228,
-    "combinedSerializedChars": 365012,
-    "extensionAttributableChars": 234547
+    "totalSerializedChars": 339056,
+    "estimatedTokens": 84773,
+    "childRequestChars": 15585,
+    "combinedSerializedChars": 354641,
+    "extensionAttributableChars": 234904
   }
 }

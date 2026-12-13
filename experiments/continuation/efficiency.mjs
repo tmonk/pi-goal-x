@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager,defineTool} from '@earendil-works/pi-coding-agent';
-import {Type} from '@earendil-works/pi-ai';
+import {Type} from 'typebox';
 import {output,roots,repository,prepare} from './prepare.mjs';
 import {piVersion} from '../../scripts/pi-host.mjs';
 const shellOf=root=>{const shell=path.join(root,'extensions/goal-shell.ts');return fs.existsSync(shell)?shell:path.join(root,'extensions/goal.ts')};

@@ -4,7 +4,7 @@
  * behind the tools. The tool files add `execute` to these.
  */
 
-import { StringEnum, Type, type TSchema } from "@earendil-works/pi-ai";
+import { Type, type TSchema } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import type { renderGoalResult as RenderGoalResultFunction } from "./goal-render.ts";
@@ -15,6 +15,11 @@ import {
 	UPDATE_GOAL_TASK_TOOL_NAME,
 	truncateText,
 } from "./goal-startup.ts";
+
+/** A string enum as `{ type: "string", enum }`, which providers that reject `anyOf`/`const` accept. Same schema Pi's own `StringEnum` makes. */
+function StringEnum<T extends readonly string[]>(values: T, options?: { description?: string }) {
+	return Type.Unsafe<T[number]>({ type: "string", enum: values, ...(options?.description ? { description: options.description } : {}) });
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 

@@ -10,6 +10,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Changed
 
+- Tests and the dev dependency now run on Pi 1.10.0 (was 1.4.0); the peer range is unchanged (`>=1.4.0 <2.0.0`). Tool schemas now come from `typebox` (which Pi provides to extensions) with a local `StringEnum`, because Pi 1.10 no longer exports `Type` from `@earendil-works/pi-ai`. The schemas are byte for byte the same, so the request and the cache are unchanged. The compiled package now takes `typebox` from Pi too (one copy, as for the other Pi packages).
 - Tests that wait for lazily loaded dialogs and widgets now wait by the clock instead of by a fixed number of event-loop ticks, so they no longer fail on a slow or cold machine (they failed against Pi 1.10.0).
 
 ## [0.36.2] — 2026-12-13

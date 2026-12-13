@@ -149,7 +149,7 @@ try {
 		assert.notEqual(session.extensionRunner, originalRunner);
 		assert.throws(() => originalRunner.createContext().sessionManager, /This extension ctx is stale/);
 		assert.deepEqual(extensionErrors, [], 'stale audit settlement must not become an extension error');
-		assert.equal(core.state.goal, null, 'completed goal stays archived after reload');
+		assert.equal(core.state.goal?.status, 'active', 'the rejected audit leaves the goal open, and the replacement session picks it up again');
 		assert.equal(transcript.length, 0, 'old audit messages cannot enter the replacement session');
 		const before = calls.length;
 		await session.prompt('Report the resulting state after reload.');

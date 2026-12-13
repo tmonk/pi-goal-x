@@ -39,6 +39,9 @@ for(const supportsStrictMode of [undefined,false,true]) {
  assert.ok(byName.propose_goal_draft.parameters.properties.token_budget.anyOf.some(type=>type.type==='null'));
 }
 console.log('Responses compatibility: 3 real adapter payloads; no network requests sent (omitted strict remains an upstream concern).');
+// Pi's own parts of the system prompt change between versions. 1.10 adds a <model> section when the request is made,
+// and lists the tools in another order. Neither is ours, and the wire's tools are compared on their own below.
+const stable=text=>text.replace(/<model>\n[\s\S]*?<\/model>\n\n/,'').replace(/<tools>\n([\s\S]*?)\n<\/tools>/,(_,list)=>`<tools>\n${list.split('\n').sort().join('\n')}\n</tools>`);
 let count=0;
 try {
  for (const id of ['active-regular-no-tasks','current-contracted-task','tasks-disabled','guided-drafting-question']) {
@@ -60,8 +63,8 @@ try {
   assert.deepEqual(defs.filter(t=>expected.tools.some(x=>x.name===t.name)).map(t=>t.name).sort(),expected.tools.map(t=>t.name).sort());
   for(const tool of expected.tools){const wire=defs.find(t=>t.name===tool.name);assert.equal(wire.description,tool.description);assert.deepEqual(wire.parameters,JSON.parse(JSON.stringify(tool.schema)));}
   const sdkRoot=fs.realpathSync(path.resolve('node_modules/@earendil-works/pi-coding-agent'));
-  const actualSystem=payload.messages.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n').replaceAll(sdkRoot,'/sdk').replaceAll(cwd,'/fixture');
-  const expectedSystem=expected.baseSystem+expected.extensionSystem;
+  const actualSystem=stable(payload.messages.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n').replaceAll(sdkRoot,'/sdk').replaceAll(cwd,'/fixture'));
+  const expectedSystem=stable(expected.baseSystem+expected.extensionSystem);
   if(actualSystem!==expectedSystem){fs.writeFileSync(path.join(work,'actual.txt'),actualSystem);fs.writeFileSync(path.join(work,'expected.txt'),expectedSystem);}
   assert.equal(actualSystem,expectedSystem,`${id}: SDK system prompt matches capture (diff in ${work})`);
   assert.ok(payload.messages.some(m=>m.role==='user'));
@@ -87,7 +90,7 @@ try {
   if(id==='oracle-consultation')await runBlockerOracle({ctx,goal:scenario.goal,reason:'Missing dependency',attemptedActions:['Inspect configuration'],recentEvidence:'Dependency is absent',settings:{enabled:true,provider:'capture',model:'fixture',maxFailedAttemptsPerBlocker:2},createSession});
   else await runGoalCompletionAuditor({ctx,goal:scenario.goal,detailedSummary:'fixture',completionSummary:'Implemented and tested',warmContext:'Recent test evidence',createSession});
   assert.ok(payload,`${id}: isolated child provider payload captured`);
-  const actualSystem=payload.messages.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n').replaceAll(cwd,'/fixture');
+  const actualSystem=payload.messages.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n').replaceAll(cwd,'/fixture').replace(/<model>\n[\s\S]*?<\/model>\n\n/,'');
   assert.equal(actualSystem,expected.system,`${id}: isolated system matches`);
   assert.deepEqual(payload.tools.map(t=>t.function.name).sort(),expected.tools.map(t=>t.name).sort());
   assert.ok(JSON.stringify(payload.messages).includes(JSON.stringify(expected.messages[0].content).slice(1,-1)),`${id}: full child request matches`);

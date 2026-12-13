@@ -195,5 +195,5 @@ export function invokeCustomFactory(
  * Convenience: renders a component at a given width and returns the lines.
  */
 export function renderComponent(component: Component, width = 100): string[] {
-	return component.render(width);
+	return [...component.render(width)];
 }
