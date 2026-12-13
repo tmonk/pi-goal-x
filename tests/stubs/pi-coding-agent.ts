@@ -41,3 +41,9 @@ export class DefaultResourceLoader {
 export async function createAgentSession(): Promise<never> {
 	throw new Error("Real agent sessions are disabled in bundled tests; inject a session fixture.");
 }
+
+/** Plain markdown styling, so renders can be read without the real theme. */
+export function getMarkdownTheme() {
+	const plain = (text: string) => text;
+	return { heading: plain, link: plain, linkUrl: plain, code: plain, codeBlock: plain, codeBlockBorder: plain, quote: plain, quoteBorder: plain, hr: plain, listBullet: plain, bold: plain, italic: plain, strikethrough: plain, underline: plain };
+}

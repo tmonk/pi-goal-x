@@ -199,7 +199,7 @@ describe("five-tool handler integration", () => {
 			const result = await (update.execute as any)("u-1", { status: "complete" }, new AbortController().signal, undefined, h.ctx);
 			const text = result.content?.[0]?.text ?? "";
 			assert.ok(text.includes("Goal audit approved"), "approval report");
-			assert.ok(text.includes("<approved/>"), "auditor output included");
+			assert.ok(text.includes("All good") && !text.includes("<approved/>"), "auditor output included, without the verdict marker");
 			assert.equal(auditArgs.verificationSummary, undefined, "no paperwork field");
 			await h.handlers.get("turn_end")?.({ message: { role: "assistant", stopReason: "stop", usage: { input: 0, output: 0 } } }, h.ctx);
 			assert.equal(activeGoalFiles(f.cwd).length, 0, "archived at turn_end");

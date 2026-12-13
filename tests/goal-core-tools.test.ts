@@ -336,6 +336,7 @@ test("update_goal(complete) with a rejection keeps the goal open with feedback",
 		const result = await (update.execute as any)("update-2", { status: "complete" }, undefined, undefined, h.ctx);
 		const text = result.content?.[0]?.text ?? "";
 		assert.ok(text.includes("Goal audit rejected"), "rejection feedback returned");
+		assert.ok(text.includes("Missing requirement") && !text.includes("<disapproved/>"), "the verdict marker is not shown");
 		assert.equal(activeGoalFiles(f.cwd).length, 1, "goal stays open");
 		const events = ledgerEvents(f.cwd);
 		assert.ok(events.some((e) => e.type === "audit_result" && (e as any).verdict === "disapproved"), "disapproved audit recorded");

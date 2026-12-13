@@ -4,6 +4,14 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The completion auditor's report is now drawn as Markdown (bold, lists, tables, code) instead of raw text, and the closing `<approved/>` or `<disapproved/>` marker is no longer shown. The marker still decides the verdict, and the stored report is unchanged. Reported by @joyearnaud (#249).
+
+### Changed
+
+- Tests that wait for lazily loaded dialogs and widgets now wait by the clock instead of by a fixed number of event-loop ticks, so they no longer fail on a slow or cold machine (they failed against Pi 1.10.0).
+
 ## [0.36.2] — 2026-12-13
 
 Includes #239, #241, #242, #243, #244, #245 and #246.

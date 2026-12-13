@@ -192,6 +192,11 @@ export function skipAllSubtasks(task: GoalTask, now: string, reason: string): Go
 	};
 }
 
+/** The report without its closing verdict marker, which is for the parser and not for people. */
+export function auditorReportText(output: string): string {
+	return output.replace(/\s*<(?:dis)?approved\/>\s*$/, "");
+}
+
 export function buildCompletionReport(args: { detailedSummary: string; auditorReport?: string | null; auditSkippedReason?: string | null; taskSummary?: string | null }): string {
 	const auditSkipped = args.auditSkippedReason?.trim();
 	const auditorReport = args.auditorReport?.trim();

@@ -117,9 +117,11 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		} as unknown as ExtensionContext;
 	}
 
-	function answerDialog(result: unknown, attempts: number): void {
+	/** The dialog code loads on first use, which takes real time on a cold or slow machine, so wait by the clock and not by ticks. */
+	const DIALOG_WAIT_MS = 10_000;
+	function answerDialog(result: unknown, deadline: number): void {
 		const resolve = resolvePendingDialog;
-		if (!resolve && attempts > 0) { setImmediate(() => answerDialog(result, attempts - 1)); return; }
+		if (!resolve && Date.now() < deadline) { setTimeout(() => answerDialog(result, deadline), 1); return; }
 		resolvePendingDialog = null;
 		resolve?.(result);
 	}
@@ -148,11 +150,11 @@ export function createFakeHost(options: ExtensionHarnessOptions) {
 		hasDialog: () => resolvePendingDialog !== null,
 		/** Waits for the dialog to open: the dialog code loads on first use, so it is not there synchronously. */
 		async dialogOpened(): Promise<boolean> {
-			for (let i = 0; i < 100 && resolvePendingDialog === null; i++) await new Promise((resolve) => setImmediate(resolve));
+			for (const deadline = Date.now() + DIALOG_WAIT_MS; resolvePendingDialog === null && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 1));
 			return resolvePendingDialog !== null;
 		},
-		/** Answers the open dialog. The dialog code loads on first use, so wait a few ticks if it is not open yet. */
-		resolveDialog(result: unknown): void { answerDialog(result, 100); },
+		/** Answers the open dialog, waiting for it to open if it is still loading. */
+		resolveDialog(result: unknown): void { answerDialog(result, Date.now() + DIALOG_WAIT_MS); },
 		/** Sends a key to the extension's terminal-input handler, as pi does before the focused overlay. */
 		terminalInput: (data: string) => terminalInputHandler?.(data),
 	};

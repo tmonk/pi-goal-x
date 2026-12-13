@@ -24,8 +24,7 @@ for (const focused of [false, true]) test(`deferred widget render survives stale
 	}, { get(target, property) { if (stale) throw new Error(`stale context access: ${String(property)}`); return Reflect.get(target, property); } }) as unknown as ExtensionContext;
 	await core.focus.load(ctx);
 	core.updateUI(ctx);
-	await settle();
-	assert.ok(factories.length > 0);
+	await until(() => factories.length > 0);
 	const component = factories.at(-1)!({ requestRender() {}, terminal: { rows: 40, columns: 100 } }, { fg: (_: string, text: string) => text, bold: (text: string) => text });
 	core.updateUI(ctx);
 	core.view.clear(ctx);
@@ -40,15 +39,18 @@ for (const focused of [false, true]) test(`deferred widget render survives stale
 	const count = factories.length;
 	await core.focus.load(nextCtx);
 	core.updateUI(nextCtx);
-	await settle();
+	await until(() => factories.length > count);
 	assert.ok(factories.length > count, "replacement re-registers the widget");
 	assert.equal(core.state.goal?.id, nextGoal.id);
 	const nextComponent = factories.at(-1)!({requestRender() {}, terminal: {rows: 40, columns: 100}}, {fg: (_: string, text: string) => text, bold: (text: string) => text});
 	assert.match(nextComponent.render(100).join("\n"), /Replacement objective/);
 });
 
-// The widget code loads on first show, so the widget appears a few ticks after updateUI.
+// The widget code loads on first show, so the widget appears some time after updateUI: wait for it, not for a number of ticks.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+async function until(done: () => boolean): Promise<void> {
+	for (const deadline = Date.now() + 10_000; !done() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 1));
+}
 
 test("registered dashboard widget receives scroll keys and releases its reference", async t => {
 	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "goal-widget-scroll-"));
@@ -76,7 +78,7 @@ test("registered dashboard widget receives scroll keys and releases its referenc
 	} as unknown as ExtensionContext;
 	await core.focus.load(ctx);
 	core.updateUI(ctx);
-	await settle();
+	await until(() => core.view.widgetRef.current !== null && core.view.widgetRef.current !== undefined);
 	const component = core.view.widgetRef.current;
 	assert.ok(component, "setWidget factory must expose the live component to the input handler");
 	component.render(100);

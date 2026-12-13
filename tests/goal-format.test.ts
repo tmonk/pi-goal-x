@@ -1,6 +1,7 @@
 /** How goal messages and tool results read in the transcript. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { auditorReportText } from "../extensions/goal-policy.ts";
 import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "../extensions/goal-format.ts";
 import { createMockTheme } from "./support/tui-test-utils.ts";
 
@@ -39,6 +40,17 @@ test("audit events show their phase and their own text", () => {
 		assert.match(text(renderGoalAuditEvent({ content: "Details here.", details: { phase, goalId: "g" } }, { expanded: false }, theme)), new RegExp(`^${heading}\\nDetails here\\.$`));
 	}
 	assert.equal(text(renderGoalAuditEvent({}, { expanded: false }, theme)), "Goal audit started\nGoal audit started.");
+});
+
+test("an audit report is drawn as Markdown, without its verdict marker", () => {
+	const report = "**Verdict: met.**\n\n| Check | Result |\n|---|---|\n| tests | `pass` |";
+	assert.equal(auditorReportText(`${report}\n\n<approved/>\n`), report);
+	assert.equal(auditorReportText("No.\n<disapproved/>"), "No.");
+	assert.equal(auditorReportText("I would only emit <approved/> if it held."), "I would only emit <approved/> if it held.");
+	const shown = text(renderGoalAuditEvent({ content: report, details: { phase: "approved", goalId: "g" } }, { expanded: false }, theme));
+	assert.match(shown, /^Goal audit approved\nVerdict: met\./);
+	assert.doesNotMatch(shown, /\*\*|`|\|---/);
+	assert.match(shown, /│ tests/);
 });
 
 test("a goal tool result shows its heading, and the full reason only when expanded", () => {
