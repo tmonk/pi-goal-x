@@ -6,7 +6,7 @@ import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "../exte
 import { createMockTheme } from "./support/tui-test-utils.ts";
 
 const theme = createMockTheme();
-const text = (component: { render(width: number): string[] }) => component.render(200).map(line => line.trimEnd()).join("\n").trim();
+const text = (component: { render(width: number): readonly string[] }) => component.render(200).map(line => line.trimEnd()).join("\n").trim();
 
 test("a checkpoint is one quiet line until it is expanded", () => {
 	const details = { kind: "checkpoint", goalId: "g1", status: "active", objective: "Ship it" };

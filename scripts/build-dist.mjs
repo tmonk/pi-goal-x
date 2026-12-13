@@ -6,6 +6,7 @@
  *
  * pi's own packages are not bundled: the installer hands pi's copies to the
  * build output, so there is still one Text, one Type and one SessionManager.
+ * That includes `typebox`, which pi provides to extensions.
  */
 import { build } from "esbuild";
 import { rmSync } from "node:fs";
@@ -13,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const PI_PACKAGES = /^@earendil-works\//;
+const PI_PACKAGES = /^(@earendil-works\/|typebox$)/;
 
 const piFromHost = {
 	name: "pi-from-host",
@@ -21,7 +22,8 @@ const piFromHost = {
 		b.onResolve({ filter: PI_PACKAGES }, args => ({ path: args.path, namespace: "pi-host" }));
 		b.onLoad({ filter: /.*/, namespace: "pi-host" }, async args => {
 			const names = Object.keys(await import(args.path)).filter(name => name !== "default");
-			const lines = [`const m = globalThis[Symbol.for("pi-goal-x.host")][${JSON.stringify(args.path)}];`];
+			// `globalThis.Symbol`: typebox exports a `Symbol` builder, which would hide the global one here.
+			const lines = [`const m = globalThis[globalThis.Symbol.for("pi-goal-x.host")][${JSON.stringify(args.path)}];`];
 			for (const name of names) lines.push(`export const ${name} = m.${name};`);
 			return { contents: lines.join("\n"), loader: "js", resolveDir: root };
 		});

@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import * as ai from "@earendil-works/pi-ai";
 import * as agent from "@earendil-works/pi-coding-agent";
 import * as tui from "@earendil-works/pi-tui";
+import * as typebox from "typebox";
 
 /**
  * pi-goal entry. A published package has the extension compiled to plain
@@ -16,7 +17,7 @@ export default async function goalExtension(pi: ExtensionAPI, ...rest: unknown[]
 	if (fs.existsSync(built)) {
 		// pi's packages are handed to the compiled code, so it shares pi's own copies.
 		(globalThis as Record<symbol, unknown>)[Symbol.for("pi-goal-x.host")] = {
-			"@earendil-works/pi-ai": ai, "@earendil-works/pi-coding-agent": agent, "@earendil-works/pi-tui": tui,
+			"@earendil-works/pi-ai": ai, "@earendil-works/pi-coding-agent": agent, "@earendil-works/pi-tui": tui, typebox,
 		};
 		// The time in the address makes a reload pick up a new build.
 		shell = await import(`${built.href}?${fs.statSync(built).mtimeMs}`);
