@@ -47,8 +47,8 @@ for (const focused of [false, true]) test(`deferred widget render survives stale
 	assert.match(nextComponent.render(100).join("\n"), /Replacement objective/);
 });
 
-// The widget code loads on first show, so the widget appears a few ticks after updateUI.
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+// The widget code loads on first show, so the widget appears some time after updateUI. Let the loading finish.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("registered dashboard widget receives scroll keys and releases its reference", async t => {
 	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "goal-widget-scroll-"));

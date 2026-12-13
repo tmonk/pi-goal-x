@@ -1,6 +1,6 @@
 import { t } from "./i18n/index.ts";
-import { type Theme } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
+import { Container, Markdown, Text, type Component } from "@earendil-works/pi-tui";
 import { commandInstructions, type GoalCommands } from "./goal-controls.ts";
 import {
 	formatDuration,
@@ -168,15 +168,17 @@ export function renderGoalEvent(message: { details?: GoalEventDetails }, options
 	);
 }
 
-export function renderGoalAuditEvent(message: { content?: unknown; details?: GoalAuditEventDetails }, _options: { expanded: boolean }, theme: Theme): Text {
+/** An audit result is the auditor's own Markdown report, so it is drawn as Markdown. */
+export function renderGoalAuditEvent(message: { content?: unknown; details?: GoalAuditEventDetails }, _options: { expanded: boolean }, theme: Theme): Component {
 	const phase = message.details?.phase ?? "started";
 	const label = phase === "approved" ? t("Goal audit approved") : phase === "rejected" ? t("Goal audit rejected") : phase === "skipped" ? t("Goal audit skipped") : t("Goal audit started");
 	const content = typeof message.content === "string" ? message.content : t("{heading}.", { heading: label });
-	return new Text(
-		theme.fg("customMessageLabel", label) + "\n" + theme.fg("customMessageText", content),
-		0,
-		0,
-	);
+	const heading = theme.fg("customMessageLabel", label);
+	if (phase !== "approved" && phase !== "rejected") return new Text(heading + "\n" + theme.fg("customMessageText", content), 0, 0);
+	const body = new Container();
+	body.addChild(new Text(heading, 0, 0));
+	body.addChild(new Markdown(content, 0, 0, getMarkdownTheme(), { color: text => theme.fg("customMessageText", text) }));
+	return body;
 }
 
 export function goalEventMessageId(message: { customType?: string; details?: unknown; content?: unknown }): string | null {
