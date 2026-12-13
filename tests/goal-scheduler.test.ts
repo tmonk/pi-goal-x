@@ -9,7 +9,8 @@ import { writeActiveGoalFile, parseGoalFile } from "../extensions/storage/goal-f
 import { invalidateGoalSettingsCache } from "../extensions/settings/files.ts";
 import { loadGoalSettings } from "../extensions/settings/resolve.ts";
 import { newGoalScheduler, normalizeGoalScheduler, schedulerSummary } from "../extensions/goal-scheduler-state.ts";
-import { clearGoalDrafting, hasActiveDraft, startGoalDrafting } from "../extensions/goal-drafting.ts";
+import { clearGoalDrafting, hasActiveDraft } from "../extensions/goal-drafting.ts";
+import { startGoalDrafting } from "../extensions/goal-draft-start.ts";
 import { createExtensionHarness } from "./support/extension-harness.ts";
 import { writeProjectSettings, parseSettings } from "./support/settings.ts";
 

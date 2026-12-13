@@ -5,7 +5,6 @@ import { registerGoalEvents } from "./goal-events.ts";
 import { GOAL_EVENT_NAMES, type GoalEventName } from "./goal-startup.ts";
 import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-format.ts";
 import { createGoalCore, type GoalCore } from "./goal-state.ts";
-import { registerDraftingTools } from "./goal-drafting-tools.ts";
 import { lateRender } from "./goal-tool-defs.ts";
 import { goalTerminalInput } from "./goal-terminal-input.ts";
 
@@ -54,14 +53,15 @@ export function createGoalEngine(
 	const loadCommands = () => commandsReady ??= import("./goal-commands.ts").then(({ goalCommandInvoker }) => { runCommand = goalCommandInvoker(core); });
 	core.invokeGoalCommand = (id, args, ctx) => runCommand ? runCommand(id, args, ctx) : loadCommands().then(() => runCommand!(id, args, ctx));
 
-	// The drafting tools stay in: a proposal shows its call before it runs.
-	registerDraftingTools(core);
+	// A draft loads the tools before its first request (see loadTools), so the proposal shows its call in full.
 	let toolsReady: Promise<void> | undefined;
-	const loadTools = () => toolsReady ??= Promise.all([import("./goal-core-tools.ts"), import("./goal-task-tools.ts"), import("./goal-completion.ts")])
-		.then(([{ registerCoreTools }, { registerTaskTools }, { runGoalCompletionFlow }]) => {
+	const loadTools = () => toolsReady ??= Promise.all([import("./goal-core-tools.ts"), import("./goal-task-tools.ts"), import("./goal-completion.ts"), import("./goal-drafting-tools.ts")])
+		.then(([{ registerCoreTools }, { registerTaskTools }, { runGoalCompletionFlow }, { registerDraftingTools }]) => {
 			registerCoreTools(core, { runGoalCompletionFlow });
 			registerTaskTools(core);
+			registerDraftingTools(core);
 		});
+	core.loadTools = loadTools;
 
 	registerGoalEvents(core);
 	for (const name of GOAL_EVENT_NAMES) if (!handlers.has(name)) throw new Error(`No handler for ${name}.`);

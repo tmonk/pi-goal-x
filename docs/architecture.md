@@ -77,7 +77,8 @@ All files are in `extensions/`.
 | `goal-tool-inputs.ts` | Normalizes `update_goal` and task progress inputs |
 | `goal-startup.ts` | Tool names, the fixed tool list, work/progress classification |
 | `goal-drafting.ts` | Guided draft state, stored as `pi-goal-draft` session entries |
-| `goal-drafting-tools.ts` | `goal_questionnaire`, `propose_goal_draft`, goal creation and tweak from a draft |
+| `goal-draft-start.ts` | Starting a draft: the draft prompt, the choice when one is already active |
+| `goal-drafting-tools.ts` | `goal_questionnaire`, `propose_goal_draft`, goal creation and tweak from a draft. Loads with the other tools, when a draft starts or is restored |
 | `goal-commands.ts` | Command routing and handlers for the sixteen actions |
 | `goal-controls.ts` | Action ids, key actions, command and key settings |
 | `goal-settings-menu.ts` | The `/goal-settings` editor |
@@ -125,6 +126,7 @@ All files are in `extensions/`.
 | `goal-auditor-prompt.ts` | The auditor prompt |
 | `auditor-selector.ts` | Model and thinking-level choices for the auditor |
 | `goal-oracle.ts` | Opt-in, read-only blocker Oracle |
+| `goal-oracle-marker.ts` | The follow-up marker the Oracle arms; the event handlers read it without loading the Oracle |
 
 ### Ledger and storage
 

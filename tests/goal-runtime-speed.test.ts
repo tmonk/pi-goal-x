@@ -187,3 +187,16 @@ test("only the light shell loads at startup; the engine and its code load when u
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
 	assert.ok(bytes < 50_000, `${(bytes / 1024).toFixed(0)} KiB of source loads at startup (bound 49 KiB)`);
 });
+
+test("a session with a goal does not load the Oracle or the drafting code", () => {
+	const root = path.resolve(import.meta.dirname, "../extensions");
+	const loaded = startupFiles(path.join(root, "goal-engine.ts"));
+	const names = new Set([...loaded.keys()].map(file => path.relative(root, file)));
+	for (const lazy of ["goal-oracle.ts", "goal-update-flows.ts", "goal-drafting-tools.ts", "goal-draft-start.ts", path.join("prompts", "goal-draft-prompts.ts"), "goal-commands.ts", "goal-core-tools.ts", "goal-task-tools.ts"]) {
+		assert.ok(!names.has(lazy), `${lazy} loads with the engine; load it on first use`);
+	}
+	// Warm, jiti needs about 1ms per file and 0.05ms per KB; cold it is about 3ms per KB.
+	assert.ok(loaded.size <= 75, `${loaded.size} files load with the engine (bound 75)`);
+	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
+	assert.ok(bytes < 530_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 518 KiB)`);
+});

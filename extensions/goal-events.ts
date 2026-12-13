@@ -25,7 +25,7 @@ import { asRecord, nowIso, type AssistantMessageLike, type GoalRecord } from "./
 import { goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
 import { invalidateGoalPoolCache } from "./storage/goal-files.ts";
 import { checkpointTriggerPrompt } from "./prompts/goal-prompts.ts";
-import { consumeOracleFollowupMarker, hasPendingOracleAdviceForFocusedGoal } from "./goal-oracle.ts";
+import { consumeOracleFollowupMarker, hasPendingOracleAdviceForFocusedGoal } from "./goal-oracle-marker.ts";
 import { sharedLiveRetention } from "./goal-live-retention.ts";
 import { sharedRequestTrace } from "./goal-request-trace.ts";
 import { goalContextParts } from "./goal-context-parts.ts";
@@ -44,6 +44,7 @@ import type {
 	GoalRunControl,
 	GoalSessionHandles,
 	GoalToolProfile,
+	GoalToolLoader,
 	GoalUiRefresh,
 	HostSlice,
 	InterruptionSlice,
@@ -70,6 +71,7 @@ export type GoalEventsCore = GoalContextCore &
 	GoalRunControl &
 	GoalSessionHandles &
 	GoalToolProfile &
+	GoalToolLoader &
 	GoalUiRefresh &
 	HostSlice<"on" | "appendEntry" | "sendMessage"> &
 	StateSlice<"assignFocusedGoalId" | "cacheStats" | "goalWorkToolCalledThisTurn" | "hasExplicitSessionFocus" | "invalidate"> &
@@ -463,6 +465,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			if (ctx.hasUI) ctx.ui.setStatus("goal-interrupt", undefined);
 			if (core.controlWarnings?.length) ctx.ui.notify(t("Goal command settings were not applied: {warnings} Open /goal-settings controls to correct them.", { warnings: core.controlWarnings.join(" ") }), "warning");
 			rehydrateDraft(core, ctx);
+			if (hasActiveDraft(core)) await core.loadTools?.();
 			core.installGoalToolProfile(!loadGoalSettings(ctx.cwd).disableTasks);
 			syncTerminalInputPause(core, ctx);
 			// Ask resume questions only in the terminal. Over RPC, hasUI is also true,

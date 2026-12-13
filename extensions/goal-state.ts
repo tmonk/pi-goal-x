@@ -12,6 +12,7 @@ import type {
 	GoalRunControl,
 	GoalSessionHandles,
 	GoalToolProfile,
+	GoalToolLoader,
 	GoalUiRefresh,
 } from "./goal-core-types.ts";
 import { GoalFocus } from "./goal-focus.ts";
@@ -53,6 +54,7 @@ export interface GoalCore
 		GoalRunControl,
 		GoalContinuationControl,
 		GoalToolProfile,
+		GoalToolLoader,
 		GoalSessionHandles,
 		GoalAuditQueue,
 		GoalDependencies {

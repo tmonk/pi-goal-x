@@ -46,6 +46,11 @@ export interface GoalCommandInvoker {
 	invokeGoalCommand?: (id: GoalCommandId, args: string, ctx: ExtensionContext) => Promise<void>;
 }
 
+/** Loads the tools that are not loaded at start, the drafting tools too. A draft loads them before the agent can call one, so the call shows in full. */
+export interface GoalToolLoader {
+	loadTools?: () => Promise<void>;
+}
+
 /** Problems found while loading the controls settings, shown once at session start. */
 export interface GoalControlWarnings {
 	controlWarnings?: string[];
