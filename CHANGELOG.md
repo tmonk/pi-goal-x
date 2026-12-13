@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.36.2] — 2026-12-13
+
+Includes #239, #241, #242, #243, #244, #245 and #246.
+
 ### Changed
 
 - Starting pi with a goal is faster: the drafting tools, the draft prompts and the Oracle load only when a draft starts or is restored, or when the Oracle runs. The engine loads 75 files instead of 84 (519 KB instead of 594 KB); `session_start` with a goal takes about 68ms instead of 85ms once warm, and about 1.0s instead of 1.1s on the first start after an install. The request, the tools and the cache are unchanged.
@@ -11,13 +15,7 @@ All notable changes to pi-goal-x are documented here.
 ### Fixed
 
 - `pi -p "/goal <topic>"` (and `/goal-tweak`) no longer ends with a "ctx is stale" error and no goal. A one-shot run now waits for the draft turn to finish, and the proposal confirms itself because there is no user to ask.
-
-### Fixed
-
 - In print and JSON mode (`pi -p`), `set_goal_tasks` (and the draft and tweak confirmations) no longer end the run either. There is no auto-continue there, so the run stopped after the tool call. Interactive sessions are unchanged.
-
-### Fixed
-
 - In print and JSON mode (`pi -p`), `create_goal` no longer ends the run. There is no auto-continue there, so the run stopped with no output and the rest of the prompt was dropped. The model now carries on in the same turn. Interactive sessions are unchanged. Reported by @subashc2023 (#238).
 
 ## [0.36.1] — 2026-12-08
