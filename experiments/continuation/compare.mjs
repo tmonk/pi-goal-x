@@ -6,7 +6,7 @@ import http from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager,defineTool} from '@earendil-works/pi-coding-agent';
-import {Type} from '@earendil-works/pi-ai';
+import {Type} from 'typebox';
 import {output,roots} from './prepare.mjs';
 const shellOf=root=>{const shell=path.join(root,'extensions/goal-shell.ts');return fs.existsSync(shell)?shell:path.join(root,'extensions/goal.ts')};
 

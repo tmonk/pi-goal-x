@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createAgentSession,DefaultResourceLoader,ModelRuntime,SessionManager,SettingsManager,defineTool} from '@earendil-works/pi-coding-agent';
-import {Type} from '@earendil-works/pi-ai';
+import {Type} from 'typebox';
 import {output} from './prepare.mjs';
 import {piVersion} from '../../scripts/pi-host.mjs';
 

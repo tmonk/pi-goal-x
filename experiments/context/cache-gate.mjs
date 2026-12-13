@@ -23,9 +23,11 @@ try {
  execFileSync('tar',['-x','-C',baselineRoot],{input:archive});
  // Both trees use exactly the same fixtures, driver and installed SDK.
  for(const name of ['capture-context.mjs','fixtures.mjs','cache-report.mjs','cache-compare.mjs']) cpSync(path.join(root,'experiments/context',name),path.join(baselineRoot,'experiments/context',name));
+ // The installed SDK is the candidate's, so its lock is too: the baseline's own lock names an older Pi than the one it runs on.
+ for(const name of ['package.json','package-lock.json']) cpSync(path.join(root,name),path.join(baselineRoot,name));
  symlinkSync(path.join(root,'node_modules'),path.join(baselineRoot,'node_modules'),'dir');
  const baselineFile=path.join(output,'baseline.json');
- execFileSync(process.execPath,['--experimental-strip-types','experiments/context/cache-report.mjs',`--output=${baselineFile}`],{cwd:baselineRoot,maxBuffer:1024*1024});
+ execFileSync(process.execPath,['--experimental-strip-types','--import',fileURLToPath(new URL('./pi-ai-extension-view.mjs',import.meta.url)),'experiments/context/cache-report.mjs',`--output=${baselineFile}`],{cwd:baselineRoot,maxBuffer:1024*1024});
  const baseline=JSON.parse(readFileSync(baselineFile,'utf8'));
  baseline.source=ref;
  writeFileSync(baselineFile,JSON.stringify(baseline,null,2)+'\n');
