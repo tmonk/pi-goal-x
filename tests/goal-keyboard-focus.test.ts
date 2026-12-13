@@ -1,5 +1,9 @@
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+/** Lazily loaded code needs real time, not one tick: wait for the thing itself. */
+async function until(done: () => boolean): Promise<void> {
+	for (const deadline = Date.now() + 10_000; !done() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 1));
+	assert.ok(done(), "timed out waiting for the widget to show");
+}
 import test from "node:test";
 import assert from "node:assert/strict";
 import {TuiMainScreen} from "@earendil-works/pi-tui/dist/tui-main-screen.js";
@@ -28,12 +32,13 @@ for (const surface of ["dialog", "overlay", "foreign-editor"]) for (const mode o
 		h.ctx.abort = () => {aborts++;};
 		h.core.invokeGoalCommand = async () => {commands++;};
 		h.ctx.hasUI = true;
-		h.ctx.ui.setWidget = (_key: string, factory: any) => {if (typeof factory === "function") factory(tui, createMockTheme());};
+		let widgets = 0;
+		h.ctx.ui.setWidget = (_key: string, factory: any) => {if (typeof factory === "function") {factory(tui, createMockTheme()); widgets++;}};
 		h.ctx.ui.onTerminalInput = (listener: any) => tui.addInputListener(listener);
 		tui.addChild(editor); tui.setFocus(editor); tui.start();
 		await h.start();
 		h.core.focus.updateFocused({...h.core.state.goal!, autoContinue: true}, h.ctx);
-		await settle(); // the widget code loads on first show
+		await until(() => widgets > 0); // the widget code loads on first show
 		if (mode === "audit") {completion = h.call("update_goal", {status: "complete"}); await started.promise;}
 		if (mode === "wait") {
 			h.core.scheduler.begin(h.ctx);
@@ -72,8 +77,9 @@ for (const surface of ["dialog", "overlay", "foreign-editor"]) for (const mode o
 		}
 		assert.equal(h.core.state.goal?.status, "paused", "main editor keeps pause while a non-capturing overlay is visible");
 		passive.hide();
+		const shown = widgets;
 		h.core.view.clear(h.ctx); h.core.updateUI(h.ctx);
-		await settle();
+		await until(() => widgets > shown);
 		input("\x1b[84;6u");
 		assert.equal(h.core.view.isDashboardExpanded(), !expanded, "widget recreation keeps editor controls usable");
 	} finally {pending.resolve(rejected); await completion; await h.cleanup(); tui.stop();}
