@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.36.4] — 2026-12-14
+
+Includes #253, #254, #255, #257, #258, #259, #260, #261 and #262.
+
 ### Fixed
 
 - A task list that disappears under the same goal policy (every task removed, or tasks turned off) no longer restarts the retained goal blocks, which cost one full prompt. A line saying there is no task list is added instead.
