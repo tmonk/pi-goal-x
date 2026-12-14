@@ -2,14 +2,19 @@ import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const worker = fileURLToPath(new URL("../support/codemode-sdk-worker.mjs", import.meta.url));
 
 type Row = { request: number; toolsChanged: boolean; lostFrom: number | null };
-async function run(...args: string[]): Promise<Row[]> {
-	const { stdout } = await promisify(execFile)(process.execPath, ["--experimental-strip-types", worker, ...args], { timeout: 110000 });
-	return (JSON.parse(stdout.slice(stdout.indexOf("{"))) as { report: Row[] }).report;
+type Job = string[];
+
+// A worker process runs its share of the jobs one after another, so Pi's modules load once for all of them.
+async function runJobs(jobs: Job[]): Promise<Row[][]> {
+	if (!jobs.length) return [];
+	const { stdout } = await promisify(execFile)(process.execPath, ["--experimental-strip-types", worker, JSON.stringify(jobs)], { timeout: 110000, maxBuffer: 1 << 26 });
+	return (JSON.parse(stdout.slice(stdout.indexOf("["))) as Array<{ report: Row[] }>).map(entry => entry.report);
 }
 
 // Issue #187, second report: misses right after `codemode` calls. A second extension that
@@ -36,11 +41,26 @@ const cases: Array<{ name: string; args: string[] }> = [
 	{ name: "the same MCP server with `deferred` exposure", args: ["goal", "mcp-deferred"] },
 ];
 
-// Each case runs in its own process, so they run side by side.
-describe("codemode and the request prefix", { concurrency: true }, () => {
+const jobFor = (args: string[]): [Job, Job] => [args, ["plain", ...args.slice(1)]];
+const descriptionJobs: [Job, Job] = jobFor(["goal", "description"]);
+const allJobs = [...cases.flatMap(({ args }) => jobFor(args)), ...descriptionJobs];
+
+// Every run is a job; the jobs are dealt out to one worker process per core and all the workers run side by side.
+const results = new Map<string, Row[]>();
+async function runAll() {
+	const workers = Math.min(availableParallelism(), allJobs.length);
+	const shares: Job[][] = Array.from({ length: workers }, () => []);
+	allJobs.forEach((job, i) => shares[i % workers]!.push(job));
+	const done = await Promise.all(shares.map(runJobs));
+	shares.forEach((share, w) => share.forEach((job, i) => results.set(job.join(" "), done[w]![i]!)));
+}
+const ready = runAll();
+const rowsOf = async (args: string[]): Promise<Row[]> => { await ready; return results.get(args.join(" "))!; };
+
+describe("codemode and the request prefix", () => {
 	for (const { name, args } of cases) {
 		test(`real SDK, goal active then paused and resumed, with ${name}: we add no cache break`, { timeout: 120000 }, async () => {
-			const [report, plain] = await Promise.all([run(...args), run("plain", ...args.slice(1))]);
+			const [report, plain] = await Promise.all([rowsOf(jobFor(args)[0]), rowsOf(jobFor(args)[1])]);
 			assert.ok(report.length >= 9, `only ${report.length} requests`);
 			const changes = (rows: Row[]) => ({ tools: rows.filter(row => row.toolsChanged).map(row => row.request), lost: rows.filter(row => row.lostFrom !== null).map(row => row.request) });
 			assert.deepEqual(changes(report), changes(plain), "the goal run changes or loses history exactly where the same run without a goal does");
@@ -48,7 +68,7 @@ describe("codemode and the request prefix", { concurrency: true }, () => {
 	}
 
 	test("real SDK: a tool description rewritten after each call breaks the cache with or without a goal", { timeout: 120000 }, async () => {
-		const [withGoal, without] = await Promise.all([run("goal", "description"), run("plain", "description")]);
+		const [withGoal, without] = await Promise.all([rowsOf(descriptionJobs[0]), rowsOf(descriptionJobs[1])]);
 		assert.ok(without.some(row => row.toolsChanged), "the plain run shows the break, so it is not ours");
 		assert.ok(withGoal.some(row => row.toolsChanged));
 	});

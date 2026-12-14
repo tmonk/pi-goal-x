@@ -11,6 +11,7 @@ All notable changes to pi-goal-x are documented here.
 - Goal tool results keep a short summary of the goal (status, usage, a 200-character objective) instead of a copy of the whole record, which was about 22 KiB for a 50-task goal on every call and filled the session file. The goal itself is unchanged and still lives in its file. Reported by @caioniehues (#256).
 
 ### Changed
+- The end-to-end suite runs in 33 s instead of 45 s. The codemode cases share a few worker processes (13.8 s to 5.6 s), the Pi RPC tests wait for pi's own answer instead of sleeping, and the child-fork fixture no longer holds every request for 6.5 s (session safety 7.9 s to 4.6 s).
 
 - The cache and prompt-prefix tests are much cheaper per walk, so far more seeds run in less time. The real-SDK walks no longer sleep (they wait for the session's own timers to finish), keep their files in memory-backed storage, and run many seeds per process; the in-process provider walks are spread over all cores. The e2e prefix suite now runs 40 real-session walks (8 on each of five APIs, 45 steps) (the whole file, with its other workers, takes about 10 seconds instead of 23), and the provider walks run 32 seeds instead of 8. Test-only.
 - The cache tests now also run Pi's Codex provider over its real WebSocket against a local server that speaks the protocol (no network, account or credit), and a scripted completion auditor that runs multi-step tool loops on the OpenAI-style, Anthropic and Codex APIs. Both were clean, so nothing in the request changes.

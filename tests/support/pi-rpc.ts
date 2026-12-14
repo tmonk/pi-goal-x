@@ -120,6 +120,12 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 		child.stdin!.write(JSON.stringify({id, type: "prompt", message}) + "\n");
 		await wait(`response to ${message}`, () => events.some((e) => e.type === "response" && e.id === id));
 	};
+	/** A round trip to pi. Pi answers in order, so everything it did before this call has been seen when it returns. */
+	const sync = async () => {
+		const id = `y${nextId++}`;
+		child.stdin!.write(JSON.stringify({id, type: "get_state"}) + "\n");
+		await wait("pi to answer", () => events.some((e) => e.type === "response" && e.id === id));
+	};
 	const idle = async () => {
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		const id = `s${nextId++}`;
@@ -131,5 +137,5 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 	const goalFiles = (dir: "" | "archived" = "") => { try { return readdirSync(path.join(projectDir, ".pi", "goals", dir)).filter((n) => n.endsWith(".md") || n.endsWith(".json")); } catch { return []; } };
 	/** Text of the notifications since `from`. */
 	const said = (from = 0) => notifications.slice(from).map((n) => n.message).join("\n");
-	return {kill, workDir: work, send, wait, idle, notifications, dialogs, events, projectDir, goalFiles, said, requests: () => requests, requestBodies, stderr: () => stderr, readProject: (file: string) => readFileSync(path.join(projectDir, file), "utf8")};
+	return {kill, workDir: work, send, sync, wait, idle, notifications, dialogs, events, projectDir, goalFiles, said, requests: () => requests, requestBodies, stderr: () => stderr, readProject: (file: string) => readFileSync(path.join(projectDir, file), "utf8")};
 }

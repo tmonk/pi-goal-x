@@ -20,13 +20,12 @@ const goalOnDisk = (projectDir: string) => {
 	assert.ok(file, "an active goal file");
 	return parseGoalFile(path.join(dir, file))!;
 };
-const started = () => new Promise((resolve) => setTimeout(resolve, 800));
 const sessionFiles = (workDir: string) => { try { return readdirSync(path.join(workDir, "agent", "sessions"), {recursive: true}).filter((name) => String(name).endsWith(".jsonl")); } catch { return []; } };
 
 describe("real pi: restarts and provider errors", {concurrency: 3}, () => {
 	test("pi is stopped mid-goal and reopened with --continue: the goal is still there and resumes on /goal-resume", {timeout: 60000}, async (t) => {
 		const first = await startPi(t, {seed: seedOne(), args: []});
-		await started();
+		await first.sync();
 		await first.send("work on the goal");
 		await first.wait("the first model request", () => first.requests() >= 1);
 		await first.kill();
@@ -34,7 +33,7 @@ describe("real pi: restarts and provider errors", {concurrency: 3}, () => {
 		assert.equal(goalOnDisk(first.projectDir).status, "active", "the goal survived the stop");
 
 		const second = await startPi(t, {reuse: first.workDir, args: ["--continue"]});
-		await started();
+		await second.sync();
 		const before = second.notifications.length;
 		await second.send("/goal-status");
 		await second.wait("the status", () => second.notifications.length > before);
@@ -48,14 +47,14 @@ describe("real pi: restarts and provider errors", {concurrency: 3}, () => {
 	test("a tweak draft left open across a restart does not stop /goal-resume from running the goal", {timeout: 60000}, async (t) => {
 		const keepChatting = (d: {options?: string[]}) => d.options?.find((o) => /keep refining/i.test(o)) ?? d.options?.[0];
 		const first = await startPi(t, {seed: seedOne({autoContinue: false}), args: [], toolCalls: [{name: "propose_goal_draft", args: {objective: "First goal, revised"}}], choose: keepChatting});
-		await started();
+		await first.sync();
 		await first.send("/goal-tweak make it better");
 		await first.wait("the model told to keep refining", () => first.events.some((e) => e.type === "tool_execution_end" && e.toolName === "propose_goal_draft"));
-		await new Promise((resolve) => setTimeout(resolve, 500));
+		await first.idle();
 		await first.kill();
 
 		const second = await startPi(t, {reuse: first.workDir, args: ["--continue"]});
-		await started();
+		await second.sync();
 		const requestsBefore = second.requests();
 		await second.send("/goal-resume");
 		await second.wait("a model turn after /goal-resume", () => second.requests() > requestsBefore);
@@ -64,7 +63,7 @@ describe("real pi: restarts and provider errors", {concurrency: 3}, () => {
 
 	test("the provider fails once in the middle of a goal: the goal retries and carries on", {timeout: 60000}, async (t) => {
 		const pi = await startPi(t, {seed: seedOne(), toolCalls: [{status: 503}], settings: {}});
-		await started();
+		await pi.sync();
 		await pi.send("work on the goal");
 		await pi.wait("the retry notice", () => /Retrying the goal in \d+s/.test(pi.said()), 30000);
 		await pi.wait("a request after the failure", () => pi.requests() >= 2, 30000);
