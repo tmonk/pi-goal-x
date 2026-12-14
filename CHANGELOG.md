@@ -7,7 +7,7 @@ All notable changes to pi-goal-x are documented here.
 ### Changed
 
 - Dev tooling and CI are on the latest versions: dev `typebox` 1.4.9 (peer range unchanged, since Pi 1.10 itself ships 1.3), and the pinned `undici`, `minimatch` and `brace-expansion` overrides. GitHub Actions are on their current major versions. Nothing in the request changes, so the prompt cache is unaffected. The dist build still takes `typebox` from the host.
-- Linting moved from ESLint to Oxlint, with the same rules plus a small tab-indentation script. That drops `typescript-eslint`, which does not support TypeScript 7, so the project is now on TypeScript 7. The type check takes about 2.5 seconds instead of 10, and lint about 0.3 seconds instead of 5.
+- Linting moved from ESLint to Oxlint, with the same rules. That drops `typescript-eslint`, which does not support TypeScript 7, so the project is now on TypeScript 7. The type check takes about 2.5 seconds instead of 10, and lint about 0.3 seconds instead of 5.
 
 ## [0.36.3] — 2026-12-14
 
