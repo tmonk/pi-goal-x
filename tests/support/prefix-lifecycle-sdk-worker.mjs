@@ -12,7 +12,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
-import { settle } from './settle.mjs';
+import { settleIdle, trackShortTimers } from './settle.mjs';
 
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prefix-probe-'));
 fs.mkdirSync(path.join(cwd, '.pi'));
@@ -48,7 +48,8 @@ function anthropicReply(res, call) {
 	ev('message_stop', {});
 	res.end();
 }
-const quiet = () => settle(() => session, requests);
+const shortTimers = trackShortTimers();
+const quiet = () => settleIdle(() => session, requests, shortTimers);
 const read = ['read', { path: 'sample.txt' }];
 // The next requests answer with these tool calls, in order; after that the fake model just replies with text.
 let compactedAt = -1;
