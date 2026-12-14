@@ -12,6 +12,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Changed
 
+- The cache tests now also run Pi's Codex provider over its real WebSocket against a local server that speaks the protocol (no network, account or credit), and a scripted completion auditor that runs multi-step tool loops on the OpenAI-style, Anthropic and Codex APIs. Both were clean, so nothing in the request changes.
 - The cache tests now check every API Pi can send a request with against its caching rule: a prefix cache may drop the request-only last message, a continuation (Pi's Codex provider, pi-claude-bridge) must keep the whole request before. A new test fails when Pi adds an API, or starts sending a continuation id, that is not classified yet. A real-SDK walk runs the Codex provider against a local server and covers token-budget wrap-ups, stall notes and auditor-enabled sessions. Test-only; nothing in the request changes beyond the entry above.
 - Dev tooling and CI are on the latest versions: dev `typebox` 1.4.9 (peer range unchanged, since Pi 1.10 itself ships 1.3), and the pinned `undici`, `minimatch` and `brace-expansion` overrides. GitHub Actions are on their current major versions. Nothing in the request changes, so the prompt cache is unaffected. The dist build still takes `typebox` from the host.
 - Linting moved from ESLint to Oxlint, with the same rules. That drops `typescript-eslint`, which does not support TypeScript 7, so the project is now on TypeScript 7. The type check takes about 2.5 seconds instead of 10, and lint about 0.3 seconds instead of 5.
