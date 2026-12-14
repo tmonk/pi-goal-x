@@ -93,12 +93,12 @@ test("pausing, resuming and changing tasks never change the advertised tools", a
 
 // A provider that keeps everything it is sent (pi-claude-bridge) cannot take a request-only tail:
 // the next request lacks it, so the whole prompt is cached again (#213). Other providers can.
-for (const [provider, replays] of [[undefined, false], ["anthropic", false], ["claude-bridge", true]] as const) {
-	test(`requests keep a stable prefix on ${provider ?? "an unnamed provider"}${replays ? ", with nothing sent for one request only" : ""}`, async () => {
+for (const [provider, replays, api] of [[undefined, false, undefined], ["anthropic", false, undefined], ["claude-bridge", true, undefined], ["openai-codex", true, "openai-codex-responses"], ["openai", false, "openai-responses"]] as const) {
+	test(`requests keep a stable prefix on ${provider ?? "an unnamed provider"}${api ? ` (${api})` : ""}${replays ? ", with nothing sent for one request only" : ""}`, async () => {
 		const h = stabilizationHarness();
 		try {
 			await h.start();
-			if (provider) h.ctx.model = { provider, id: "sonnet" };
+			if (provider) h.ctx.model = { provider, id: "sonnet", ...(api ? { api } : {}) };
 			mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["maxAutonomousRuns"], value: 20 } });
 			mutateSettingsLayer({ scope: "project", cwd: h.cwd, mutation: { op: "set", path: ["showContextUsage"], value: true } });
 			h.core.focus.updateFocused({ ...h.core.state.goal!, tokenBudget: 1_000_000 }, h.ctx);
@@ -123,3 +123,34 @@ for (const [provider, replays] of [[undefined, false], ["anthropic", false], ["c
 		} finally { await h.cleanup?.(); }
 	});
 }
+
+// A provider that continues from the last request (Codex over WebSocket) breaks on any request-only
+// text, whatever the goal's state: pausing and resuming used to add a recency note at the end (#256).
+test("Codex requests have no request-only tail through pause, resume and a budget limit", async () => {
+	const h = stabilizationHarness();
+	try {
+		await h.start();
+		h.ctx.model = { provider: "openai-codex", id: "gpt", api: "openai-codex-responses" };
+		const base: any[] = [{ role: "user", content: "history", timestamp: 1 }];
+		let previous: any[] | undefined;
+		let n = 0;
+		const request = async () => {
+			n++;
+			const sent = (await h.event("context_with_system", { messages: base })).messages;
+			if (previous) assert.deepEqual(sent.slice(0, previous.length), previous, `a request must start with the one before (request ${n})`);
+			previous = sent;
+			base.push({ role: "assistant", content: "work", timestamp: base.length + 1 });
+		};
+		await request();
+		for (const status of ["paused", "active", "paused", "active"] as const) {
+			h.core.state.goal = { ...h.core.state.goal!, status };
+			await request();
+			await request();
+		}
+		h.core.state.goal = { ...h.core.state.goal!, status: "budget_limited", tokenBudget: 10 };
+		h.core.runtime.armPostBudgetReminder?.();
+		await request();
+		await request();
+		assert.match(JSON.stringify(previous), /TOKEN BUDGET REACHED/, "the wrap-up reminder was kept, not dropped");
+	} finally { await h.cleanup?.(); }
+});

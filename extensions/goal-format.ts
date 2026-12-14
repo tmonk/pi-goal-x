@@ -14,7 +14,7 @@ import { latestAuditorResultForGoal, latestAuditForGoal, latestEventsForGoal, ty
 import { extractGoalIdFromInjectedMessage } from "./goal-messages.ts";
 import {
 	asRecord,
-	cloneGoal,
+	summarizeGoal,
 	type GoalEventDetails,
 	type GoalEventKind,
 	type GoalMode,
@@ -90,7 +90,7 @@ export function detailedSummary(goal: GoalRecord | null, commands?: GoalCommands
 // ---------- entry / render helpers ----------
 
 export function goalDetails(goal: GoalRecord | null, resultDetail?: string): GoalStateEntry {
-	return { version: 3, goal: goal ? cloneGoal(goal) : null, ...(resultDetail ? { resultDetail } : {}) };
+	return { version: 3, goal: goal ? summarizeGoal(goal) : null, ...(resultDetail ? { resultDetail } : {}) };
 }
 
 /**

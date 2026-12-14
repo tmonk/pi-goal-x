@@ -70,9 +70,13 @@ export interface GoalRecord {
 	verificationContract?: string;
 }
 
+/** What a tool result keeps of a goal: enough to show its status line. Tasks, scheduler and evidence stay in the goal file. */
+export type GoalSummary = Pick<GoalRecord, "id" | "objective" | "status" | "autoContinue" | "sisyphus" | "usage" | "stopReason" | "revision" | "tokenBudget" | "currentTaskId">;
+
 export interface GoalStateEntry {
 	version: 3;
-	goal: GoalRecord | null;
+	/** Older sessions hold the whole record here. */
+	goal: GoalSummary | GoalRecord | null;
 	/** E7: expandable tool-result detail line (e.g. full pause reason). */
 	resultDetail?: string;
 }
@@ -174,6 +178,18 @@ function cloneGoalTask(task: GoalTask): GoalTask {
 	return {
 		...task,
 		subtasks: task.subtasks ? task.subtasks.map(cloneGoalTask) : undefined,
+	};
+}
+
+const SUMMARY_OBJECTIVE_CHARS = 200;
+
+export function summarizeGoal(goal: GoalRecord): GoalSummary {
+	const { id, objective, status, autoContinue, sisyphus, stopReason, revision, tokenBudget, currentTaskId } = goal;
+	return {
+		id, objective: objective.length > SUMMARY_OBJECTIVE_CHARS ? `${objective.slice(0, SUMMARY_OBJECTIVE_CHARS)}…` : objective,
+		status, autoContinue, sisyphus, usage: { ...goal.usage },
+		...(stopReason ? { stopReason } : {}), ...(revision !== undefined ? { revision } : {}),
+		...(tokenBudget !== undefined ? { tokenBudget } : {}), ...(currentTaskId ? { currentTaskId } : {}),
 	};
 }
 

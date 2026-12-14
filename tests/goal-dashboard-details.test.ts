@@ -110,3 +110,15 @@ describe("budget line in the widget", () => {
 		assert.equal(lines.join("\n").includes("Budget"), false);
 	});
 });
+
+describe("tool result details", () => {
+	it("keep the status line but not the task list", () => {
+		const goal = makeGoalRecord({ objective: "Big goal" });
+		goal.taskList = { blockCompletion: false, proposedAt: "2026-08-05T00:00:00.000Z", tasks: Array.from({ length: 50 }, (_, i) => ({ id: `t${i}`, title: `Task ${i} ${"x".repeat(100)}`, status: "pending" as const })) };
+		const details = goalDetails(goal);
+		assert.ok(JSON.stringify(details).length < 1_000, "details must stay small however many tasks the goal has");
+		assert.equal(details.goal?.status, goal.status);
+		const text = renderGoalResult({ content: [{ type: "text", text: "Goal updated." }], details }, undefined, theme).render(200).join("\n").trim();
+		assert.match(text, /^Goal running - Big goal$/);
+	});
+});
