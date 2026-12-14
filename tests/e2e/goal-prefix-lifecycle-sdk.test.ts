@@ -32,45 +32,36 @@ describe("prefix lifecycle with the real SDK", { concurrency: true }, () => {
 		assert.ok(result.moves <= 2, `the goal blocks moved ${result.moves} times`);
 	});
 
-	// Random walks: aborts, provider errors, steering, model switches, compaction, tree moves and restarts.
-	// Seed 9 also runs another extension that edits the newest message. Failures name the seed to replay with
-	// `node --experimental-strip-types tests/support/prefix-fuzz-sdk-worker.mjs <seed> 30` (add API=anthropic for the other mode).
-	// Each walk also runs against a mock of Anthropic's cache (tests/support/mock-anthropic-cache.mjs), which applies the
-	// real rules (breakpoints, 20-block lookback, minimum size, TTL); the worker checks that each request reads what the one before cached.
-	// The walks run side by side so the file stays inside the CI time limit for one check.
-	// The "codex" walks use Pi's Codex provider (openai-codex-responses) against a local server. Codex continues from the
-	// request before only while a request starts with the whole of it, so there every request must be kept in full (#256).
-	test("real SDK, random walks: every request starts with the one before, and the Anthropic cache model reads what was cached", { timeout: 150000 }, async () => {
-		const walks = [3, 7].flatMap(seed => [{ seed, api: "openai" }, { seed, api: "anthropic" }, { seed, api: "codex" }]);
-		const results = await Promise.all(walks.map(({ seed, api }) => run({ API: api }, support("prefix-fuzz-sdk-worker.mjs"), [String(seed), "30"])));
-		for (const [i, result] of results.entries()) {
-			assert.equal(result.passed, true, `seed ${walks[i]!.seed} on ${walks[i]!.api}`);
-			assert.equal(result.api, walks[i]!.api);
-			assert.ok(result.checked >= 5, `only ${result.checked} requests were compared`);
-		}
-	});
-
-	// Pi's real Codex WebSocket path, against a local server that speaks its protocol (tests/support/codex-ws-server.mjs):
-	// after the first request on a connection, Pi sends only new items with a previous_response_id, and only while the
-	// request starts with the whole request before plus its reply. The worker fails if Pi has to send everything again.
-	// The auditor is scripted: it reads, lists and runs a command, then gives a verdict, so each audit is a tool loop.
-	// Seeds 1 and 5 run audits. Nothing here calls a model or needs an account.
-	test("real SDK, Codex WebSocket: every request continues from the one before, in the goal session and in audits", { timeout: 150000 }, async () => {
-		const results = await Promise.all([1, 5].map(seed => run({ API: "codex-ws" }, support("prefix-fuzz-sdk-worker.mjs"), [String(seed), "45"])));
-		for (const result of results) {
-			assert.equal(result.passed, true);
-			assert.ok(result.continued >= 20, `only ${result.continued} requests continued over the socket`);
-			assert.ok(result.audits >= 1 && result.auditChecked >= 3, `${result.audits} audits, ${result.auditChecked} audit requests compared`);
-		}
-	});
-
-	test("real SDK, scripted auditor tool loops keep each request on OpenAI-style and Anthropic APIs", { timeout: 150000 }, async () => {
-		const results = await Promise.all(["openai", "anthropic"].map(api => run({ API: api }, support("prefix-fuzz-sdk-worker.mjs"), ["1", "45"])));
-		for (const result of results) {
-			assert.equal(result.passed, true);
-			assert.ok(result.audits >= 1 && result.auditChecked >= 3, `${result.audits} audits, ${result.auditChecked} audit requests compared`);
-		}
-	});
+	// Random walks: goals, pauses, tasks, tool loops, steering, aborts, provider errors, model switches, compaction, tree moves,
+	// restarts, token budgets, stall notes and completion audits, in real Pi sessions against local servers. No model, account or
+	// credit is used. Each API gets one process that walks all the seeds one after another (start-up is paid once, and the worker
+	// waits for the session to go quiet instead of sleeping), and the processes run side by side.
+	//
+	// What each walk checks, per request:
+	// - it starts with the one before, except after the few things that rewrite the history on purpose;
+	// - "anthropic" runs against a model of Anthropic's cache (tests/support/mock-anthropic-cache.mjs: breakpoints, 20-block
+	//   lookback, minimum size, TTL) and each request must read what the one before cached;
+	// - "openai", "google" also run the prefix cache models of OpenAI-style and Gemini;
+	// - "codex" is Pi's Codex provider over SSE and "codex-ws" over its real WebSocket, against a server that speaks its protocol
+	//   (tests/support/codex-ws-server.mjs). Codex continues only while a request starts with the whole request before plus its
+	//   reply, so there every request is kept in full, and Pi itself must not have to send the whole conversation again (#256);
+	// - the completion auditor is scripted (read, ls, bash, then a verdict), so each audit is a multi-step tool loop of its own.
+	//
+	// Scale up with PI_GOAL_FUZZ_SEEDS (e.g. "1-300") and PI_GOAL_FUZZ_STEPS. A failure names the seed and the operations so far;
+	// replay it with `API=<api> node --experimental-strip-types tests/support/prefix-fuzz-sdk-worker.mjs <seed> <steps>`.
+	const SEEDS = process.env.PI_GOAL_FUZZ_SEEDS ?? "1-8";
+	const STEPS = process.env.PI_GOAL_FUZZ_STEPS ?? "45";
+	const only = process.env.PI_GOAL_FUZZ_API;
+	for (const api of ["openai", "anthropic", "google", "codex", "codex-ws"].filter(name => !only || name === only)) {
+		test(`real SDK, random walks on ${api}: every request keeps the one before it, in the goal session and in audits`, { timeout: 280000 }, async () => {
+			const results = [await run({ API: api }, support("prefix-fuzz-sdk-worker.mjs"), [SEEDS, STEPS])].flat();
+			const sum = (key: string) => results.reduce((total, result) => total + (result[key] ?? 0), 0);
+			for (const result of results) { assert.equal(result.passed, true); assert.equal(result.api, api); }
+			assert.ok(sum("checked") >= results.length * 10, `only ${sum("checked")} requests were compared in ${results.length} walks`);
+			assert.ok(sum("audits") >= 1 && sum("auditChecked") >= 3, `${sum("audits")} audits, ${sum("auditChecked")} audit requests compared`);
+			if (api === "codex-ws") assert.ok(sum("continued") >= results.length * 10, `only ${sum("continued")} requests continued over the socket`);
+		});
+	}
 
 	test("real SDK, two sessions in one process keep their own prefixes", { timeout: 120000 }, async () => {
 		const result = await run({}, support("prefix-two-sessions-sdk-worker.mjs"), ["3"]);

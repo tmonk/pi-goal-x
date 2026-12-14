@@ -21,9 +21,12 @@ export { AnthropicCacheModel };
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+/** How many characters two strings share from the start. Whole chunks are compared natively, then the rest one by one. */
 function sharedLength(a, b) {
 	const limit = Math.min(a.length, b.length);
+	const chunk = 2048;
 	let i = 0;
+	while (i + chunk <= limit && a.startsWith(b.slice(i, i + chunk), i)) i += chunk;
 	while (i < limit && a.charCodeAt(i) === b.charCodeAt(i)) i++;
 	return i;
 }

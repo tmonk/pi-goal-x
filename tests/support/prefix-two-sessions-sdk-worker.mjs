@@ -10,7 +10,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
-import { settle } from './settle.mjs';
+import { settleIdle, trackShortTimers } from './settle.mjs';
 
 const seed = Number(process.argv[2] ?? 1);
 let a = seed >>> 0;
@@ -54,7 +54,8 @@ async function open(name, modelId) {
 const sessions = [await open('one', 'one')];
 // Quiet means neither session is busy and no request has arrived.
 const busy = { get isStreaming() { return sessions.some(s => s.session.isStreaming); }, get isCompacting() { return false; } };
-const quiet = () => settle(() => busy, requests);
+const shortTimers = trackShortTimers();
+const quiet = () => settleIdle(() => busy, requests, shortTimers);
 const log = [];
 for (let step = 0; step < 18; step++) {
 	if (step === 6) sessions.push(await open('two', 'two'));
