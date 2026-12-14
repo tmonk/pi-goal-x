@@ -63,6 +63,17 @@ describe("prefix lifecycle with the real SDK", { concurrency: true }, () => {
 		});
 	}
 
+	// Long walks cross the limit of twelve retained policy blocks, where the extension drops them all once on purpose. The walk
+	// only lets that happen when the extension itself reports a size-limit reset, so a break from any other cause still fails.
+	for (const api of ["openai", "codex-ws"].filter(name => !only || name === only)) {
+		test(`real SDK, a walk past the policy block limit on ${api}: the size-limit reset happens, once at a time, and nothing else breaks`, { timeout: 280000 }, async () => {
+			const results = [await run({ API: api }, support("prefix-fuzz-sdk-worker.mjs"), ["64", "50"])].flat();
+			for (const result of results) assert.equal(result.passed, true);
+			assert.ok(results.some(result => result.sizeResets >= 1), "no walk reached the size limit");
+			assert.ok(results.every(result => result.sizeResets <= 3), "the blocks were dropped too often");
+		});
+	}
+
 	test("real SDK, two sessions in one process keep their own prefixes", { timeout: 120000 }, async () => {
 		const result = await run({}, support("prefix-two-sessions-sdk-worker.mjs"), ["3"]);
 		assert.equal(result.passed, true);

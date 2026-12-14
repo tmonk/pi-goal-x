@@ -19,6 +19,7 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 import goalExtension from './eager-goal-extension.ts';
 import { settleIdle, trackShortTimers, until } from './settle.mjs';
 import { invalidateGoalSettingsCache } from '../../extensions/settings/files.ts';
+import { sharedLiveRetention } from '../../extensions/goal-live-retention.ts';
 import { startMockAnthropic, blocksOf } from './mock-anthropic-cache.mjs';
 import { PROVIDERS, atomsOf } from './provider-cache-models.mjs';
 
@@ -90,13 +91,16 @@ async function walk(seed, steps) {
 			{ type: 'response.output_text.delta', output_index: 0, item_id: item.id, content_index: 0, delta: text }, { type: 'response.output_item.done', output_index: 0, item },
 			{ type: 'response.completed', response: { ...response, output: [item] } }];
 	};
+	// How often the goal blocks were dropped so far, and why the last time. After twelve policy changes the extension drops them
+	// once on purpose (a size limit), which moves the prefix; the checks below allow that and nothing else.
+	const resetsNow = () => { const { count, last } = sharedLiveRetention().restartInfo(); return { count, last }; };
 	const openaiServer = http.createServer(async (req, res) => {
 		const chunks = []; for await (const chunk of req) chunks.push(chunk);
 		// Pi's Codex provider compresses what it sends.
 		const raw = Buffer.concat(chunks);
 		if (!raw.length) { res.writeHead(404); res.end(); return; }
 		const parsed = JSON.parse((req.headers['content-encoding'] === 'zstd' ? zlib.zstdDecompressSync(raw) : raw).toString());
-		requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
+		requests.push({ ...parsed, compaction: compacting, resets: resetsNow(), tags: [...pendingTags] });
 		pendingTags.clear();
 		if (behavior.hold) { const gate = behavior.hold; behavior.hold = null; await gate; }
 		if (behavior.failNext) { behavior.failNext--; res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'fixture failure' } })); return; }
@@ -124,7 +128,7 @@ async function walk(seed, steps) {
 	if (API === 'anthropic') {
 		// The mock applies Anthropic's cache rules and reports the cache numbers back in usage.
 		const mock = await startMockAnthropic({ onRequest: async (parsed) => {
-			requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
+			requests.push({ ...parsed, compaction: compacting, resets: resetsNow(), tags: [...pendingTags] });
 			pendingTags.clear();
 			if (behavior.hold) { const gate = behavior.hold; behavior.hold = null; await gate; }
 			if (behavior.failNext) { behavior.failNext--; return { fail: true }; }
@@ -152,7 +156,7 @@ async function walk(seed, steps) {
 			}
 			const full = rest.previous_response_id ? [...st.full, ...st.items, ...(rest.input ?? [])] : (rest.input ?? []);
 			st.count = (st.count ?? 0) + 1;
-			requests.push({ ...rest, input: full, previous: rest.previous_response_id ?? null, wireItems: (rest.input ?? []).length, conn: conn.id, onConn: st.count, compaction: compacting, tags: [...pendingTags] });
+			requests.push({ ...rest, input: full, previous: rest.previous_response_id ?? null, wireItems: (rest.input ?? []).length, conn: conn.id, onConn: st.count, compaction: compacting, resets: resetsNow(), tags: [...pendingTags] });
 			pendingTags.clear();
 			if (behavior.hold) { const gate = behavior.hold; behavior.hold = null; await gate; }
 			if (behavior.failNext) { behavior.failNext--; conn.send({ type: 'error', status: 500, error: { code: 'server_error', message: 'fixture failure' } }); return; }
@@ -290,15 +294,18 @@ async function walk(seed, steps) {
 		: API === 'google' ? googleView(r) : API === 'anthropic'
 		? { tools: JSON.stringify(strip(r.tools)), system: JSON.stringify(strip(r.system)), msgs: r.messages.map(m => JSON.stringify(strip(m))) }
 		: { tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) };
-	let prevAudit, auditChecked = 0, continued = 0, full = 0, prev, breaks = 0, checked = 0, lost = 0, lostWorst = 0, lostRequests = 0;
+	let sizeResets = 0, prevResets, prevAudit, auditChecked = 0, continued = 0, full = 0, prev, breaks = 0, checked = 0, lost = 0, lostWorst = 0, lostRequests = 0;
 	const usages = API === 'anthropic' ? cacheModel.requests : [];
 	let autoChecked = 0;
 	for (const [i, r] of requests.entries()) {
+		const sizeReset = prevResets !== undefined && r.resets.count > prevResets.count && /size limit/.test(r.resets.last ?? '');
+		prevResets = r.resets;
+		if (sizeReset) sizeResets++;
 		if (r.compaction) continue;
 		// Over the WebSocket every request after the first on a connection must continue from the one before it. Pi checks
 		// that the request starts with the whole request before plus its reply; if it does not, it sends everything again.
 		// (On seeds divisible by 3 another extension stamps the newest message on every request, which ends a continuation by itself.)
-		if (WS && seed % 3 !== 0 && !r.compaction && r.onConn > 1 && !r.tags.some(tag => WS_BREAKS.has(tag))) {
+		if (WS && seed % 3 !== 0 && !r.compaction && !sizeReset && r.onConn > 1 && !r.tags.some(tag => WS_BREAKS.has(tag))) {
 			assert.ok(r.previous, `seed ${seed} request ${i + 1} (tags ${r.tags.join(',') || 'none'}): sent the whole conversation again on a connection that was already open (${r.wireItems} items)\n${log.join(' ')}`);
 		}
 		if (WS && r.previous) continued++; else if (WS) full++;
@@ -318,7 +325,7 @@ async function walk(seed, steps) {
 		if (prev) {
 			let shared = 0;
 			while (shared < Math.min(prev.msgs.length, v.msgs.length) && prev.msgs[shared] === v.msgs[shared]) shared++;
-			const allowed = r.tags.some(tag => REWRITES.has(tag));
+			const allowed = sizeReset || r.tags.some(tag => REWRITES.has(tag));
 			const where = `seed ${seed} request ${i + 1} (tags ${r.tags.join(',') || 'none'})`;
 			if (!allowed) {
 				assert.equal(v.tools, prev.tools, `${where}: the tool list changed\n${log.join(' ')}`);
@@ -352,7 +359,7 @@ async function walk(seed, steps) {
 	}
 	if (process.env.DUMP && API === 'anthropic') for (const [i, r] of requests.entries()) { if (i > Number(process.env.DUMP)) break; console.error(`--- request ${i + 1} tags=${r.tags.join(',')} compaction=${r.compaction}`); blocksOf(r).forEach((b, j) => { if (j >= 9) console.error(j, b.control ? '[BP]' : '    ', b.text.slice(0, 110).replace(/\n/g, ' ')); }); }
 	if (process.env.SHOW) for (const u of usages) console.error(u.total, JSON.stringify(u.breakpoints), u.usage.cache_read_input_tokens, u.usage.cache_creation_input_tokens, u.usage.input_tokens);
-	const summary = { passed: true, api: API, autoChecked, auditChecked, continued, full, audits, lostTokens: lost, lostRequests, lostWorst, seed, requests: requests.length, checked, allowedBreaks: breaks, ops: log.map(x => x.split(":")[1]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) };
+	const summary = { passed: true, api: API, autoChecked, auditChecked, continued, full, audits, lostTokens: lost, lostRequests, lostWorst, seed, requests: requests.length, checked, sizeResets, allowedBreaks: breaks, ops: log.map(x => x.split(":")[1]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) };
 	await session.dispose?.();
 	server.closeAllConnections?.();
 	server.close();
