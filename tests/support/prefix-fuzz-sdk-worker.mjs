@@ -184,7 +184,7 @@ for (let step = 0; step < steps; step++) {
 			case 'settings': fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 3 + Math.floor(rand() * 10), disabled: true })); await delay(200); break;
 		}
 	} catch (error) {
-		if (!/Wait for|aborted|fixture failure|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step} (${action}): ${error?.stack ?? error}\n${log.join(' ')}`);
+		if (!/Wait for|aborted|fixture failure|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step} (${action}): ${error?.stack ?? error}\n${log.join(' ')}`, { cause: error });
 	}
 	await quiet();
 }

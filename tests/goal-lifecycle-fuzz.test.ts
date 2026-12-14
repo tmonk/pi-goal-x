@@ -227,7 +227,7 @@ async function walk(seed: number): Promise<void> {
 		await execute(ops, seed, log);
 	} catch (error) {
 		const small = await shrink(ops, seed);
-		throw new Error(`seed ${seed}: ${(error as Error)?.stack ?? error}\nshrunk to ${small.length} of ${ops.length} operations: ${small.map(op => op.t).join(" ")}\n${JSON.stringify(small)}`);
+		throw new Error(`seed ${seed}: ${(error as Error)?.stack ?? error}\nshrunk to ${small.length} of ${ops.length} operations: ${small.map(op => op.t).join(" ")}\n${JSON.stringify(small)}`, { cause: error });
 	}
 }
 

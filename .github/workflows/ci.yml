@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
       - name: Ranking updater tests
@@ -52,7 +52,7 @@ jobs:
           PI_GOAL_CI_LOG_DIR: ${{ runner.temp }}/pi-goal-validation
         run: node scripts/ci-checks.mjs --only lifecycle-cli --only context --only provider --only cache --only retention
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: checks
           path: ${{ runner.temp }}/pi-goal-validation/
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
         with:
@@ -74,7 +74,7 @@ jobs:
         name: Controls walkthrough in the Pi CLI
         run: node experiments/controls/cli-walkthrough.mjs
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: controls
           path: experiments/runs/goal-controls/
@@ -90,7 +90,7 @@ jobs:
       matrix:
         shard: ['1/4', '2/4', '3/4', '4/4']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: setup
         uses: ./.github/actions/setup
       - if: steps.setup.outputs.run == 'true'
@@ -100,7 +100,7 @@ jobs:
         # A pull request runs the test files its changes can reach. Every push to main runs them all.
         run: node scripts/ci-checks.mjs --only tests --shard ${{ matrix.shard }} ${{ github.event_name == 'pull_request' && format('--affected {0}', env.CI_BASE_SHA) || '' }}
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tests-${{ strategy.job-index }}
           path: ${{ runner.temp }}/pi-goal-validation/

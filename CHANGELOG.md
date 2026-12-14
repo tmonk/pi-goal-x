@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Dev tooling and CI are on the latest versions: ESLint 10, `@eslint/js` 10, `globals` 17, `typescript-eslint` 8.75, dev `typebox` 1.4.9 (peer range unchanged, since Pi 1.10 itself ships 1.3), and the pinned `undici`, `minimatch` and `brace-expansion` overrides. GitHub Actions are on their current major versions. TypeScript stays on 6.0 because `typescript-eslint` does not support 7 yet. Nothing in the request changes, so the prompt cache is unaffected. The dist build still takes `typebox` from the host.
+
 ## [0.36.3] — 2026-12-14
 
 Includes #250 and #251.

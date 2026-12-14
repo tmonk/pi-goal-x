@@ -390,6 +390,6 @@ export function runWalk(provider: ProviderName, seed: number, steps: number): vo
 	} catch (error) {
 		const small = shrink(ops, { provider, seed });
 		const replay = `replay: FUZZ_PROVIDER=${provider} FUZZ_FROM=${seed} FUZZ_TO=${seed} FUZZ_STEPS=${steps}`;
-		throw new Error(`${(error as Error).message}\n${replay}\nshrunk to ${small.length} of ${ops.length} operations: ${small.map(op => op.t).join(" ")}\n${JSON.stringify(small)}`);
+		throw new Error(`${(error as Error).message}\n${replay}\nshrunk to ${small.length} of ${ops.length} operations: ${small.map(op => op.t).join(" ")}\n${JSON.stringify(small)}`, { cause: error });
 	}
 }

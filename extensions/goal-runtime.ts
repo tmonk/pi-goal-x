@@ -91,7 +91,7 @@ export class GoalRuntime {
 		const goalId = goal.id;
 		if (!force && this.continuationPendingFor(goalId)) return;
 		this.clearContinuationTimer();
-		let delay = CONTINUATION_IDLE_RETRY_MS;
+		let delay: number;
 		try {
 			delay = ctx.isIdle() && !ctx.hasPendingMessages() ? 0 : CONTINUATION_IDLE_RETRY_MS;
 		} catch {
