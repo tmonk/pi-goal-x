@@ -319,7 +319,7 @@ export function loadLedgerState(ctx: GoalLedgerContext): LedgerStateReadResult {
 		};
 	}
 	const cp = readLedgerCheckpointFile(filePath);
-	let size = 0;
+	let size: number;
 	try {
 		size = fs.statSync(filePath).size;
 	} catch {

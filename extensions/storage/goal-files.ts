@@ -287,7 +287,7 @@ async function scanActiveGoalFilesAsync(ctx: GoalFileContext, root: string): Pro
  * external add or remove). Otherwise scan every file and write a new snapshot.
  */
 function readPoolWithSnapshotSync(ctx: GoalFileContext, root: string): Map<string, GoalRecord> {
-	let rootStat: fs.Stats | null = null;
+	let rootStat: fs.Stats | null;
 	try {
 		rootStat = fs.lstatSync(root);
 	} catch {
@@ -305,7 +305,7 @@ function readPoolWithSnapshotSync(ctx: GoalFileContext, root: string): Map<strin
 }
 
 async function readPoolWithSnapshotAsync(ctx: GoalFileContext, root: string): Promise<Map<string, GoalRecord>> {
-	let rootStat: fs.Stats | null = null;
+	let rootStat: fs.Stats | null;
 	try {
 		rootStat = await fs.promises.lstat(root);
 	} catch {

@@ -74,7 +74,7 @@ export function writeLedgerCheckpointAtomic(filePath: string, cp: LedgerCheckpoi
 export function readLedgerCheckpointFile(filePath: string): LedgerCheckpoint | null {
 	const cached = checkpointCache.get(filePath);
 	if (cached !== undefined) return cached;
-	let cp: LedgerCheckpoint | null = null;
+	let cp: LedgerCheckpoint | null;
 	try {
 		const raw = fs.readFileSync(checkpointPathFor(filePath), "utf8");
 		cp = checkpointFromJson(JSON.parse(raw));

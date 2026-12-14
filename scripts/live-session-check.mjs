@@ -44,7 +44,7 @@ const server = createServer((req, res) => {
 	let body = "";
 	req.on("data", (chunk) => (body += chunk));
 	req.on("end", () => {
-		let parsed = {};
+		let parsed;
 		try { parsed = JSON.parse(body); } catch { parsed = {}; }
 		const toolNames = (parsed.tools ?? []).map((t) => t.function?.name).filter(Boolean);
 		const systemText = JSON.stringify(parsed.messages?.[0] ?? {});
@@ -214,7 +214,7 @@ milestones.auditRan = seen.audit > 0;
 // ── On-disk evidence ────────────────────────────────────────────────────────
 const goalDir = path.join(projectDir, ".pi", "goals");
 const activeFiles = readdirSync(goalDir).filter((f) => f.endsWith(".json") || f.endsWith(".md"));
-let archived = [];
+let archived;
 try { archived = readdirSync(path.join(goalDir, "archived")); } catch { archived = []; }
 let goalRecord = null;
 for (const file of activeFiles) {

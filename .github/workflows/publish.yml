@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
@@ -69,7 +69,7 @@ jobs:
           sha=$(git rev-parse HEAD)
           passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "validate" and .conclusion == "success")] | length')
           if [ "$passed" -gt 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; echo "CI passed on $sha."; else echo "No passing CI run on $sha; running the checks here."; fi
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -95,7 +95,7 @@ jobs:
       - run: npm run bench:gate:naf
       - name: Download release ranking
         if: env.DRY_RUN != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.ranking.outputs.artifact_id }}
           path: assets
@@ -121,7 +121,7 @@ jobs:
           PI_GOAL_PACKAGE_TARBALL: ${{ env.TARBALL }}
           PI_GOAL_PACKAGE_EVIDENCE: ${{ runner.temp }}/release/stabilization
         run: node scripts/package-stabilization-check.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: npm-${{ env.RELEASE_TAG }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release/
@@ -197,7 +197,7 @@ jobs:
           fi
       - name: Save registry receipt
         if: env.DRY_RUN != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: registry-${{ env.RELEASE_TAG }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release/registry.json
@@ -216,7 +216,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -227,7 +227,7 @@ jobs:
           git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" origin/main
           git show "refs/tags/$RELEASE_TAG:package.json" > "$RUNNER_TEMP/release-package.json"
           node -e 'const p = require(process.env.RUNNER_TEMP + "/release-package.json"); if (p.name !== "pi-goal-x" || "v" + p.version !== process.env.RELEASE_TAG) process.exit(1)'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Test ranking updater
@@ -250,7 +250,7 @@ jobs:
       - name: Save release ranking for package
         id: ranking_artifact
         if: env.DRY_RUN != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ranking-${{ env.RELEASE_TAG }}-${{ github.run_attempt }}
           path: assets/ranking.json

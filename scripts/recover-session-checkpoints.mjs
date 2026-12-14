@@ -149,7 +149,7 @@ function recoverSession(inputPath, apply) {
 	try {
 		lstat = fs.lstatSync(absolute);
 	} catch (error) {
-		throw new Error(`cannot stat ${absolute}: ${error instanceof Error ? error.message : String(error)}`);
+		throw new Error(`cannot stat ${absolute}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 	}
 	if (lstat.isSymbolicLink()) {
 		throw new Error(`refusing symbolic link: ${absolute}`);

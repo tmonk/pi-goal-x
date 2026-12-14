@@ -73,7 +73,7 @@ for (let step = 0; step < 18; step++) {
 			queue.push(['update_goal_task', { task_id: 'a', status: 'complete', evidence: 'ok' }], read);
 			await s.session.prompt(`work on tasks ${step}`);
 		} else if (action === 'complete' && s.core.state.goal) { queue.push(['update_goal', { status: 'complete', completion_summary: 'done' }]); await s.session.prompt(`finish ${step}`); }
-	} catch (error) { if (!/Wait for|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step}: ${error?.stack ?? error}\n${log.join(' ')}`); }
+	} catch (error) { if (!/Wait for|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step}: ${error?.stack ?? error}\n${log.join(' ')}`, { cause: error }); }
 	await quiet();
 }
 await quiet();
