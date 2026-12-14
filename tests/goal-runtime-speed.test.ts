@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 
 import { createExtensionHarness } from "./support/extension-harness.ts";
 import { createGoal, goalFocusDetails } from "../extensions/goal-record.ts";
@@ -155,20 +154,13 @@ function startupFiles(entry: string): Map<string, number> {
 		if (seen.has(file)) return;
 		const text = readFileSync(file, "utf8");
 		seen.set(file, text.length);
-		const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-		for (const statement of source.statements) {
-			let specifier: string | undefined;
-			if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
-				if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-				specifier = statement.moduleSpecifier.text;
-				if (ts.isImportDeclaration(statement)) {
-					const clause = statement.importClause;
-					const named = clause?.namedBindings;
-					const onlyTypes = clause?.isTypeOnly === true
-						|| (clause !== undefined && !clause.name && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every(element => element.isTypeOnly));
-					if (onlyTypes) continue;
-				} else if (statement.isTypeOnly) continue;
-			}
+		// Top-level `import ... from "x"`, `import "x"` and `export ... from "x"` statements.
+		for (const match of text.matchAll(/^(?:import|export)\s+(type\s+)?([^;]*?)\s*\bfrom\s*["']([^"']+)["']|^import\s+["']([^"']+)["']/gm)) {
+			const [, typeKeyword, clause = "", fromSpecifier, bareSpecifier] = match;
+			if (typeKeyword) continue;
+			const names = /^\{([^}]*)\}$/.exec(clause.trim())?.[1]?.split(",").map(item => item.trim()).filter(Boolean);
+			if (names?.length && names.every(name => name.startsWith("type "))) continue;
+			const specifier = fromSpecifier ?? bareSpecifier;
 			if (specifier?.startsWith(".")) visit(path.resolve(path.dirname(file), specifier));
 		}
 	};

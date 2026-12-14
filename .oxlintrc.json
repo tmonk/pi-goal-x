@@ -1,0 +1,19 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript"],
+	"categories": { "correctness": "error" },
+	"env": { "node": true, "es2022": true },
+	"ignorePatterns": ["node_modules/**", "dist/**", "experiments/**", "specs/**", "docs/**", ".pi/**"],
+	"rules": {
+		"no-unused-vars": "off",
+		"no-regex-spaces": "off",
+		"no-unused-expressions": "off",
+		"no-empty": ["error", { "allowEmptyCatch": true }],
+		"eqeqeq": ["error", "always", { "null": "ignore" }],
+		"typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }]
+	},
+	"overrides": [
+		{ "files": ["extensions/**/*.ts"], "rules": { "typescript/no-explicit-any": "error" } },
+		{ "files": ["**/*.mjs"], "rules": { "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }] } }
+	]
+}
