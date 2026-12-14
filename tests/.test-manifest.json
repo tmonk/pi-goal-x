@@ -18,6 +18,7 @@
     "./tests/goal-cache-lifecycle.test.ts",
     "./tests/goal-cache-provider-fuzz.test.ts",
     "./tests/goal-cache-regression.test.ts",
+    "./tests/goal-cache-rules.test.ts",
     "./tests/goal-cache-simulation.test.ts",
     "./tests/goal-cache-stats.test.ts",
     "./tests/goal-command-palette.test.ts",

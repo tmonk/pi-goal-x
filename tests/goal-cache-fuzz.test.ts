@@ -47,7 +47,7 @@ function anchorsOf(messages: any[], stableLength: number): Array<[string, number
 	return out;
 }
 
-const EXPECTED_RESTARTS = /size limit|task list was removed/;
+const EXPECTED_RESTARTS = /size limit/;
 
 function runWalk(seed: number): void {
 	const rand = random(seed);

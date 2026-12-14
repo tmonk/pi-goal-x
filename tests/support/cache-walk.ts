@@ -201,7 +201,7 @@ export function execute(ops: Op[], { provider, seed, log = [] }: WalkOptions): v
 		if (previous && expectedPrefix) {
 			assert.ok(sharedPrefix(previous.stableAtoms, atoms) === previous.stableAtoms.length, `${tag}: the prompt no longer starts with the stable part of the previous one (matches ${sharedPrefix(previous.stableAtoms, atoms)} of ${previous.stableAtoms.length}): ${atoms[sharedPrefix(previous.stableAtoms, atoms)]?.slice(0, 120)} | was ${previous.stableAtoms[sharedPrefix(previous.stableAtoms, atoms)]?.slice(0, 120)}`);
 		}
-		if (restartedNow && !rewritten && !corrupted) assert.match(live.restartInfo().last ?? "", /size limit|task list was removed/, `${tag}: unexpected restart`);
+		if (restartedNow && !rewritten && !corrupted) assert.match(live.restartInfo().last ?? "", /size limit/, `${tag}: unexpected restart`);
 
 		const gap = previous ? now - previous.at : 0;
 		const alive = previous ? gap < ttlMs : true;

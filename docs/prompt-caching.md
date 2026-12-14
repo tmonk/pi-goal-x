@@ -20,6 +20,8 @@ Cache reuse can still be interrupted by Pi compaction, branch/session changes, m
 
 Pi 1.4 prepares custom-triggered turns through the same public startup protocol as user prompts. The extension leaves structured prompt and tool deltas intact, including additional sections supplied by other extensions. Direct creation, drafting, resume and reload use the host's native prompt preparation from the first request. Toggling disableTasks still rebuilds the prefix.
 
+Every API Pi can send a request with is listed in `tests/support/cache-rules.ts` as a prefix cache or a continuation, and `tests/goal-cache-rules.test.ts` runs each goal request shape (start, steady turns, tasks, pause/resume, budget wrap-up, stall note, post-compaction note, auditor rejection, drafting, ended) through the real extension for each of them. It also fails when Pi adds an API, or starts sending a continuation id, that is not listed.
+
 Validation includes consecutive request-prefix regressions; actual Anthropic, Anthropic-compatible Chat Completions, OpenAI Chat Completions and Responses serialization with short/long/disabled retention; Bedrock payload-shape checks; lifecycle/tool-pair safety tests; and full SDK parent/auditor/Oracle payload captures. These tests stop before HTTP dispatch. They verify request construction, not live provider hit rates.
 
 Provider references: [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) describes exact-prefix matching and explicit breakpoints; [DeepSeek context caching](https://api-docs.deepseek.com/guides/kv_cache/) describes its automatic prefix cache and usage counters.

@@ -6,11 +6,13 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- A task list that disappears under the same goal policy (every task removed, or tasks turned off) no longer restarts the retained goal blocks, which cost one full prompt. A line saying there is no task list is added instead.
 - On Pi's Codex provider (`openai-codex-responses`), the goal text no longer ends a request with text the next request drops. Codex continues over its WebSocket only while a request starts with the last request and its reply, so every request-only line (run counts, the one-time token-budget wrap-up, the "latest policy applies" note) made the next one send the whole prompt again. It now uses the same layout as pi-claude-bridge: nothing at the end, notes kept with the task list. This also closes two gaps there: the policy-recency note after a pause or resume, and the budget wrap-up reminder, both still ended the request. The live usage and run-count lines are not sent on Codex. Reported by @caioniehues (#256).
 - Goal tool results keep a short summary of the goal (status, usage, a 200-character objective) instead of a copy of the whole record, which was about 22 KiB for a 50-task goal on every call and filled the session file. The goal itself is unchanged and still lives in its file. Reported by @caioniehues (#256).
 
 ### Changed
 
+- The cache tests now check every API Pi can send a request with against its caching rule: a prefix cache may drop the request-only last message, a continuation (Pi's Codex provider, pi-claude-bridge) must keep the whole request before. A new test fails when Pi adds an API, or starts sending a continuation id, that is not classified yet. A real-SDK walk runs the Codex provider against a local server and covers token-budget wrap-ups, stall notes and auditor-enabled sessions. Test-only; nothing in the request changes beyond the entry above.
 - Dev tooling and CI are on the latest versions: dev `typebox` 1.4.9 (peer range unchanged, since Pi 1.10 itself ships 1.3), and the pinned `undici`, `minimatch` and `brace-expansion` overrides. GitHub Actions are on their current major versions. Nothing in the request changes, so the prompt cache is unaffected. The dist build still takes `typebox` from the host.
 - Linting moved from ESLint to Oxlint, with the same rules. That drops `typescript-eslint`, which does not support TypeScript 7, so the project is now on TypeScript 7. The type check takes about 2.5 seconds instead of 10, and lint about 0.3 seconds instead of 5.
 
