@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.36.3] — 2026-12-14
+
+Includes #250 and #251.
+
 ### Fixed
 
 - The completion auditor's report is now drawn as Markdown (bold, lists, tables, code) instead of raw text, and the closing `<approved/>` or `<disapproved/>` marker is no longer shown. The marker still decides the verdict, and the stored report is unchanged. Reported by @joyearnaud (#249).
