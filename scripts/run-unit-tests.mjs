@@ -50,18 +50,18 @@ const testFiles = suite === "release"
 // slowest first, so no shard is left holding all the slow ones. The shards together cover every file exactly once.
 // Seconds each slow file takes on a CI-sized machine. Every other file takes about half a second.
 const SLOW_SECONDS = {
-	"tests/e2e/goal-prefix-lifecycle-sdk.test.ts": 9.5,
+	"tests/e2e/goal-prefix-lifecycle-sdk.test.ts": 10.5,
 	"tests/e2e/goal-codemode-requests-sdk.test.ts": 5.5,
 	"tests/e2e/goal-session-safety.test.ts": 4.5,
 	"tests/goal-cache-simulation.test.ts": 3.7,
-	"tests/e2e/goal-real-flow-sdk.test.ts": 4,
+	"tests/e2e/goal-real-flow-sdk.test.ts": 1.5,
 	"tests/e2e/goal-continuation-user.test.ts": 2.3,
 	"tests/e2e/goal-scheduler-sdk.test.ts": 2.1,
 	"tests/e2e/goal-tool-input-sdk.test.ts": 1.9,
 	"tests/e2e/goal-stale-dispatch-sdk.test.ts": 1.9,
 	"tests/e2e/goal-commands-rpc.test.ts": 3,
 	"tests/e2e/goal-restart-rpc.test.ts": 5.5,
-	"tests/e2e/goal-print-mode-cli.test.ts": 5.5,
+	"tests/e2e/goal-print-mode-cli.test.ts": 1.8,
 	"tests/goal-network-recovery.test.ts": 1.6,
 	"tests/e2e/goal-context-system-sdk.test.ts": 1.5,
 	"tests/goal-controls.test.ts": 1.5,
