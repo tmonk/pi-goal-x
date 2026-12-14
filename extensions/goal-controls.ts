@@ -95,9 +95,9 @@ export function resolveGoalControls(global: unknown, project?: unknown): { comma
 	const value = { commands: {} as GoalCommands, keybindings: {} as Record<string, unknown> };
 	for (const [id] of GOAL_COMMANDS) value.commands[id] = (valueAtPath(project, ["commands", id]) ?? valueAtPath(global, ["commands", id]) ?? [id]) as string[];
 	for (const action of GOAL_KEY_ACTIONS) {
-		let target: Record<string, unknown> = value;
+		let target = value as Record<string, unknown>;
 		for (const part of action.path.slice(0, -1)) target = (target[part] ??= {}) as Record<string, unknown>;
-		target[action.path.at(-1)!] = valueAtPath(project, action.path) ?? valueAtPath(global, action.path) ?? action.defaults;
+		target[action.path.at(-1)!] = valueAtPath(project, action.path) ?? valueAtPath(global, action.path) ?? (action.defaults as unknown);
 	}
 	return value;
 }

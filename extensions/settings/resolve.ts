@@ -224,8 +224,9 @@ export function effectiveSettingsReport(cwd: string, env: NodeJS.ProcessEnv = pr
 		lines.push(`  ${row.label}: ${row.format()} (${source})`);
 	}
 	for (const [id] of GOAL_COMMANDS) {
-		const source = snapshot.provenance.get(`commands.${id}`)?.source ?? "default";
-		lines.push(`  ${id}: ${(snapshot.provenance.get(`commands.${id}`)?.value as string[]).map(route => `/${route}`).join(", ") || t("disabled")} (${source})`);
+		const entry = snapshot.provenance.get(`commands.${id}`);
+		const routes = (entry?.value as string[] | undefined) ?? [];
+		lines.push(`  ${id}: ${routes.map(route => `/${route}`).join(", ") || t("disabled")} (${entry?.source ?? "default"})`);
 	}
 	for (const action of GOAL_KEY_ACTIONS) {
 		const source = snapshot.provenance.get(action.path.join("."));
