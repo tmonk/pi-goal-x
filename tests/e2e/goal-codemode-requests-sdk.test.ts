@@ -50,7 +50,7 @@ const results = new Map<string, Row[]>();
 async function runAll() {
 	const workers = Math.min(availableParallelism(), allJobs.length);
 	const shares: Job[][] = Array.from({ length: workers }, () => []);
-	allJobs.forEach((job, i) => shares[i % workers].push(job));
+	allJobs.forEach((job, i) => shares[i % workers]!.push(job));
 	const done = await Promise.all(shares.map(runJobs));
 	shares.forEach((share, w) => share.forEach((job, i) => results.set(job.join(" "), done[w]![i]!)));
 }
