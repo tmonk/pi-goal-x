@@ -4,6 +4,11 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- On Pi's Codex provider (`openai-codex-responses`), the goal text no longer ends a request with text the next request drops. Codex continues over its WebSocket only while a request starts with the last request and its reply, so every request-only line (run counts, the one-time token-budget wrap-up, the "latest policy applies" note) made the next one send the whole prompt again. It now uses the same layout as pi-claude-bridge: nothing at the end, notes kept with the task list. This also closes two gaps there: the policy-recency note after a pause or resume, and the budget wrap-up reminder, both still ended the request. The live usage and run-count lines are not sent on Codex. Reported by @caioniehues (#256).
+- Goal tool results keep a short summary of the goal (status, usage, a 200-character objective) instead of a copy of the whole record, which was about 22 KiB for a 50-task goal on every call and filled the session file. The goal itself is unchanged and still lives in its file. Reported by @caioniehues (#256).
+
 ### Changed
 
 - Dev tooling and CI are on the latest versions: dev `typebox` 1.4.9 (peer range unchanged, since Pi 1.10 itself ships 1.3), and the pinned `undici`, `minimatch` and `brace-expansion` overrides. GitHub Actions are on their current major versions. Nothing in the request changes, so the prompt cache is unaffected. The dist build still takes `typebox` from the host.

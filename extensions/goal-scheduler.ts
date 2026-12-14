@@ -2,6 +2,7 @@ import { commandInstructions } from "./goal-controls.ts";
 import { randomUUID } from "node:crypto";
 import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { asRecord, type GoalRecord } from "./goal-record.ts";
+import { goalDetails } from "./goal-format.ts";
 import { budgetReached } from "./goal-accounting.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
@@ -241,7 +242,7 @@ export class GoalScheduler {
 			this.core.runtime.markTurnStopped(goal.id);
 			const wait = goal.scheduler?.wait;
 			const settings = loadGoalSettings(ctx.cwd);
-			return { content: [{ type: "text", text: `Scheduling decision saved. Stop this execution.\n${schedulerSummary(goal.scheduler, this.limit(ctx), settings.showAutonomousRuns, settings.idleContinuationBackoff === true, this.core.loadedCommands)}${wait ? `\nWake token: ${wait.token}. Register this token with the producer before completion; adapters must retain early results.` : ""}` }], details: { goal, ...(wait ? { wait_id: wait.id, waitToken: wait.token } : {}) }, terminate: true };
+			return { content: [{ type: "text", text: `Scheduling decision saved. Stop this execution.\n${schedulerSummary(goal.scheduler, this.limit(ctx), settings.showAutonomousRuns, settings.idleContinuationBackoff === true, this.core.loadedCommands)}${wait ? `\nWake token: ${wait.token}. Register this token with the producer before completion; adapters must retain early results.` : ""}` }], details: { ...goalDetails(goal), ...(wait ? { wait_id: wait.id, waitToken: wait.token } : {}) }, terminate: true };
 		} catch (error) { return { content: [{ type: "text", text: `Scheduling decision NOT saved: ${error instanceof Error ? error.message : String(error)}` }], details: { error: true }, terminate: false }; }
 	}
 

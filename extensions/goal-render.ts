@@ -3,9 +3,9 @@ import { t } from "./i18n/index.ts";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { displayStatusLabel, formatTokenValue, truncateText } from "./goal-display.ts";
-import type { GoalRecord, GoalStateEntry } from "./goal-record.ts";
+import type { GoalStateEntry, GoalSummary } from "./goal-record.ts";
 
-export function oneLineSummary(goal: GoalRecord | null): string {
+export function oneLineSummary(goal: GoalSummary | null): string {
 	if (!goal) return t("No goal is set.");
 	const tail = goal.usage.tokensUsed > 0 ? ` [${formatTokenValue(goal.usage.tokensUsed).split(" ")[0]}]` : "";
 	return `${displayStatusLabel(goal)}${tail} - ${truncateText(goal.objective)}`;

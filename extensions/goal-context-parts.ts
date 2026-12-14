@@ -57,12 +57,19 @@ interface GoalContextParts {
 }
 
 /**
- * Providers that replay Pi's history into a session which keeps every message
- * it was sent (pi-claude-bridge). A request-only tail is missing from the next
- * request there, so the bridge cannot extend its session and the whole prompt
- * is cached again (#213).
+ * Providers that continue from the previous request instead of reading the
+ * whole prompt again. pi-claude-bridge replays Pi's history into a session that
+ * keeps every message it was sent (#213). Pi's Codex provider sends only the
+ * new messages over its WebSocket, and only while the request starts with the
+ * last request plus its reply (#256). A request-only tail is missing from the
+ * next request in both cases, so the whole prompt is sent again.
  */
 const REPLAYING_PROVIDERS: ReadonlySet<string> = new Set(["claude-bridge"]);
+const REPLAYING_APIS: ReadonlySet<string> = new Set(["openai-codex-responses"]);
+
+function replaysHistory(ctx: ExtensionContext): boolean {
+	return REPLAYING_PROVIDERS.has(ctx.model?.provider ?? "") || REPLAYING_APIS.has(ctx.model?.api ?? "");
+}
 const NO_NOTES = "[GOAL NOTES: none]";
 
 /**
@@ -85,6 +92,13 @@ function auditorRejectionBody(report: string): string {
  * or reminders enter the system prefix.
  */
 export function goalContextParts(core: GoalContextCore, ctx: ExtensionContext): GoalContextParts | undefined {
+	const replayed = replaysHistory(ctx);
+	const parts = buildGoalContextParts(core, ctx, replayed);
+	// Every branch says so, or the recency note would still end the request.
+	return parts && replayed ? { ...parts, replayed } : parts;
+}
+
+function buildGoalContextParts(core: GoalContextCore, ctx: ExtensionContext, replayed: boolean): GoalContextParts | undefined {
 	// During a draft the drafting prompt is in charge. The goal block would
 	// ask for update_goal, which is blocked until the draft ends, and the
 	// unfocused reminder would tell the agent to stop.
@@ -110,9 +124,9 @@ export function goalContextParts(core: GoalContextCore, ctx: ExtensionContext): 
 	switch (goal.status) {
 		case "complete": return GOAL_ENDED;
 		case "paused": return pausedState(core, goal, ledgerEvents);
-		case "budget_limited": return budgetLimitedState(core, goal);
+		case "budget_limited": return budgetLimitedState(core, goal, replayed);
 		case "blocked": return { state: blockedState(core, goal), scope: goalScope(goal) };
-		default: return activeState(core, ctx, goal, ledgerEvents);
+		default: return activeState(core, ctx, goal, ledgerEvents, replayed);
 	}
 }
 
@@ -153,7 +167,7 @@ function pausedState(core: GoalContextCore, goal: GoalRecord, ledgerEvents: () =
 }
 
 /** Token-budget-limited goals get one-time wrap-up steering: summarize, do not start new substantive work, never claim completion unless real. */
-function budgetLimitedState(core: GoalContextCore, goal: GoalRecord): GoalContextParts {
+function budgetLimitedState(core: GoalContextCore, goal: GoalRecord, replayed: boolean): GoalContextParts {
 	const budgetText = modelBudgetLine(goal);
 	// E4: surface the remaining-vs-overshoot fact in the wrap-up steering.
 	const remaining = budgetRemaining(goal);
@@ -167,6 +181,9 @@ function budgetLimitedState(core: GoalContextCore, goal: GoalRecord): GoalContex
 		? `[TOKEN BUDGET REACHED goalId=${goal.id}]\nThe goal's lifetime token-spending cap (not context capacity) has been reached${budgetText ? ` (${budgetText}${balanceText})` : ""}. Wrap up the current work in one final response: summarize what was accomplished and what remains, do not start new substantive work, and do not claim the goal is complete unless it actually is. To continue, the user can use ${commandHint("goal-tweak", core.loadedCommands)} to raise or remove the token budget.`
 		: "";
 	const state = `[PI GOAL BUDGET LIMITED goalId=${goal.id}]\n${untrustedObjectiveBlock(goal)}${budgetText ? `\n${budgetText}` : ""}`;
+	// Where nothing may ride at the end of a request, the reminder is kept with the task list.
+	// Later requests say "none", since a list that just disappears resets the retained blocks.
+	if (replayed) return { state, counters: reminder ? `[GOAL NOTES]\n${reminder}` : NO_NOTES, scope: goalScope(goal) };
 	return reminder ? { state, ephemeral: reminder, scope: goalScope(goal) } : { state, scope: goalScope(goal) };
 }
 
@@ -174,9 +191,8 @@ function blockedState(core: GoalContextCore, goal: GoalRecord): string {
 	return `[PI GOAL BLOCKED goalId=${goal.id}]\n${untrustedObjectiveBlock(goal)}\nBlocker: ${goal.pauseReason ?? "unspecified"}\nThe goal is blocked; the user must run ${commandHint("goal-resume", core.loadedCommands)} before goal work continues.`;
 }
 
-function activeState(core: GoalContextCore, ctx: ExtensionContext, goal: GoalRecord, ledgerEvents: () => GoalLedgerEvent[]): GoalContextParts {
+function activeState(core: GoalContextCore, ctx: ExtensionContext, goal: GoalRecord, ledgerEvents: () => GoalLedgerEvent[], replayed: boolean): GoalContextParts {
 	const settings = loadGoalSettings(ctx.cwd);
-	const replayed = REPLAYING_PROVIDERS.has(ctx.model?.provider ?? "");
 	const { state: policy, counters, ephemeral: usage } = goalPromptParts(goal, { ...settings, commands: core.loadedCommands }, ctx.getContextUsage?.(), replayed);
 	// Short-lived notes (stall, post-compaction) are request-only: they ride
 	// after the usage snapshot and leave no stale copy in history. An auditor
