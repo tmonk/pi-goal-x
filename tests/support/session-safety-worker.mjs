@@ -32,7 +32,7 @@ const server = http.createServer(async (req, res) => {
 	for await (const chunk of req) body += chunk;
 	const payload = JSON.parse(body);
 	calls.push(payload);
-	if (child) await delay(mode === 'child-fork' ? 6500 : 100);
+	if (child) await delay(100);
 	res.writeHead(200, { 'content-type': 'text/event-stream' });
 	if (api === 'openai-responses') {
 		const emit = event => res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
