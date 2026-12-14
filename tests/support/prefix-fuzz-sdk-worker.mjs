@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent';
 import goalExtension from './eager-goal-extension.ts';
@@ -19,6 +20,8 @@ import { startMockAnthropic, blocksOf } from './mock-anthropic-cache.mjs';
 import { PROVIDERS, atomsOf } from './provider-cache-models.mjs';
 
 const API = process.env.API ?? 'openai';
+// Pi's Codex provider reads the account id from the API key.
+const CODEX_KEY = ['e30', Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-account' } })).toString('base64url'), 'sig'].join('.');
 const seed = Number(process.argv[2] ?? 1);
 const steps = Number(process.argv[3] ?? 25);
 let a = seed >>> 0;
@@ -28,7 +31,9 @@ const pick = items => items[Math.floor(rand() * items.length)];
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prefix-fuzz-'));
 fs.mkdirSync(path.join(cwd, '.pi'));
 fs.writeFileSync(path.join(cwd, 'sample.txt'), 'hello');
-fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 6, disabled: true }));
+let auditorOn = false;
+const writeSettings = extra => fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 6, disabled: !auditorOn, ...extra }));
+writeSettings({});
 process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = path.join(cwd, 'absent-global');
 
 let core, session, compacting = false, stamp = 0;
@@ -46,14 +51,39 @@ const cacheUsage = parsed => {
 	requests.at(-1).auto = record; // a request the server rejects never reaches the model, so match by request, not by position
 	return { prompt_tokens: record.total, completion_tokens: 10, total_tokens: record.total + 10, ...(API === 'deepseek' ? { prompt_cache_hit_tokens: record.read, prompt_cache_miss_tokens: record.total - record.read } : { prompt_tokens_details: { cached_tokens: record.read } }) };
 };
+// The Codex provider (openai-codex-responses) over SSE: the same request body it sends over its WebSocket.
+const codexEvents = (call, n) => {
+	const response = { id: `resp_${n}`, status: 'completed', usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110, input_tokens_details: { cached_tokens: 0 } } };
+	if (call) {
+		const item = { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name: call[0], arguments: JSON.stringify(call[1]), status: 'completed' };
+		return [{ type: 'response.created', response: { ...response, status: 'in_progress' } }, { type: 'response.output_item.added', output_index: 0, item: { ...item, arguments: '' } },
+			{ type: 'response.function_call_arguments.delta', output_index: 0, item_id: item.id, delta: item.arguments }, { type: 'response.function_call_arguments.done', output_index: 0, item_id: item.id, arguments: item.arguments },
+			{ type: 'response.output_item.done', output_index: 0, item }, { type: 'response.completed', response: { ...response, output: [item] } }];
+	}
+	const text = `Step ${n} done.`;
+	const item = { type: 'message', id: `msg_${n}`, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] };
+	return [{ type: 'response.created', response: { ...response, status: 'in_progress' } }, { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } },
+		{ type: 'response.content_part.added', output_index: 0, item_id: item.id, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } },
+		{ type: 'response.output_text.delta', output_index: 0, item_id: item.id, content_index: 0, delta: text }, { type: 'response.output_item.done', output_index: 0, item },
+		{ type: 'response.completed', response: { ...response, output: [item] } }];
+};
 const openaiServer = http.createServer(async (req, res) => {
-	let body = ''; for await (const chunk of req) body += chunk;
-	const parsed = JSON.parse(body);
+	const chunks = []; for await (const chunk of req) chunks.push(chunk);
+	// Pi's Codex provider compresses what it sends.
+	const raw = Buffer.concat(chunks);
+	if (!raw.length) { if (process.env.DEBUG_REQ) console.error('empty', req.method, req.url, req.headers); res.writeHead(404); res.end(); return; }
+	const parsed = JSON.parse((req.headers['content-encoding'] === 'zstd' ? zlib.zstdDecompressSync(raw) : raw).toString());
 	requests.push({ ...parsed, compaction: compacting, tags: [...pendingTags] });
 	pendingTags.clear();
 	if (behavior.delayNext) { const ms = behavior.delayNext; behavior.delayNext = 0; await delay(ms); }
 	if (behavior.failNext) { behavior.failNext--; res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'fixture failure' } })); return; }
 	const call = queue.shift();
+	if (API === 'codex') {
+		res.writeHead(200, { 'content-type': 'text/event-stream' });
+		for (const event of codexEvents(call, requests.length)) res.write(`data: ${JSON.stringify(event)}\n\n`);
+		res.end();
+		return;
+	}
 	const usage = cacheUsage(parsed);
 	res.writeHead(200, { 'content-type': 'text/event-stream' });
 	if (API === 'google') {
@@ -92,7 +122,7 @@ const pendingTags = new Set();
 let manager = SessionManager.create(cwd, path.join(cwd, 'sessions'));
 const runtime = await ModelRuntime.create({ authPath: path.join(cwd, 'auth'), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
 const model = id => ({ id, name: id, reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 512 });
-runtime.registerProvider('fixture', { baseUrl, api: API === 'anthropic' ? 'anthropic-messages' : API === 'google' ? 'google-generative-ai' : 'openai-completions', apiKey: 'fixture', models: [model('fixture'), model('fixture2')] });
+runtime.registerProvider('fixture', { baseUrl, api: API === 'anthropic' ? 'anthropic-messages' : API === 'google' ? 'google-generative-ai' : API === 'codex' ? 'openai-codex-responses' : 'openai-completions', apiKey: API === 'codex' ? CODEX_KEY : 'fixture', models: [model('fixture'), model('fixture2')] });
 
 async function openSession(sessionManager, modelId = 'fixture') {
 	const loader = new DefaultResourceLoader({ cwd, agentDir: cwd, noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true, extensionFactories: [pi => {
@@ -106,7 +136,7 @@ async function openSession(sessionManager, modelId = 'fixture') {
 		goalExtension(pi); core = pi._goalCore;
 	}] });
 	await loader.reload();
-	({ session } = await createAgentSession({ cwd, agentDir: cwd, modelRuntime: runtime, model: runtime.getModel('fixture', modelId), resourceLoader: loader, sessionManager, settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false, keepRecentTokens: 1, reserveTokens: 512 } }) }));
+	({ session } = await createAgentSession({ cwd, agentDir: cwd, modelRuntime: runtime, model: runtime.getModel('fixture', modelId), resourceLoader: loader, sessionManager, settingsManager: SettingsManager.inMemory({ transport: 'sse', retry: { enabled: false }, compaction: { enabled: false, keepRecentTokens: 1, reserveTokens: 512 } }) }));
 	await session.bindExtensions({});
 }
 await openSession(manager);
@@ -115,7 +145,7 @@ const ctx = () => session.extensionRunner.createContext();
 const quiet = () => settle(() => session, requests);
 const log = [];
 const read = ['read', { path: 'sample.txt' }];
-const actions = ['prompt', 'prompt', 'prompt', 'goal', 'goal', 'pause', 'resume', 'tasks', 'complete', 'steer', 'abort', 'error', 'model', 'compact', 'tree', 'restart', 'settings'];
+const actions = ['prompt', 'prompt', 'prompt', 'goal', 'goal', 'pause', 'resume', 'tasks', 'complete', 'steer', 'abort', 'error', 'model', 'compact', 'tree', 'restart', 'settings', 'budget', 'unbudget', 'stall', 'auditor'];
 
 for (let step = 0; step < steps; step++) {
 	const action = pick(actions);
@@ -181,7 +211,14 @@ for (let step = 0; step < steps; step++) {
 				pendingTags.add('restart');
 				break;
 			}
-			case 'settings': fs.writeFileSync(path.join(cwd, '.pi', 'pi-goal-x-settings.json'), JSON.stringify({ maxAutonomousRuns: 3 + Math.floor(rand() * 10), disabled: true })); await delay(200); break;
+			// The token budget runs out (the one-time wrap-up follows), and is raised again.
+			case 'budget': if (core.state.goal) { core.focus.updateFocused({ ...core.state.goal, tokenBudget: 1 }, ctx()); await session.prompt(`spend the budget ${step}`); await session.prompt(`wrap up ${step}`); } break;
+			case 'unbudget': if (core.state.goal) core.focus.updateFocused({ ...core.state.goal, tokenBudget: undefined, ...(core.state.goal.status === 'budget_limited' ? { status: 'active' } : {}) }, ctx()); break;
+			// The goal has gone quiet (the stall note is request-only text).
+			case 'stall': writeSettings({ stallTimeoutMinutes: 1 }); core.watch.lastActivityAt = 0; await session.prompt(`still here ${step}`); writeSettings({}); break;
+			// Completion audits run in their own sessions, and the goal session carries on after them.
+			case 'auditor': auditorOn = !auditorOn; writeSettings({}); break;
+			case 'settings': writeSettings({ maxAutonomousRuns: 3 + Math.floor(rand() * 10) }); await delay(200); break;
 		}
 	} catch (error) {
 		if (!/Wait for|aborted|fixture failure|cancel/i.test(String(error))) throw new Error(`seed ${seed} step ${step} (${action}): ${error?.stack ?? error}\n${log.join(' ')}`, { cause: error });
@@ -194,7 +231,9 @@ await quiet();
 const REWRITES = new Set(['compact', 'tree', 'model']);
 const strip = value => JSON.parse(JSON.stringify(value, (key, v) => key === 'cache_control' ? undefined : v));
 const googleView = r => { const atoms = atomsOf('google-generative-ai', r); return { tools: atoms[0], system: atoms[1], msgs: atoms.slice(2) }; };
-const view = r => API === 'google' ? googleView(r) : API === 'anthropic'
+const view = r => API === 'codex'
+	? { tools: JSON.stringify(r.tools), system: String(r.instructions ?? ''), msgs: (r.input ?? []).map(item => JSON.stringify(item)) }
+	: API === 'google' ? googleView(r) : API === 'anthropic'
 	? { tools: JSON.stringify(strip(r.tools)), system: JSON.stringify(strip(r.system)), msgs: r.messages.map(m => JSON.stringify(strip(m))) }
 	: { tools: JSON.stringify(r.tools), system: JSON.stringify(r.messages.filter(m => m.role === 'system')), msgs: r.messages.filter(m => m.role !== 'system').map(m => JSON.stringify(m)) };
 let prev, breaks = 0, checked = 0, lost = 0, lostWorst = 0, lostRequests = 0;
@@ -202,6 +241,8 @@ const usages = API === 'anthropic' ? cacheModel.requests : [];
 let autoChecked = 0;
 for (const [i, r] of requests.entries()) {
 	if (r.compaction) continue;
+	// A completion audit is its own session with its own prompt.
+	if (JSON.stringify(r).includes('You are the independent completion auditor')) continue;
 	const v = view(r);
 	if (prev) {
 		let shared = 0;
@@ -213,7 +254,9 @@ for (const [i, r] of requests.entries()) {
 			if (!r.tags.includes('model')) assert.equal(v.system, prev.system, `${where}: the system prompt changed\n${log.join(' ')}`);
 			// With another extension stamping the newest message, that message differs from where it changes.
 			const stamped = seed % 3 === 0 ? prev.msgs.findLastIndex(text => text.includes('[stamp ')) : -1;
-			const needed = stamped >= 0 ? stamped : prev.msgs.length - 1;
+			// Pi's Codex provider continues over a WebSocket only while a request starts with the whole request before it,
+			// so nothing may end a request that the next one drops. Every other API reads by prefix and may.
+			const needed = stamped >= 0 ? stamped : API === 'codex' ? prev.msgs.length : prev.msgs.length - 1;
 			assert.ok(shared >= needed, `${where} stopped matching the request before at message ${shared} of ${prev.msgs.length}: ${prev.msgs[shared]?.slice(0, 160)}\n${log.join(' ')}`);
 			checked++;
 			if (autoModel && r.auto && requests[i - 1].auto) {

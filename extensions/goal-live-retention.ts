@@ -197,11 +197,12 @@ export class LiveTailRetention {
 	/** What was last saved with the session, by key (see goal-live-persist.ts). */
 	readonly saved = new Map<string, string>();
 
-	apply<T>(sessionKey: string, base: readonly T[], fresh: FreshLiveTails | null): { messages: Array<T | LiveMessage>; transientContents: string[]; stableLength: number } {
-		if (fresh === null) {
+	apply<T>(sessionKey: string, base: readonly T[], freshTails: FreshLiveTails | null): { messages: Array<T | LiveMessage>; transientContents: string[]; stableLength: number } {
+		if (freshTails === null) {
 			this.sessions.delete(sessionKey);
 			return { messages: [...base], transientContents: [], stableLength: base.length };
 		}
+		let fresh: FreshLiveTails = freshTails;
 		this.requests++;
 		let session = this.sessions.get(sessionKey);
 		if (fresh.onlyIfSent && !session?.tails.length) return this.forget(sessionKey, base);
@@ -233,10 +234,12 @@ export class LiveTailRetention {
 			if (session.lastFresh.scope !== scope) switchedGoal = true;
 			if (afterStandIn || switchedGoal) session.lastFresh = { ...session.lastFresh, counters: undefined, countersState: undefined };
 		}
-		// A task list that disappears under the same policy it was sent with
-		// would leave the old list in history with nothing to supersede it. Under
-		// a different policy (paused, blocked) the new block takes over.
-		if (session.lastFresh?.counters !== undefined && fresh.counters === undefined && session.lastFresh.countersState === fresh.state) reset("the task list was removed under the same policy");
+		// A task list that disappears under the same policy it was sent with (every
+		// task removed, tasks turned off) would leave the old list in history with
+		// nothing to supersede it. Say there is none instead of starting over, which
+		// would cost the whole prefix. Under a different policy (paused, blocked) the
+		// new block takes over.
+		if (session.lastFresh?.counters !== undefined && fresh.counters === undefined && session.lastFresh.countersState === fresh.state) fresh = { ...fresh, counters: TASK_LIST_NONE };
 		// Tails anchored while history was empty would linger at the head once
 		// real history arrives. Reset once so fresh tails anchor at the tail.
 		if (session.tails.length > 0 && session.baseSnapshots.length === 0 && base.length > 0) reset("blocks were anchored before any history existed");

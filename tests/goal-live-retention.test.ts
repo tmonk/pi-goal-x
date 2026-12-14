@@ -110,11 +110,14 @@ test("policy blocks are bounded: past the limit one reset removes the superseded
 	assert.ok(retention.contents("s")!.filter(text => text.includes("S")).length <= MAX_RETAINED_POLICY_BLOCKS);
 });
 
-test("a task list that disappears under the same policy is not replayed", () => {
+test("a task list that disappears under the same policy is superseded by a note, without a restart", () => {
 	const retention = new LiveTailRetention();
 	const base = [msg("user", "h", 1)];
 	retention.apply("s", base, { state: "S", counters: "TASKS" });
-	assert.deepEqual(contents(retention.apply("s", base, { state: "S" }).messages), ["h", "S"]);
+	assert.deepEqual(contents(retention.apply("s", base, { state: "S" }).messages), ["h", "S", "TASKS", TASK_LIST_NONE]);
+	// Asking again adds nothing.
+	assert.deepEqual(contents(retention.apply("s", base, { state: "S" }).messages), ["h", "S", "TASKS", TASK_LIST_NONE]);
+	assert.equal(retention.restartInfo().count, 0);
 });
 
 test("retained growth is bounded with one amortized reset per window", () => {
@@ -275,12 +278,12 @@ test("a delayed result resets earlier policy as well as the unsafe counter ancho
 	assert.deepEqual(retention.contents("s"), ["S", "V3"]);
 });
 
-test("removing optional observations does not replay their old values", () => {
+test("removing optional observations supersedes their old values instead of restarting", () => {
 	const retention = new LiveTailRetention();
 	const base = [msg("user", "inspect", 1)];
 	retention.apply("s", base, {state: "S", counters: "obsolete occupancy"});
 	const out = retention.apply("s", base, {state: "S"});
-	assert.deepEqual(contents(out.messages), ["inspect", "S"]);
+	assert.deepEqual(contents(out.messages), ["inspect", "S", "obsolete occupancy", TASK_LIST_NONE]);
 });
 
 test("image and large tool-output edits invalidate hashes without changing stored history", () => {
