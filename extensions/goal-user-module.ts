@@ -34,6 +34,18 @@ type Entry = { file: string; state: "loading" | "ready" | "failed"; mod?: GoalUs
 const entries = new Map<string, Entry>();
 let lastError: string | undefined;
 
+/** Most rows a custom dashboard may return; extra rows are dropped. */
+export const MODULE_MAX_DASHBOARD_LINES = 50;
+
+/**
+ * Turn whatever a module returned into safe rows: strings only, one row per
+ * line, never more than the limit. Anything else means "use the built-in".
+ */
+export function cleanModuleLines(value: unknown): string[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	return value.flatMap(line => String(line).split(/\r?\n/)).slice(0, MODULE_MAX_DASHBOARD_LINES);
+}
+
 /** `~/x.mjs` and relative paths (relative to the agent folder) become absolute. */
 export function userModuleFile(setting: string, env: NodeJS.ProcessEnv = process.env): string {
 	const home = setting.startsWith("~/") ? path.join(os.homedir(), setting.slice(2)) : setting;
@@ -95,7 +107,8 @@ export function sendEventToUserModule(setting: string | undefined, events: reado
 	if (!mod?.onEvent) return;
 	for (const event of events) {
 		try {
-			void Promise.resolve(mod.onEvent(event)).catch(error => reportUserModuleError("onEvent", error));
+			// Each call gets its own copy, so a module cannot change what other listeners see.
+			void Promise.resolve(mod.onEvent(structuredClone(event))).catch(error => reportUserModuleError("onEvent", error));
 		} catch (error) {
 			reportUserModuleError("onEvent", error);
 		}
