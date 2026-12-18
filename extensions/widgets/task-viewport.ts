@@ -72,6 +72,16 @@ export function compactTaskViewportRows(width: number): number {
 	return 2;
 }
 
+/** The nodes the compact list shows: top-level tasks, minus finished ones when `hideCompleted` (the current task stays). */
+export function compactTaskList<N extends { depth: number; isCurrent: boolean; status: string }>(nodes: readonly N[], hideCompleted?: boolean): N[] {
+	return nodes.filter((node) => node.depth === 0 && !(hideCompleted && !node.isCurrent && (node.status === "complete" || node.status === "skipped")));
+}
+
+/** Rows the compact list may use: the user's `maxTaskRows`, else the width-based budget. */
+export function compactRowBudget(width: number, maxTaskRows?: number): number {
+	return maxTaskRows ?? compactTaskViewportRows(width);
+}
+
 /**
  * Task-row budget for the expanded dashboard's task-tree window by terminal
  * width. Keeps the expanded panel bounded and scrollable; callers that want

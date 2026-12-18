@@ -4,11 +4,13 @@
  * this holds the mutable offsets and the re-anchor rule.
  */
 
+import type { GoalDashboardSettings } from "../settings/schema.ts";
 import type { GoalDashboardModel } from "./goal-dashboard-model.ts";
 import {
 	anchoredScrollOffset,
 	clampScrollOffset,
-	compactTaskViewportRows,
+	compactRowBudget,
+	compactTaskList,
 	expandedTaskViewportRows,
 	latestCompletedNodeIndex,
 	maxScrollOffset,
@@ -41,7 +43,7 @@ export class TaskScroll {
 	 * most recently completed work stays visible. Between such events the
 	 * user's manual scroll position is kept.
 	 */
-	reanchor(model: GoalDashboardModel | null, width: number): void {
+	reanchor(model: GoalDashboardModel | null, width: number, dash: GoalDashboardSettings = {}): void {
 		const tree = model?.taskTree ?? [];
 		const latestIndex = latestCompletedNodeIndex(tree);
 		const latestAt = latestIndex >= 0 ? tree[latestIndex]!.completedAt : undefined;
@@ -53,8 +55,7 @@ export class TaskScroll {
 			this.expandedOffset = 0;
 			return;
 		}
-		const topLevel = tree.filter((n) => n.depth === 0);
-		this.compactOffset = anchoredScrollOffset(topLevel, compactTaskViewportRows(width));
+		this.compactOffset = anchoredScrollOffset(compactTaskList(tree, dash.hideCompleted), compactRowBudget(width, dash.maxTaskRows));
 		this.expandedOffset = anchoredScrollOffset(tree, expandedTaskViewportRows(width));
 	}
 
@@ -62,9 +63,9 @@ export class TaskScroll {
 	 * Scroll the compact list. Consumed (true) only when the list overflows its
 	 * viewport, so the key is never swallowed for a short list.
 	 */
-	scrollCompact(key: ScrollKey, model: GoalDashboardModel | null, width: number): boolean {
-		const list = model?.taskTree.filter((n) => n.depth === 0) ?? [];
-		const rows = compactTaskViewportRows(width);
+	scrollCompact(key: ScrollKey, model: GoalDashboardModel | null, width: number, dash: GoalDashboardSettings = {}): boolean {
+		const list = compactTaskList(model?.taskTree ?? [], dash.hideCompleted);
+		const rows = compactRowBudget(width, dash.maxTaskRows);
 		if (list.length <= rows) return false;
 		this.compactOffset = scrollBy(key, this.compactOffset, list.length, rows);
 		return true;

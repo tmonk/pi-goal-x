@@ -145,6 +145,14 @@ export interface GoalSettingsLayer {
 	 * unset = unbounded retry (default); maxDelayMs caps the delay plateau.
 	 */
 	networkRecovery?: GoalNetworkRecoverySettingsLayer;
+	/** How the dashboard looks (display only). */
+	dashboard?: GoalDashboardSettings;
+	/** Your own wording for any text the extension shows: English text -> your text. */
+	texts?: Record<string, string>;
+	/** Extra instructions for the agent, the auditor and the draft prompt. */
+	instructions?: GoalInstructionsSettings;
+	/** Path to your own JavaScript module (custom dashboard, event hooks). Global settings file only, because it runs code. */
+	module?: string;
 }
 
 /**
@@ -180,6 +188,38 @@ interface ResolvedGoalNetworkRecoverySettings {
 	maxAttempts: number;
 	maxDelayMs: number;
 }
+
+/** Rows of the compact dashboard that can be switched off one by one. */
+export const DASHBOARD_ROW_KEYS = ["status", "budget", "scheduling", "tasks", "current", "verify", "stop", "file", "footer"] as const;
+export type DashboardRowKey = typeof DASHBOARD_ROW_KEYS[number];
+
+/**
+ * How the dashboard looks. Display only: nothing here reaches the prompt or
+ * the tools. Every field is optional; an unset field keeps the built-in look.
+ */
+export interface GoalDashboardSettings {
+	/** "full" is the boxed dashboard (default); "line" is a single line. */
+	mode?: "full" | "line";
+	/** false draws the dashboard without box lines. */
+	borders?: boolean;
+	/** Rows in the compact task list; 0 hides the list. Unset sizes it by width. */
+	maxTaskRows?: number;
+	/** Finished tasks leave the compact list; the "done" count still includes them. */
+	hideCompleted?: boolean;
+	/** false switches that row off. */
+	rows?: Partial<Record<DashboardRowKey, boolean>>;
+}
+
+/** Extra text you add to what the goal extension says. Empty means nothing is added. */
+export interface GoalInstructionsSettings {
+	/** Added to the goal state the agent sees on every request. Changing it restarts the prompt cache once. */
+	goal?: string;
+	/** Added to the completion auditor's prompt. */
+	auditor?: string;
+	/** Added to the prompt that starts a guided draft (/goal, /sisyphus). */
+	draft?: string;
+}
+export const INSTRUCTION_MAX_CHARS = 4_000;
 
 /** Resolved runtime settings, with defaults filled in. */
 export interface GoalSettings extends GoalSettingsLayer {
@@ -343,6 +383,30 @@ function parseNetworkRecoveryLayer(record: Record<string, unknown>, fail: Fail):
 }
 
 
+const DASHBOARD_KEYS = new Set(["mode", "borders", "maxTaskRows", "hideCompleted", "rows"]);
+
+function parseDashboardLayer(record: Record<string, unknown>, fail: Fail): GoalDashboardSettings {
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(record)) {
+		const path = `dashboard.${key}`;
+		const bad = (message: string) => fail("invalid_value", `${path} ${message}`, path);
+		if (!DASHBOARD_KEYS.has(key)) fail("unknown_key", `unknown dashboard key: ${key}`, path);
+		else if (key === "mode") value === "full" || value === "line" ? out[key] = value : bad('must be "full" or "line"');
+		else if (key === "maxTaskRows") asNonNegativeInt(value) === undefined ? bad("must be an integer >= 0") : out[key] = asNonNegativeInt(value);
+		else if (key !== "rows") asBool(value) === undefined ? bad("must be true or false") : out[key] = asBool(value);
+		else if (!isPlainObject(value)) bad("must be an object");
+		else {
+			const rows: Record<string, boolean> = out.rows = {};
+			for (const [name, flag] of Object.entries(value)) {
+				if (!(DASHBOARD_ROW_KEYS as readonly string[]).includes(name)) fail("unknown_key", `unknown dashboard row: ${name}`, `${path}.${name}`);
+				else if (asBool(flag) === undefined) fail("invalid_value", `${path}.${name} must be true or false`, `${path}.${name}`);
+				else rows[name] = asBool(flag)!;
+			}
+		}
+	}
+	return out as GoalDashboardSettings;
+}
+
 /**
  * Parse raw JSON content into a sparse layer plus diagnostics. Unknown keys
  * and invalid values produce diagnostics; they never erase valid known keys
@@ -462,6 +526,37 @@ export function parseSettingsLayer(
 				}
 				const networkRecovery = parseNetworkRecoveryLayer(value, fail);
 				if (Object.keys(networkRecovery).length > 0) layer.networkRecovery = networkRecovery;
+				break;
+			}
+			case "dashboard": {
+				if (!isPlainObject(value)) {
+					fail("invalid_nested_key", "dashboard must be an object", key);
+					break;
+				}
+				const dashboard = parseDashboardLayer(value, fail);
+				if (Object.keys(dashboard).length > 0) layer.dashboard = dashboard;
+				break;
+			}
+			case "texts":
+			case "instructions": {
+				if (!isPlainObject(value)) { fail("invalid_nested_key", `${key} must be an object`, key); break; }
+				const out: Record<string, string> = {};
+				for (const [name, text] of Object.entries(value)) {
+					const path = `${key}.${name}`;
+					if (key === "instructions" && !["goal", "auditor", "draft"].includes(name)) fail("unknown_key", `unknown instructions key: ${name}`, path);
+					else if (typeof text !== "string" || (key === "instructions" && text.length > INSTRUCTION_MAX_CHARS)) fail("invalid_value", `${path} must be text${key === "instructions" ? ` of at most ${INSTRUCTION_MAX_CHARS} characters` : ""}`, path);
+					else if (text.trim()) out[name] = key === "instructions" ? text.trim() : text;
+				}
+				if (Object.keys(out).length > 0) layer[key] = out;
+				break;
+			}
+			case "$schema":
+				break; // Lets editors offer completion; see docs/settings.schema.json.
+			case "module": {
+				const parsed = asNonEmptyString(value);
+				if (parsed === undefined) fail("invalid_value", "module must be a non-empty string (a file path)", key);
+				else if (scope !== "global") fail("invalid_value", "module runs code, so it is only read from the global settings file", key);
+				else layer.module = parsed;
 				break;
 			}
 			default:

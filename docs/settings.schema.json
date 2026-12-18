@@ -1,0 +1,304 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pi-goal-x settings",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "dashboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the dashboard looks (display only).",
+      "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "line"
+          ],
+          "description": "full is the boxed dashboard; line is a single row."
+        },
+        "borders": {
+          "type": "boolean",
+          "description": "false draws the dashboard without box lines."
+        },
+        "maxTaskRows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rows in the compact task list; 0 keeps only the counts row."
+        },
+        "hideCompleted": {
+          "type": "boolean",
+          "description": "Finished tasks leave the compact list (the done count keeps them)."
+        },
+        "rows": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "false hides that row.",
+          "properties": {
+            "status": {
+              "type": "boolean"
+            },
+            "budget": {
+              "type": "boolean"
+            },
+            "scheduling": {
+              "type": "boolean"
+            },
+            "tasks": {
+              "type": "boolean"
+            },
+            "current": {
+              "type": "boolean"
+            },
+            "verify": {
+              "type": "boolean"
+            },
+            "stop": {
+              "type": "boolean"
+            },
+            "file": {
+              "type": "boolean"
+            },
+            "footer": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "texts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Your wording: exact English text -> your text."
+    },
+    "instructions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Added to the goal state on every request."
+        },
+        "auditor": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Added to the completion auditor's prompt."
+        },
+        "draft": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Added to the guided draft prompt."
+        }
+      }
+    },
+    "module": {
+      "type": "string",
+      "description": "Path to your own JavaScript module. Global settings file only."
+    },
+    "disableTasks": {
+      "type": "boolean",
+      "description": "Turn task lists off."
+    },
+    "disableContracts": {
+      "type": "boolean",
+      "description": "Turn completion requirements off."
+    },
+    "subtaskDepth": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many levels of subtasks the agent can create."
+    },
+    "provider": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "thinkingLevel": {
+      "enum": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "thinking_level": {
+      "enum": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "locale": {
+      "type": "string",
+      "description": "Language for text shown in the UI, such as zh-CN."
+    },
+    "disabled": {
+      "type": "boolean",
+      "description": "Turn the completion auditor off."
+    },
+    "autoSelectSingleGoal": {
+      "type": "boolean",
+      "description": "Focus the only open goal automatically."
+    },
+    "auditorProjectResources": {
+      "type": "boolean",
+      "description": "Load the project's skills and extensions into auditor sessions."
+    },
+    "stallTimeoutMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Stall detector timeout; 0 is off."
+    },
+    "maxIdleTurns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pause after this many automatic turns with no tool call (default 4; 0 = never)."
+    },
+    "maxGoalMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pause a goal after this many active minutes; 0 = no limit."
+    },
+    "auditorTimeoutMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Stop an audit after this many minutes; 0 = no limit."
+    },
+    "auditorMaxToolCalls": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Stop an audit after this many tool calls; 0 = no limit."
+    },
+    "draftStyle": {
+      "enum": [
+        "ask",
+        "propose"
+      ]
+    },
+    "maxAutonomousRuns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Extension-started runs per creation or resume; 0 disables continuation, unset is unlimited."
+    },
+    "showAutonomousRuns": {
+      "type": "boolean",
+      "description": "Show the Autonomous runs line for a finite allowance."
+    },
+    "showContextUsage": {
+      "type": "boolean",
+      "description": "Include context-window occupancy in goal snapshots."
+    },
+    "strictExecutionContract": {
+      "type": "boolean",
+      "description": "Require explicit ready/wait decisions."
+    },
+    "idleContinuationBackoff": {
+      "type": "boolean",
+      "description": "Slow repeated idle replies."
+    },
+    "objectiveMaxChars": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Maximum objective length; 0 = no limit."
+    },
+    "keybindings": {
+      "type": "object",
+      "description": "Pi key names; [] disables. See docs/controls.md."
+    },
+    "commands": {
+      "type": "object",
+      "description": "Command id -> list of names. See docs/controls.md."
+    },
+    "pauseOrder": {
+      "enum": [
+        "together",
+        "goal-first",
+        "turn-first"
+      ]
+    },
+    "hideUnfocusedBanner": {
+      "type": "boolean",
+      "description": "Hide the unfocused widget and status hint."
+    },
+    "hideUnfocusedPrompt": {
+      "type": "boolean",
+      "description": "Stop the [PI GOAL UNFOCUSED] reminder."
+    },
+    "goalsRoot": {
+      "type": "string",
+      "description": "Where goal files live (default .pi/goals)."
+    },
+    "oracle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "thinkingLevel": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "thinking_level": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "projectResources": {
+          "type": "boolean"
+        },
+        "maxFailedAttemptsPerBlocker": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      }
+    },
+    "networkRecovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxDelayMs": {
+          "type": "integer",
+          "minimum": 1000
+        }
+      }
+    }
+  }
+}

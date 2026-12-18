@@ -75,6 +75,7 @@ All files are in `extensions/`.
 | `goal-task-confirmation.ts` | Task list confirmation dialog |
 | `goal-task-index.ts`, `goal-task-count.ts`, `goal-task-derive.ts` | Cached task snapshots, the one subtree walker, tasks derived from an ordered objective |
 | `goal-tool-inputs.ts` | Normalizes `update_goal` and task progress inputs |
+| `goal-user-module.ts` | Loads the user's own `module` (custom dashboard, event hook); a failure falls back to the built-in behaviour |
 | `goal-startup.ts` | Tool names, the fixed tool list, work/progress classification |
 | `goal-drafting.ts` | Guided draft state, stored as `pi-goal-draft` session entries |
 | `goal-draft-start.ts` | Starting a draft: the draft prompt, the choice when one is already active |
