@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.37.0] — 2026-12-18
+
+Includes #265 (fixes #264).
+
 ### Added
 
 - Customising, for #264 (see `docs/customising.md`). Nothing changes unless you set it, and nothing adds a command or a tool.
