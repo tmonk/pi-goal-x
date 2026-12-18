@@ -46,14 +46,25 @@ export function currentLocale(): string {
 	return activeLocale;
 }
 
+let overrides: Record<string, string> | undefined;
+
+/** The user's own wording (the `texts` setting). It wins over the language catalog. */
+export function setTextOverrides(texts: Record<string, string> | undefined): void {
+	overrides = texts && Object.keys(texts).length ? texts : undefined;
+}
+
 /** Translates `text` and fills in `{name}` placeholders. */
 export function t(text: string, vars?: Vars): string {
+	const own = overrides?.[text];
+	if (own !== undefined) return fill(own, vars);
 	const entry = activeCatalog?.[text];
 	return fill(typeof entry === "string" ? entry : text, vars);
 }
 
 /** Picks the right plural form for `count`. `{n}` is filled with the count. */
 export function tn(count: number, forms: { one: string; other: string }, vars?: Vars): string {
+	const own = overrides?.[forms.one] ?? overrides?.[forms.other];
+	if (own !== undefined) return fill(overrides?.[count === 1 ? forms.one : forms.other] ?? own, { n: count, ...vars });
 	const category = new Intl.PluralRules(activeLocale).select(count);
 	const entry = activeCatalog?.[forms.other];
 	const translated = typeof entry === "object" ? entry[category] ?? entry.other : undefined;

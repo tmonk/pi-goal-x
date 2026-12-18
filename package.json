@@ -38,6 +38,9 @@
     "docs/advanced-usage.md",
     "docs/unified-dashboard.md",
     "docs/host-rpc.md",
+    "docs/customising.md",
+    "docs/settings.schema.json",
+    "docs/examples",
     "assets/badge-light.svg",
     "assets/badge-dark.svg",
     "docs/controls.md"

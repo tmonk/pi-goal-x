@@ -115,15 +115,26 @@ export class Box {
 	readonly inner: number;
 
 	readonly theme: Theme;
+	/** false draws the same rows as plain text, with no box lines. */
+	readonly borders: boolean;
 
-	constructor(theme: Theme, width: number) {
+	constructor(theme: Theme, width: number, borders = true) {
 		this.theme = theme;
+		this.borders = borders;
 		this.width = Math.max(MIN_BOX_WIDTH, width);
-		this.inner = this.width - 2;
+		this.inner = borders ? this.width - 2 : this.width;
+	}
+
+	/** Left text and right text on one plain row (no box lines). */
+	private plain(left: string, right = ""): string {
+		const r = right ? ` ${right}` : "";
+		const l = fit(left, Math.max(0, this.width - visibleWidth(r)));
+		return `${l}${" ".repeat(Math.max(0, this.width - visibleWidth(l) - visibleWidth(r)))}${r}`;
 	}
 
 	/** Top border with a title on the left and optional meta on the right. */
 	header(left: string, right = ""): string {
+		if (!this.borders) return this.plain(left, right);
 		const theme = this.theme;
 		const inner = Math.max(4, this.width - 2);
 		// One-tone frame line: corners, leading/trailing dashes and fill all carry
@@ -144,6 +155,7 @@ export class Box {
 
 	/** One content row between the side edges, truncated and padded to fit. */
 	line(content: string): string {
+		if (!this.borders) return fit(content, this.width);
 		const inner = Math.max(2, this.width - 2);
 		const contentFit = fit(content, inner - 1);
 		const pad = Math.max(0, inner - 1 - visibleWidth(contentFit));
@@ -157,6 +169,7 @@ export class Box {
 	 * prefix and trailing space.
 	 */
 	rule(label: string, right = ""): string {
+		if (!this.borders) return this.plain(muted(this.theme, label), right);
 		const theme = this.theme;
 		const inner = Math.max(4, this.width - 2);
 		const left = frame(theme, `${H} ${label} `);
@@ -176,6 +189,8 @@ export class Box {
 	 * hint truncates when tight.
 	 */
 	footer(content: string, right = ""): string {
+		// Without borders an empty footer is an empty string, which the renderer drops.
+		if (!this.borders) return content || right ? this.plain(muted(this.theme, content), right) : "";
 		const theme = this.theme;
 		const inner = Math.max(4, this.width - 2);
 		const r = right ? ` ${right} ${frame(theme, H)}` : "";
@@ -191,7 +206,7 @@ export class Box {
 
 	/** Wrap long contract or evidence text to the inner width, label on the first row. */
 	wrapped(label: string, text: string): string[] {
-		const inner = Math.max(4, this.width - 2);
+		const inner = Math.max(4, this.inner);
 		const prefix = label ? `${label}: ` : "";
 		const indent = " ".repeat(visibleWidth(prefix));
 		const segments = wrapTextWithAnsi(text.replace(/\s+/g, " ").trim(), Math.max(8, inner - visibleWidth(prefix)));

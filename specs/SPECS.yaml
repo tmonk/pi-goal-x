@@ -16,6 +16,13 @@ commands:
   finish: /spec-finish [spec-id-or-path]
   settings: /specs-settings
 specs:
+  - id: 2026-12-18-customisable-dashboard
+    path: specs/2026-12-18-customisable-dashboard
+    title: Customisable dashboard
+    status: implementing
+    focused: false
+    last_audit: null
+    updated: 2026-12-18
   - id: 2026-12-07-startup-speed
     path: specs/2026-12-07-startup-speed
     title: Faster startup

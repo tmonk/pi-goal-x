@@ -67,6 +67,7 @@ export function buildGoalAuditorPrompt(args: {
 			? ["3. Verify that the executor has satisfied every item in the <verification_contract>. If any item is missing or weakly addressed, disapprove."] : []),
 		"4. Explain missing or weak evidence concisely. Disapprove alpha scaffold, generated template, shallow draft or proxy milestones lacking the user-facing value requested.",
 		"5. End with exactly <approved/> only if the objective is truly complete; otherwise end with exactly <disapproved/>.",
+		...(args.settings?.instructions?.auditor ? ["", "Additional instructions from the user:", args.settings.instructions.auditor] : []),
 		"",
 		"Goal objective:",
 		"<objective>",

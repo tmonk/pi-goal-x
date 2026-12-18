@@ -20,7 +20,8 @@ import { invalidateGoalLedgerCache, type GoalLedgerEvent } from "./goal-ledger.t
 import { shouldArmPostCompactReminder } from "./goal-policy.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import { configureLocale } from "./i18n/index.ts";
+import { configureLocale, setTextOverrides } from "./i18n/index.ts";
+import { onGoalLedgerEvents } from "./goal-ledger-sink.ts";
 import { asRecord, nowIso, type AssistantMessageLike, type GoalRecord } from "./goal-record.ts";
 import { goalSelectorLabel, otherOpenGoalCount } from "./goal-pool.ts";
 import { invalidateGoalPoolCache } from "./storage/goal-files.ts";
@@ -438,6 +439,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		if (failure) throw failure;
 	}
 
+	let stopLedgerEvents: (() => void) | undefined;
 	async function startSession(event: {reason?: string}, ctx: ExtensionContext): Promise<void> {
 		teardown(ctx);
 		// Only a reload keeps the retained blocks: it is the same conversation, and the
@@ -451,7 +453,19 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			for (const key of [...checkedForSaved]) if (mine(key)) checkedForSaved.delete(key);
 		}
 		try {
-			configureLocale(loadGoalSettings(ctx.cwd).locale);
+			const startSettings = loadGoalSettings(ctx.cwd);
+			configureLocale(startSettings.locale);
+			setTextOverrides(startSettings.texts);
+			// Your module and every goal event: one stream on the event bus, the same one the module hears.
+			// The module code loads only for someone who set `module`.
+			const withModule = (use: (module: typeof import("./goal-user-module.ts")) => void) => { void import("./goal-user-module.ts").then(use, () => {}); };
+			if (startSettings.module) withModule(module => { module.resetUserModule(); module.sendEventToUserModule(startSettings.module, []); });
+			stopLedgerEvents?.();
+			stopLedgerEvents = onGoalLedgerEvents(events => {
+				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event }); } catch { /* The bus is best effort. */ } }
+				const file = loadGoalSettings(ctx.cwd).module;
+				if (file) withModule(module => module.sendEventToUserModule(file, events));
+			});
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
 			session = owner;
 			core.sessionOwner = owner;

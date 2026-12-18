@@ -5,7 +5,9 @@ import {
 	type GoalDisplayRecordLike,
 } from "../goal-display.ts";
 import type { GoalRecord, GoalTaskList } from "../goal-record.ts";
-import type { GoalDashboardKeybindings, GoalSettings } from "../settings/schema.ts";
+import type { GoalDashboardKeybindings, GoalDashboardSettings, GoalSettings } from "../settings/schema.ts";
+import { fit } from "./dashboard-box.ts";
+import { getUserModule, reportUserModuleError, type GoalDashboardContext } from "../goal-user-module.ts";
 import type { GoalLedgerEvent } from "../goal-ledger.ts";
 import { deriveGoalDashboardModel, type GoalDashboardModel } from "./goal-dashboard-model.ts";
 import { expandedTaskViewportRows } from "./task-viewport.ts";
@@ -15,6 +17,7 @@ import {
 	renderAuditorDashboard,
 	renderCompactDashboard,
 	renderExpandedDashboard,
+	renderLineDashboard,
 	renderUnfocusedDashboard,
 } from "./goal-dashboard-renderer.ts";
 import { TaskScroll, type ScrollKey } from "./task-scroll.ts";
@@ -135,7 +138,7 @@ export function renderAuditResultCardView(
 	return clampLinesToWidth(renderAuditResultCard(deriveAuditResultCard(view.verdict, view.report), theme, width), width);
 }
 
-export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Theme, width: number, options: { commands?: GoalCommands; openGoalCount?: number; auditorProgress?: AuditorWidgetProgress | null; disableTasks?: boolean; stalled?: boolean; ledgerEvents?: GoalLedgerEvent[]; expanded?: boolean; model?: GoalDashboardModel | null; compactScrollOffset?: number; expandedScrollOffset?: number; expandedTaskRows?: number; keybindings?: GoalDashboardKeybindings; auditorKey?: GoalKeybinding; interruptAuditKey?: GoalKeybinding; /** Terminal-height bound (see boundWidgetRenderLines); undefined = unbounded. */ terminalRows?: number } = {}): string[] {
+export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Theme, width: number, options: { dashboard?: GoalDashboardSettings; /** Your own dashboard (see goal-user-module.ts); nothing back means the built-in one. */ customDashboard?: ((model: GoalDashboardModel, context: GoalDashboardContext) => string[] | undefined | null) | undefined; commands?: GoalCommands; openGoalCount?: number; auditorProgress?: AuditorWidgetProgress | null; disableTasks?: boolean; stalled?: boolean; ledgerEvents?: GoalLedgerEvent[]; expanded?: boolean; model?: GoalDashboardModel | null; compactScrollOffset?: number; expandedScrollOffset?: number; expandedTaskRows?: number; keybindings?: GoalDashboardKeybindings; auditorKey?: GoalKeybinding; interruptAuditKey?: GoalKeybinding; /** Terminal-height bound (see boundWidgetRenderLines); undefined = unbounded. */ terminalRows?: number } = {}): string[] {
 	// When auditor progress is active, show the structured audit dashboard
 	// instead of the normal goal widget (§15.3).
 	if (options.auditorProgress) {
@@ -159,9 +162,20 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 		commands: options.commands,
 	});
 	if (!model) return [];
+	if (options.customDashboard) {
+		try {
+			const custom = options.customDashboard(model, { width: safeWidth, theme, expanded: options.expanded === true, fit });
+			if (Array.isArray(custom)) return boundWidgetRenderLines(clampLinesToWidth(custom.map(String), width), options.terminalRows);
+		} catch (error) {
+			reportUserModuleError("dashboard", error);
+		}
+	}
+	const dashboard = options.dashboard;
 	const lines = options.expanded
-		? renderExpandedDashboard(model, theme, safeWidth, { scrollOffset: options.expandedScrollOffset, rows: options.expandedTaskRows, keybindings: options.keybindings })
-		: renderCompactDashboard(model, theme, safeWidth, { scrollOffset: options.compactScrollOffset, keybindings: options.keybindings, auditorKey: options.auditorKey });
+		? renderExpandedDashboard(model, theme, safeWidth, { scrollOffset: options.expandedScrollOffset, rows: options.expandedTaskRows, keybindings: options.keybindings, dashboard })
+		: dashboard?.mode === "line"
+			? renderLineDashboard(model, theme, safeWidth)
+			: renderCompactDashboard(model, theme, safeWidth, { scrollOffset: options.compactScrollOffset, keybindings: options.keybindings, auditorKey: options.auditorKey, dashboard });
 	return boundWidgetRenderLines(clampLinesToWidth(lines, width), options.terminalRows);
 }
 
@@ -239,7 +253,10 @@ export class GoalWidgetComponent implements Component {
 			return clampLinesToWidth(renderAuditResultCardView(auditResult, this.theme, width), width);
 		}
 		const model = this.currentModel(settings);
+		const userModule = getUserModule(settings.module, () => this.tui.requestRender());
 		const lines = renderGoalWidgetLines(this.getGoal(), this.theme, Math.max(1, width), {
+			dashboard: settings.dashboard,
+			customDashboard: userModule?.dashboard ? (m, c) => userModule.dashboard!(m, c) : undefined,
 			openGoalCount: this.getOpenGoalCount(),
 			auditorProgress: this.getAuditorProgress(),
 			disableTasks: settings.disableTasks,
@@ -274,7 +291,7 @@ export class GoalWidgetComponent implements Component {
 		else if (goal) stateKind = "focused";
 		else stateKind = this.getOpenGoalCount() > 0 ? "unfocused" : "none";
 		const hasTasks = (goal?.taskList?.tasks?.length ?? 0) > 0;
-		return [goal?.id ?? "∅", goal?.status ?? "∅", stateKind, String(this.getExpanded()), String(settings.disableTasks === true), String(hasTasks)].join("|");
+		return [goal?.id ?? "∅", goal?.status ?? "∅", stateKind, String(this.getExpanded()), String(settings.disableTasks === true), String(hasTasks), JSON.stringify(settings.dashboard ?? null), String(!!getUserModule(settings.module)?.dashboard)].join("|");
 	}
 
 	private currentModel(settings: GoalSettings): GoalDashboardModel | null {
@@ -288,7 +305,7 @@ export class GoalWidgetComponent implements Component {
 			idleContinuationBackoff: settings.idleContinuationBackoff,
 			commands: settings.commands,
 		}) : null;
-		this.scroll.reanchor(model, this.lastRenderWidth);
+		this.scroll.reanchor(model, this.lastRenderWidth, settings.dashboard);
 		return model;
 	}
 
@@ -299,8 +316,9 @@ export class GoalWidgetComponent implements Component {
 	 * viewport. Returns true when the key was consumed.
 	 */
 	handleCompactScrollKey(key: ScrollKey): boolean {
-		if (this.getExpanded()) return false;
-		if (!this.scroll.scrollCompact(key, this.currentModel(this.getSettings()), this.lastRenderWidth)) return false;
+		const settings = this.getSettings();
+		if (this.getExpanded() || settings.dashboard?.mode === "line") return false;
+		if (!this.scroll.scrollCompact(key, this.currentModel(settings), this.lastRenderWidth, settings.dashboard)) return false;
 		this.tui.requestRender();
 		return true;
 	}

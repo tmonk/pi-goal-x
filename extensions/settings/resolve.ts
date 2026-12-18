@@ -8,12 +8,13 @@
  */
 
 import { t } from "../i18n/index.ts";
+import { userModuleStatus } from "../goal-user-module.ts";
 import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, type GoalKeybinding } from "../goal-controls.ts";
 import { resolveCommands, resolveLeaf, type ResolvedSetting } from "../goal-startup.ts";
 import { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, readSettingsLayer, type SettingsLayerRead } from "./files.ts";
 import {
 	DEFAULT_NETWORK_RECOVERY_MAX_DELAY_MS, asBool, asNonNegativeInt, formatGoalKeybinding,
-	type GoalKeybindings, type GoalNetworkRecoverySettingsLayer, type GoalOracleSettingsLayer, type GoalSettings,
+	DASHBOARD_ROW_KEYS, type GoalDashboardSettings, type GoalInstructionsSettings, type GoalKeybindings, type GoalNetworkRecoverySettingsLayer, type GoalOracleSettingsLayer, type GoalSettings,
 	type GoalSettingsLayer, type SettingsDiagnostic,
 } from "./schema.ts";
 
@@ -80,6 +81,27 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 	}
 	const commands = resolveCommands(project.layer.commands, global.layer.commands, id => resolve(`commands.${id}`, layer => layer.commands?.[id], [id]));
 
+	// Only configured leaves are kept, so an uncustomized setup carries no dashboard object.
+	const dashboard: GoalDashboardSettings = {};
+	const dashboardLeaf = <K extends Exclude<keyof GoalDashboardSettings, "rows">>(key: K) => {
+		const resolved = resolve(`dashboard.${key}`, layer => layer.dashboard?.[key], undefined as GoalDashboardSettings[K]);
+		if (resolved !== undefined) dashboard[key] = resolved;
+	};
+	for (const key of ["mode", "borders", "maxTaskRows", "hideCompleted"] as const) dashboardLeaf(key);
+	for (const row of DASHBOARD_ROW_KEYS) {
+		const resolved = resolve(`dashboard.rows.${row}`, layer => layer.dashboard?.rows?.[row], undefined as boolean | undefined);
+		if (resolved !== undefined) (dashboard.rows ??= {})[row] = resolved;
+	}
+
+	// Texts merge key by key (project over global); instructions and module resolve per leaf.
+	const texts = { ...global.layer.texts, ...project.layer.texts };
+	const instructions: GoalInstructionsSettings = {};
+	for (const key of ["goal", "auditor", "draft"] as const) {
+		const resolved = resolve(`instructions.${key}`, layer => layer.instructions?.[key], undefined as string | undefined);
+		if (resolved) instructions[key] = resolved;
+	}
+	const userModule = top("module", undefined);
+
 	const value: GoalSettings = {
 		disableTasks: top("disableTasks", false, "PI_GOAL_DISABLE_TASKS", asBool(env.PI_GOAL_DISABLE_TASKS)),
 		disableContracts: top("disableContracts", false, "PI_GOAL_DISABLE_CONTRACTS", asBool(env.PI_GOAL_DISABLE_CONTRACTS)),
@@ -107,6 +129,10 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		strictExecutionContract: top("strictExecutionContract", false),
 		objectiveMaxChars: top("objectiveMaxChars", 0, "PI_GOAL_OBJECTIVE_MAX_CHARS", asNonNegativeInt(env.PI_GOAL_OBJECTIVE_MAX_CHARS)),
 		keybindings,
+		...(Object.keys(dashboard).length ? { dashboard } : {}),
+		...(Object.keys(texts).length ? { texts } : {}),
+		...(Object.keys(instructions).length ? { instructions } : {}),
+		...(userModule ? { module: userModule } : {}),
 		...(commands ? { commands } : {}),
 		pauseOrder: top("pauseOrder", "together"),
 		networkRecovery: {
@@ -140,6 +166,9 @@ function copyResolvedSettings(value: GoalSettings): GoalSettings {
 		...(value.keybindings ? {keybindings: Object.keys(value.keybindings).length === 1 && Object.values(value.keybindings.dashboard).every(binding => typeof binding === "string")
 			? { dashboard: { ...value.keybindings.dashboard } } : structuredClone(value.keybindings)} : {}),
 		...(value.commands ? {commands: structuredClone(value.commands)} : {}),
+		...(value.dashboard ? {dashboard: structuredClone(value.dashboard)} : {}),
+		...(value.texts ? {texts: {...value.texts}} : {}),
+		...(value.instructions ? {instructions: {...value.instructions}} : {}),
 		...(value.networkRecovery ? {networkRecovery: {...value.networkRecovery}} : {}),
 		...(value.oracle ? {oracle: {...value.oracle}} : {}),
 	};
@@ -232,6 +261,11 @@ export function effectiveSettingsReport(cwd: string, env: NodeJS.ProcessEnv = pr
 		const source = snapshot.provenance.get(action.path.join("."));
 		lines.push(`  ${action.label}: ${formatGoalKeybinding(source?.value as GoalKeybinding)} (${source?.source ?? "default"})`);
 	}
+	for (const [key, entry] of snapshot.provenance) {
+		if (key.startsWith("dashboard.") && entry.source !== "default") lines.push(`  ${key}: ${String(entry.value)} (${entry.source})`);
+	}
+	const moduleLine = userModuleStatus(snapshot.value.module);
+	if (moduleLine) lines.push(`  module: ${moduleLine}`);
 	lines.push(`  ${t("project settings file: {path}", { path: snapshot.project.path })}`);
 	lines.push(`  ${t("global settings file: {path}", { path: snapshot.global.path })}`);
 	const fileOverride = envOverrideFor("settingsFile", env);

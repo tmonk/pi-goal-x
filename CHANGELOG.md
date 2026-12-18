@@ -4,6 +4,16 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Customising, for #264 (see `docs/customising.md`). Nothing changes unless you set it, and nothing adds a command or a tool.
+  - `dashboard` setting: `mode: "line"` for a one-row dashboard, `borders: false`, `maxTaskRows`, `hideCompleted`, and `rows` to hide single rows.
+  - `texts` setting: your own wording for any text shown in the terminal.
+  - `instructions` setting: extra text for the agent (`goal`), the completion auditor (`auditor`) and guided drafts (`draft`).
+  - `module` setting (global file only): your own JavaScript file with `dashboard(model, ctx)` and `onEvent(event)`. A broken file falls back to the built-in behaviour and shows in `/goal-status`.
+  - Every goal event is now emitted on Pi's event bus as `pi-goal:event:v1`.
+  - `docs/settings.schema.json` gives editors and agents the exact setting names and types.
+
 ## [0.36.4] — 2026-12-14
 
 Includes #253, #254, #255, #257, #258, #259, #260, #261 and #262.

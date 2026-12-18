@@ -18,7 +18,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { t, tn } from "../i18n/index.ts";
 import { bindingKeys, uiCommandHint, type GoalCommands, type GoalKeybinding } from "../goal-controls.ts";
 import type { GoalActivityItem } from "../goal-activity.ts";
-import { DEFAULT_GOAL_KEYBINDINGS, formatGoalKeybinding, type GoalDashboardKeybindings } from "../settings/schema.ts";
+import { DEFAULT_GOAL_KEYBINDINGS, formatGoalKeybinding, type DashboardRowKey, type GoalDashboardKeybindings, type GoalDashboardSettings } from "../settings/schema.ts";
 import {
 	accent,
 	amber,
@@ -37,7 +37,7 @@ import {
 } from "./dashboard-box.ts";
 import { formatBudget } from "./dashboard-format.ts";
 import type { DashboardStatusCode, DashboardTaskNode, GoalDashboardModel } from "./goal-dashboard-model.ts";
-import { anchoredScrollOffset, compactTaskViewportRows, deriveTaskListViewport, type TaskListViewport } from "./task-viewport.ts";
+import { anchoredScrollOffset, compactRowBudget, compactTaskList, deriveTaskListViewport, type TaskListViewport } from "./task-viewport.ts";
 
 export { clampLinesToWidth } from "./dashboard-box.ts";
 export { renderAuditorDashboard, renderAuditResultCard } from "./goal-audit-renderer.ts";
@@ -144,19 +144,32 @@ interface SectionContext<Opts> {
 	mode: LayoutMode;
 	spec: LayoutSpec;
 	opts: Opts;
+	/** The user's look settings; empty when nothing is customised. */
+	dash: GoalDashboardSettings;
 }
 
 /** One block of dashboard rows. Returns nothing (an empty list) when it does not apply. */
 type Section<Ctx> = (ctx: Ctx) => string[];
 
-function runSections<Ctx>(ctx: Ctx, sections: Array<Section<Ctx>>): string[] {
-	return sections.flatMap((section) => section(ctx));
+/** A section and the `dashboard.rows` key that switches it off (null = always shown). */
+type KeyedSection<Ctx> = readonly [DashboardRowKey | null, Section<Ctx>];
+
+function runSections<Ctx extends { dash: GoalDashboardSettings; box: Box }>(ctx: Ctx, sections: Array<KeyedSection<Ctx>>): string[] {
+	const lines = sections.flatMap(([key, section]) => (key && ctx.dash.rows?.[key] === false ? [] : section(ctx)));
+	// A borderless footer with nothing to say is an empty string, not a row.
+	return ctx.box.borders ? lines : lines.filter((line) => line !== "");
 }
 
-function makeContext<Opts>(model: GoalDashboardModel, theme: Theme, width: number, opts: Opts): SectionContext<Opts> {
-	const box = new Box(theme, width);
+interface DashboardLook {
+	/** The user's look settings (borders, rows, task limits). */
+	dashboard?: GoalDashboardSettings;
+}
+
+function makeContext<Opts extends DashboardLook>(model: GoalDashboardModel, theme: Theme, width: number, opts: Opts): SectionContext<Opts> {
+	const dash = opts.dashboard ?? {};
+	const box = new Box(theme, width, dash.borders !== false);
 	const mode = layoutMode(box.width);
-	return { model, theme, box, mode, spec: specFor(mode), opts };
+	return { model, theme, box, mode, spec: specFor(mode), opts, dash };
 }
 
 function titleHeader({ box, theme, model }: SectionContext<unknown>): string[] {
@@ -170,7 +183,7 @@ function verificationSection({ box, model }: SectionContext<unknown>): string[] 
 
 // ── compact dashboard ───────────────────────────────────────────────────────
 
-interface CompactOptions {
+interface CompactOptions extends DashboardLook {
 	footerHint?: string;
 	scrollOffset?: number;
 	keybindings?: GoalDashboardKeybindings;
@@ -210,7 +223,7 @@ function compactBudget({ box, theme, model }: CompactContext): string[] {
  */
 function compactTasks(ctx: CompactContext): string[] {
 	const { box, theme, model, mode, spec, topLevel, taskRows, opts } = ctx;
-	if (topLevel.length === 0) return [];
+	if (model.taskTree.length === 0) return [];
 	const offset = opts.scrollOffset ?? anchoredScrollOffset(topLevel, taskRows);
 	const viewport = deriveTaskListViewport(topLevel.length, taskRows, offset);
 	const progress = model.taskProgress;
@@ -222,6 +235,8 @@ function compactTasks(ctx: CompactContext): string[] {
 		const subWord = mode === "narrow" ? "" : `${t("Sub")} `;
 		right += `${muted(theme, ` · ${subWord}`)}${muted(theme, `${current.completedSubtasks}/${current.totalSubtasks}`)} ${subBar}`;
 	}
+	// maxTaskRows 0 keeps the counts row and drops the list under it.
+	if (taskRows === 0) return [box.rule(label, right)];
 	return [box.rule(label, right), ...renderCompactTaskRows(theme, topLevel, viewport, box.inner).map((row) => box.line(row))];
 }
 
@@ -285,7 +300,7 @@ function compactFooter({ box, theme, model, mode, topLevel, taskRows, opts }: Co
 	const usesDefaultScrollKeys = keybindings.scrollUp === defaults.scrollUp && keybindings.scrollDown === defaults.scrollDown;
 	const scrollHint = usesDefaultScrollKeys ? (mode === "minimal" ? "↑↓" : "Ctrl+Shift+↑↓") : scrollShortcut;
 	const expandHint = !bindingKeys(keybindings.toggleExpand).length ? "" : roomy ? t("{key}: expand tasks", { key: toggleShortcut }) : t("{key}: expand", { key: toggleShortcut });
-	const listOverflows = topLevel.length > taskRows;
+	const listOverflows = taskRows > 0 && topLevel.length > taskRows;
 	const footerHint = opts.footerHint
 		?? (listOverflows ? (roomy ? t("{key}: expand · {scroll}: scroll", { key: toggleShortcut, scroll: scrollHint }) : t("{scroll}: scroll", { scroll: scrollHint })) : expandHint);
 	const auditorDot = model.auditorEnabled ? success(theme, "●") : muted(theme, "●");
@@ -296,18 +311,18 @@ function compactFooter({ box, theme, model, mode, topLevel, taskRows, opts }: Co
 	return [box.footer(footerHint, right)];
 }
 
-const COMPACT_SECTIONS: Array<Section<CompactContext>> = [
-	titleHeader,
-	compactStatus,
-	compactScheduling,
-	compactBudget,
-	compactTasks,
-	compactAllTasksDone,
-	compactCurrentTask,
-	compactVerification,
-	compactStopDetails,
-	compactFilePath,
-	compactFooter,
+const COMPACT_SECTIONS: Array<KeyedSection<CompactContext>> = [
+	[null, titleHeader],
+	["status", compactStatus],
+	["scheduling", compactScheduling],
+	["budget", compactBudget],
+	["tasks", compactTasks],
+	["tasks", compactAllTasksDone],
+	["current", compactCurrentTask],
+	["verify", compactVerification],
+	["stop", compactStopDetails],
+	["file", compactFilePath],
+	["footer", compactFooter],
 ];
 
 /**
@@ -321,17 +336,35 @@ export function renderCompactDashboard(
 	opts: CompactOptions = {},
 ): string[] {
 	const base = makeContext(model, theme, width, opts);
+	const { hideCompleted, maxTaskRows } = base.dash;
 	const ctx: CompactContext = {
 		...base,
-		topLevel: model.taskTree.filter((node) => node.depth === 0),
-		taskRows: compactTaskViewportRows(base.box.width),
+		topLevel: compactTaskList(model.taskTree, hideCompleted),
+		taskRows: compactRowBudget(base.box.width, maxTaskRows),
 	};
 	return runSections(ctx, COMPACT_SECTIONS);
 }
 
+// ── one-line dashboard ──────────────────────────────────────────────────────
+
+/**
+ * `goal: running 3/10 ▸ lane-goalx · 33m 22.8K`: status, task count, current
+ * task and usage on one row, for small terminals. Open goals and a blocker or
+ * pause reason are not shown; /goal-status has them.
+ */
+export function renderLineDashboard(model: GoalDashboardModel, theme: Theme, width: number): string[] {
+	if (model.status.code === "complete") return [fit(`${success(theme, "✓")} ${success(theme, t("All required work is complete."))}`, width)];
+	const progress = model.taskProgress;
+	const count = progress ? ` ${progress.completed}/${progress.total}` : "";
+	const current = model.currentTask ? ` ${accent(theme, `▸ ${model.currentTask.id}`)}` : "";
+	const usage = model.usage.footerBits ? muted(theme, ` · ${model.usage.footerBits}`) : "";
+	const head = theme.fg(STATUS_COLOR[model.status.code], t("goal: {status}", { status: model.status.footerLabel }));
+	return [fit(`${head}${muted(theme, count)}${current}${usage}`, width)];
+}
+
 // ── expanded dashboard ──────────────────────────────────────────────────────
 
-interface ExpandedOptions {
+interface ExpandedOptions extends DashboardLook {
 	scrollOffset?: number;
 	rows?: number;
 	keybindings?: GoalDashboardKeybindings;
@@ -381,11 +414,11 @@ function expandedTasks({ box, theme, model, opts }: ExpandedContext): string[] {
 }
 
 function expandedCurrentTask({ model, theme, box, spec }: ExpandedContext): string[] {
-	return model.currentTask ? renderCurrentTaskBlock(model, theme, box.width, spec.barWidth) : [];
+	return model.currentTask ? renderCurrentTaskBlock(model, theme, box.width, spec.barWidth, box.borders) : [];
 }
 
 function expandedActivity({ model, theme, box }: ExpandedContext): string[] {
-	return model.recentActivity.length > 0 ? renderActivityBlock(model.recentActivity, theme, box.width) : [];
+	return model.recentActivity.length > 0 ? renderActivityBlock(model.recentActivity, theme, box.width, box.borders) : [];
 }
 
 function expandedFooter({ box, opts }: ExpandedContext): string[] {
@@ -393,15 +426,15 @@ function expandedFooter({ box, opts }: ExpandedContext): string[] {
 	return [box.footer(closeKeys.length ? t("{keys}: collapse", { keys: closeKeys.map(formatGoalKeybinding).join("/") }) : "")];
 }
 
-const EXPANDED_SECTIONS: Array<Section<ExpandedContext>> = [
-	titleHeader,
-	expandedSummary,
-	expandedProgress,
-	expandedTasks,
-	expandedCurrentTask,
-	verificationSection,
-	expandedActivity,
-	expandedFooter,
+const EXPANDED_SECTIONS: Array<KeyedSection<ExpandedContext>> = [
+	[null, titleHeader],
+	["status", expandedSummary],
+	["tasks", expandedProgress],
+	["tasks", expandedTasks],
+	["current", expandedCurrentTask],
+	["verify", verificationSection],
+	[null, expandedActivity],
+	["footer", expandedFooter],
 ];
 
 /**
@@ -432,8 +465,9 @@ export function renderCurrentTaskBlock(
 	theme: Theme,
 	width: number,
 	barWidth = 16,
+	borders = true,
 ): string[] {
-	const box = new Box(theme, width);
+	const box = new Box(theme, width, borders);
 	const current = model.currentTask!;
 	const lines = [
 		box.rule(t("Current task")),
@@ -450,8 +484,8 @@ export function renderCurrentTaskBlock(
 }
 
 /** The recent-activity block, shared by the expanded dashboard and /goal-status. */
-export function renderActivityBlock(items: GoalActivityItem[], theme: Theme, width: number): string[] {
-	const box = new Box(theme, width);
+export function renderActivityBlock(items: GoalActivityItem[], theme: Theme, width: number, borders = true): string[] {
+	const box = new Box(theme, width, borders);
 	const lines = [box.rule(t("Recent activity"))];
 	for (const item of items) {
 		const marker = activityMarker(item);

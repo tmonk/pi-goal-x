@@ -237,7 +237,8 @@ export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, conte
 	const fixed = cachedPrompt(goal, settings, "goal", () => buildGoalPrompt(goal, settings));
 	const { runs, instructions, standing } = schedulerSummaryParts(goal.scheduler, settings?.maxAutonomousRuns, settings?.showAutonomousRuns, settings?.idleContinuationBackoff === true, settings?.commands);
 	const limits = `Limits: lifetime tokens=${goal.tokenBudget ?? "none"}; runs=${settings?.maxAutonomousRuns ?? "unlimited"}.`;
-	const state = [fixed, limits, goal.tokenBudget !== undefined ? "Usage spans goal turns, not context. The latest snapshot, including its task list, supersedes earlier ones." : "The latest snapshot, including its task list, supersedes earlier ones."].join("\n");
+	const own = settings?.instructions?.goal;
+	const state = [fixed, ...(own ? [`Additional instructions from the user:\n${own}`] : []), limits, goal.tokenBudget !== undefined ? "Usage spans goal turns, not context. The latest snapshot, including its task list, supersedes earlier ones." : "The latest snapshot, including its task list, supersedes earlier ones."].join("\n");
 	const context = settings?.showContextUsage === true ? `\n${contextUsageLine(contextUsage)}` : "";
 	const counters = taskListBlock(goal, settings);
 	// Usage changes every request and is never cached, and a bare running total
