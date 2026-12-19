@@ -55,7 +55,7 @@ export function setTextOverrides(texts: Record<string, string> | undefined): voi
 
 /** Translates `text` and fills in `{name}` placeholders. */
 export function t(text: string, vars?: Vars): string {
-	const own = overrides?.[text];
+	const own = overrides && Object.hasOwn(overrides, text) ? overrides[text] : undefined;
 	if (own !== undefined) return fill(own, vars);
 	const entry = activeCatalog?.[text];
 	return fill(typeof entry === "string" ? entry : text, vars);
@@ -63,8 +63,9 @@ export function t(text: string, vars?: Vars): string {
 
 /** Picks the right plural form for `count`. `{n}` is filled with the count. */
 export function tn(count: number, forms: { one: string; other: string }, vars?: Vars): string {
-	const own = overrides?.[forms.one] ?? overrides?.[forms.other];
-	if (own !== undefined) return fill(overrides?.[count === 1 ? forms.one : forms.other] ?? own, { n: count, ...vars });
+	const mine = (text: string) => overrides && Object.hasOwn(overrides, text) ? overrides[text] : undefined;
+	const own = mine(forms.one) ?? mine(forms.other);
+	if (own !== undefined) return fill(mine(count === 1 ? forms.one : forms.other) ?? own, { n: count, ...vars });
 	const category = new Intl.PluralRules(activeLocale).select(count);
 	const entry = activeCatalog?.[forms.other];
 	const translated = typeof entry === "object" ? entry[category] ?? entry.other : undefined;

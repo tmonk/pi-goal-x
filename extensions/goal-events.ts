@@ -462,7 +462,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			if (startSettings.module) withModule(module => { module.resetUserModule(); module.sendEventToUserModule(startSettings.module, []); });
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
-				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event }); } catch { /* The bus is best effort. */ } }
+				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event: Object.freeze(structuredClone(event)) }); } catch { /* The bus is best effort. */ } }
 				const file = loadGoalSettings(ctx.cwd).module;
 				if (file) withModule(module => module.sendEventToUserModule(file, events));
 			});

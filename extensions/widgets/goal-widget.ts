@@ -7,7 +7,7 @@ import {
 import type { GoalRecord, GoalTaskList } from "../goal-record.ts";
 import type { GoalDashboardKeybindings, GoalDashboardSettings, GoalSettings } from "../settings/schema.ts";
 import { fit } from "./dashboard-box.ts";
-import { getUserModule, reportUserModuleError, type GoalDashboardContext } from "../goal-user-module.ts";
+import { cleanModuleLines, getUserModule, reportUserModuleError, type GoalDashboardContext } from "../goal-user-module.ts";
 import type { GoalLedgerEvent } from "../goal-ledger.ts";
 import { deriveGoalDashboardModel, type GoalDashboardModel } from "./goal-dashboard-model.ts";
 import { expandedTaskViewportRows } from "./task-viewport.ts";
@@ -164,8 +164,9 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 	if (!model) return [];
 	if (options.customDashboard) {
 		try {
-			const custom = options.customDashboard(model, { width: safeWidth, theme, expanded: options.expanded === true, fit });
-			if (Array.isArray(custom)) return boundWidgetRenderLines(clampLinesToWidth(custom.map(String), width), options.terminalRows);
+			// The module gets a copy, so it cannot change the goal's own display state.
+			const custom = cleanModuleLines(options.customDashboard(structuredClone(model), { width: safeWidth, theme, expanded: options.expanded === true, fit }));
+			if (custom) return boundWidgetRenderLines(clampLinesToWidth(custom, width), options.terminalRows);
 		} catch (error) {
 			reportUserModuleError("dashboard", error);
 		}

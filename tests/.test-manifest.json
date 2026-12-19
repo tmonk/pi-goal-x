@@ -27,6 +27,7 @@
     "./tests/goal-context.test.ts",
     "./tests/goal-controls.test.ts",
     "./tests/goal-core-tools.test.ts",
+    "./tests/goal-customising-guardrails.test.ts",
     "./tests/goal-customising.test.ts",
     "./tests/goal-dashboard-details.test.ts",
     "./tests/goal-dashboard-golden.test.ts",

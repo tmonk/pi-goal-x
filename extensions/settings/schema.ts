@@ -151,6 +151,8 @@ export interface GoalSettingsLayer {
 	texts?: Record<string, string>;
 	/** Extra instructions for the agent, the auditor and the draft prompt. */
 	instructions?: GoalInstructionsSettings;
+	/** The editor hint `"$schema": "<path to docs/settings.schema.json>"`, kept when settings are saved. */
+	$schema?: string;
 	/** Path to your own JavaScript module (custom dashboard, event hooks). Global settings file only, because it runs code. */
 	module?: string;
 }
@@ -220,6 +222,21 @@ export interface GoalInstructionsSettings {
 	draft?: string;
 }
 export const INSTRUCTION_MAX_CHARS = 4_000;
+/** Largest compact task list a user can ask for. */
+export const DASHBOARD_MAX_TASK_ROWS = 100;
+/** Limits that keep a `texts` map from bloating or breaking the screen. */
+export const TEXTS_MAX_ENTRIES = 500;
+export const TEXT_MAX_CHARS = 500;
+/** Text that would pass for goal policy or an audit verdict is refused in `instructions`. */
+const RESERVED_INSTRUCTION_TEXT = /\[PI GOAL|<\/?(?:dis)?approved\/?>/i;
+
+function hasControlChars(text: string): boolean {
+	for (let i = 0; i < text.length; i += 1) {
+		const code = text.charCodeAt(i);
+		if (code < 32 || code === 127) return true;
+	}
+	return false;
+}
 
 /** Resolved runtime settings, with defaults filled in. */
 export interface GoalSettings extends GoalSettingsLayer {
@@ -392,7 +409,11 @@ function parseDashboardLayer(record: Record<string, unknown>, fail: Fail): GoalD
 		const bad = (message: string) => fail("invalid_value", `${path} ${message}`, path);
 		if (!DASHBOARD_KEYS.has(key)) fail("unknown_key", `unknown dashboard key: ${key}`, path);
 		else if (key === "mode") value === "full" || value === "line" ? out[key] = value : bad('must be "full" or "line"');
-		else if (key === "maxTaskRows") asNonNegativeInt(value) === undefined ? bad("must be an integer >= 0") : out[key] = asNonNegativeInt(value);
+		else if (key === "maxTaskRows") {
+			const rows = asNonNegativeInt(value);
+			if (rows === undefined || rows > DASHBOARD_MAX_TASK_ROWS) bad(`must be an integer from 0 to ${DASHBOARD_MAX_TASK_ROWS}`);
+			else out[key] = rows;
+		}
 		else if (key !== "rows") asBool(value) === undefined ? bad("must be true or false") : out[key] = asBool(value);
 		else if (!isPlainObject(value)) bad("must be an object");
 		else {
@@ -540,18 +561,28 @@ export function parseSettingsLayer(
 			case "texts":
 			case "instructions": {
 				if (!isPlainObject(value)) { fail("invalid_nested_key", `${key} must be an object`, key); break; }
-				const out: Record<string, string> = {};
+				// No prototype, so a key like "constructor" is just a key.
+				const out: Record<string, string> = Object.create(null);
+				const isTexts = key === "texts";
+				if (isTexts && Object.keys(value).length > TEXTS_MAX_ENTRIES) { fail("invalid_value", `texts may have at most ${TEXTS_MAX_ENTRIES} entries`, key); break; }
 				for (const [name, text] of Object.entries(value)) {
 					const path = `${key}.${name}`;
-					if (key === "instructions" && !["goal", "auditor", "draft"].includes(name)) fail("unknown_key", `unknown instructions key: ${name}`, path);
-					else if (typeof text !== "string" || (key === "instructions" && text.length > INSTRUCTION_MAX_CHARS)) fail("invalid_value", `${path} must be text${key === "instructions" ? ` of at most ${INSTRUCTION_MAX_CHARS} characters` : ""}`, path);
-					else if (text.trim()) out[name] = key === "instructions" ? text.trim() : text;
+					const bad = (message: string) => fail("invalid_value", `${path} ${message}`, path);
+					if (!isTexts && !["goal", "auditor", "draft"].includes(name)) fail("unknown_key", `unknown instructions key: ${name}`, path);
+					else if (typeof text !== "string") bad("must be text");
+					else if (isTexts && (text.length > TEXT_MAX_CHARS || name.length > TEXT_MAX_CHARS)) bad(`must be at most ${TEXT_MAX_CHARS} characters`);
+					else if (isTexts && hasControlChars(text)) bad("must not contain line breaks or control characters");
+					else if (!isTexts && text.length > INSTRUCTION_MAX_CHARS) bad(`must be at most ${INSTRUCTION_MAX_CHARS} characters`);
+					else if (!isTexts && RESERVED_INSTRUCTION_TEXT.test(text)) bad("must not contain [PI GOAL markers or approval tags");
+					else if (text.trim()) out[name] = isTexts ? text : text.trim();
 				}
-				if (Object.keys(out).length > 0) layer[key] = out;
+				if (Object.keys(out).length > 0) layer[key] = { ...out };
 				break;
 			}
 			case "$schema":
-				break; // Lets editors offer completion; see docs/settings.schema.json.
+				if (typeof value === "string") layer.$schema = value;
+				else fail("invalid_value", "$schema must be a string", key);
+				break;
 			case "module": {
 				const parsed = asNonEmptyString(value);
 				if (parsed === undefined) fail("invalid_value", "module must be a non-empty string (a file path)", key);

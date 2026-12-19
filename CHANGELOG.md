@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The customising settings have limits and checks: `maxTaskRows` is 0 to 100, `texts` entries are one line of at most 500 characters (500 entries at most), `instructions` may not contain `[PI GOAL` markers or approval tags, and `$schema` is kept when `/goal-settings` saves. A module gets copies of the goal and event data and can draw at most 50 rows. Odd `texts` keys such as `constructor` are plain keys.
+
 ## [0.37.0] — 2026-12-18
 
 Includes #265 (fixes #264).

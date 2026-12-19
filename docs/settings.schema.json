@@ -26,7 +26,8 @@
         "maxTaskRows": {
           "type": "integer",
           "minimum": 0,
-          "description": "Rows in the compact task list; 0 keeps only the counts row."
+          "description": "Rows in the compact task list; 0 keeps only the counts row.",
+          "maximum": 100
         },
         "hideCompleted": {
           "type": "boolean",
@@ -71,9 +72,12 @@
     "texts": {
       "type": "object",
       "additionalProperties": {
-        "type": "string"
+        "type": "string",
+        "maxLength": 500,
+        "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
       },
-      "description": "Your wording: exact English text -> your text."
+      "description": "Your wording: exact English text -> your text.",
+      "maxProperties": 500
     },
     "instructions": {
       "type": "object",
