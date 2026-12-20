@@ -178,6 +178,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	// overwrite the set that session A's provider request will consume.
 	const liveRetention = sharedLiveRetention();
 	const requestTrace = sharedRequestTrace();
+	// A compaction aborts the run it compacts, so an abort in that run is mechanical, not Escape.
+	let compactionAbortRun = false;
 	const managerNumbers = new WeakMap<object, number>();
 	let managersSeen = 0;
 	/** Conversations already looked up in the session's saved blocks. */
@@ -368,7 +370,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			// Pause only on a genuine user abort (signal fired). A provider- or
 			// transport-side abort without the signal routes into recovery via
 			// agent_end instead of stranding the goal.
-			if (ctx.signal?.aborted && !core.interruption.ignoreAbort() && !core.interruption.isHeld()) core.pauseActiveGoal(ctx);
+			if (ctx.signal?.aborted && !compactionAbortRun && !core.interruption.ignoreAbort() && !core.interruption.isHeld()) core.pauseActiveGoal(ctx);
 			return;
 		}
 		// Provider failures are not completed work: do not turn one failed turn
@@ -396,7 +398,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	pi.on("message_end", async (event, ctx) => {
 		// Signal-aware: see turn_end — only user aborts pause; provider-side
 		// aborts are handled by agent_end's recovery path.
-		if (!core.scheduler.isDenied() && isAbortedAssistantMessage(event.message) && ctx.signal?.aborted && !core.interruption.ignoreAbort() && !core.interruption.isHeld()) core.pauseActiveGoal(ctx);
+		if (!core.scheduler.isDenied() && isAbortedAssistantMessage(event.message) && ctx.signal?.aborted && !compactionAbortRun && !core.interruption.ignoreAbort() && !core.interruption.isHeld()) core.pauseActiveGoal(ctx);
 		const raw = asRecord(event.message);
 		if (raw?.role === "custom" && raw.customType === GOAL_EVENT_ENTRY && raw.display !== false) {
 			return { message: { ...event.message, display: false } as typeof event.message };
@@ -442,6 +444,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	let stopLedgerEvents: (() => void) | undefined;
 	async function startSession(event: {reason?: string}, ctx: ExtensionContext): Promise<void> {
 		teardown(ctx);
+		compactionAbortRun = false;
 		// Only a reload keeps the retained blocks: it is the same conversation, and the
 		// history check drops them if anything changed. Any other start begins clean.
 		// Only this conversation is forgotten: another session in the same process keeps its blocks.
@@ -520,6 +523,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	pi.on("session_start", startSession);
 
 	pi.on("session_before_compact", async (_event, ctx) => {
+		compactionAbortRun = true;
 		core.progress.charge(ctx);
 	});
 
@@ -624,6 +628,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		// same bounded recovery as classified transient errors instead.
 		if (core.interruption.isHeld() || core.interruption.ignoreAbort()) return;
 		if (ctx.signal?.aborted) {
+			// Pi continues after the summary: keep the goal active and keep it scheduled.
+			if (compactionAbortRun) { core.lifecycle.persist(ctx); core.scheduler.schedule(ctx); core.updateUI(ctx); return; }
 			if (!core.interruption.ignoreAbort() && !core.interruption.isHeld()) core.pauseActiveGoal(ctx);
 			return;
 		}
@@ -671,14 +677,16 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			return;
 		}
 		const resumedInterruptedTurn = core.interruption.ignoreAbort() && !core.interruption.isHeld();
+		const compactionAbort = compactionAbortRun;
+		compactionAbortRun = false;
 		// Startup cancellation may leave no assistant message or request signal.
 		if (event.aborted) {
 			const abortedGoalId = goalId ?? networkErrorGoalId ?? core.runningGoalId;
 			core.runningGoalId = null;
-			if (abortedGoalId && !core.interruption.ignoreAbort(abortedGoalId) && !core.interruption.isHeld(abortedGoalId) && core.state.goal?.id === abortedGoalId && core.state.goal.status === "active") core.pauseActiveGoal(ctx);
+			if (abortedGoalId && !compactionAbort && !core.interruption.ignoreAbort(abortedGoalId) && !core.interruption.isHeld(abortedGoalId) && core.state.goal?.id === abortedGoalId && core.state.goal.status === "active") core.pauseActiveGoal(ctx);
 			core.scheduler.settled(ctx, false);
 			core.interruption.settled();
-			if (resumedInterruptedTurn) core.scheduler.schedule(ctx);
+			if (resumedInterruptedTurn || compactionAbort) core.scheduler.schedule(ctx);
 			return;
 		}
 		core.interruption.settled();

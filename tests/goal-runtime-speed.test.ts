@@ -191,5 +191,6 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	assert.ok(loaded.size <= 75, `${loaded.size} files load with the engine (bound 75)`);
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
 	// Raised from 530,000 for the customising settings (dashboard, texts, instructions, module), which are read with the settings.
-	assert.ok(bytes < 540_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 527 KiB)`);
+	// Raised from 540,000 for the compaction-abort latch in goal-events.ts: 900 bytes, no new file.
+	assert.ok(bytes < 541_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 528 KiB)`);
 });
