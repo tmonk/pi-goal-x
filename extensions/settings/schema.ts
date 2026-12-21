@@ -10,6 +10,7 @@
  */
 
 import { t } from "../i18n/index.ts";
+import { parseExtra } from "./extras.ts";
 import { asBool, asNonEmptyString } from "../goal-startup.ts";
 import { parseCommandsLayer } from "../goal-startup.ts";
 import { GOAL_KEY_ACTIONS, PAUSE_ORDERS, parseGoalKeybinding, type GoalCommands, type GoalKeybinding, type PauseOrder } from "../goal-controls.ts";
@@ -153,8 +154,15 @@ export interface GoalSettingsLayer {
 	instructions?: GoalInstructionsSettings;
 	/** The editor hint `"$schema": "<path to docs/settings.schema.json>"`, kept when settings are saved. */
 	$schema?: string;
-	/** Path to your own JavaScript module (custom dashboard, event hooks). Global settings file only, because it runs code. */
-	module?: string;
+	/** Your own JavaScript module(s). Global only, because it runs code. */
+	module?: string | string[];
+	hooks?: Record<string, string>;
+	/** A project list needs trust. */
+	verify?: string[];
+	profiles?: Record<string, GoalSettingsLayer>;
+	profile?: string;
+	schedule?: { quietHours?: string; pauseAtBudgetPercent?: number };
+	sinks?: { jsonl?: string; webhook?: string; markdown?: string };
 }
 
 /**
@@ -228,7 +236,7 @@ export const DASHBOARD_MAX_TASK_ROWS = 100;
 export const TEXTS_MAX_ENTRIES = 500;
 export const TEXT_MAX_CHARS = 500;
 /** Text that would pass for goal policy or an audit verdict is refused in `instructions`. */
-const RESERVED_INSTRUCTION_TEXT = /\[PI GOAL|<\/?(?:dis)?approved\/?>/i;
+export const RESERVED_INSTRUCTION_TEXT = /\[PI GOAL|<\/?(?:dis)?approved\/?>/i;
 
 function hasControlChars(text: string): boolean {
 	for (let i = 0; i < text.length; i += 1) {
@@ -583,13 +591,15 @@ export function parseSettingsLayer(
 				if (typeof value === "string") layer.$schema = value;
 				else fail("invalid_value", "$schema must be a string", key);
 				break;
-			case "module": {
-				const parsed = asNonEmptyString(value);
-				if (parsed === undefined) fail("invalid_value", "module must be a non-empty string (a file path)", key);
-				else if (scope !== "global") fail("invalid_value", "module runs code, so it is only read from the global settings file", key);
-				else layer.module = parsed;
+			case "module":
+			case "hooks":
+			case "verify":
+			case "profiles":
+			case "profile":
+			case "schedule":
+			case "sinks":
+				parseExtra(layer, key, value, scope, fail, parseSettingsLayer, filePath);
 				break;
-			}
 			default:
 				fail("unknown_key", `unknown settings key: ${key}`, key);
 				break;

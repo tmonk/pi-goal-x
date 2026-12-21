@@ -244,7 +244,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		clearGoalDrafting(core, ctx);
 		core.clearContinuationState();
 		core.clearActiveAccounting();
-		trustVerifyCommand(ctx.cwd, verificationContract);
+		trustVerifyCommand(ctx.cwd, verificationContract, message => ctx.ui.notify(message, "info"));
 		core.lifecycle.create({ objective, autoContinue: true, sisyphus: mode === "sisyphus" }, ctx, true, verificationContract);
 	}
 
@@ -538,7 +538,9 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 	});
 	define("goal-settings", {
 		handler: async (rawArgs, ctx) => {
-			if (rawArgs.trim() === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
+			const arg = rawArgs.trim();
+			if (arg === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
+			else if (arg.startsWith("profile ")) (await import("./goal-settings-menu.ts")).switchProfile(core, ctx, arg.slice(8).trim());
 			else await (await import("./goal-settings-menu.ts")).handleSettingsMenu(core, ctx);
 		},
 	});

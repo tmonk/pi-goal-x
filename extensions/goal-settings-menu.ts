@@ -4,6 +4,7 @@ import { scopeName, showGoalControls, type GoalControlsCore } from "./widgets/go
 import { type GoalSettings, type SettingsScope } from "./settings/schema.ts";
 import { goalSettingsPath, goalGlobalSettingsPath } from "./settings/files.ts";
 import { loadGoalSettings, loadSettingsSnapshot, envOverrideFor, type SettingsSnapshot } from "./settings/resolve.ts";
+import { settingsVerify, trustVerifyCommand } from "./goal-verify-command.ts";
 import { mutateSettingsLayer, type SettingsMutation } from "./settings/mutate.ts";
 import {
 	AUDITOR_THINKING_LEVELS,
@@ -25,7 +26,7 @@ type SettingRow = {
 	key: keyof GoalSettings | string;
 	label: string;
 	section: string;
-	kind: "boolean" | "modelSelector" | "thinking" | "positiveInteger" | "choice";
+	kind: "boolean" | "modelSelector" | "thinking" | "positiveInteger" | "choice" | "verify";
 	/** The allowed values of a "choice" row. */
 	choices?: string[];
 	/** Settings path for the mutation (defaults to [key]). */
@@ -34,7 +35,7 @@ type SettingRow = {
 };
 
 /** Built when the menu opens, so labels follow the chosen language. */
-const settingRows = (): SettingRow[] => [
+const settingRows = (config: GoalSettings): SettingRow[] => [
 	{ key: "autoSelectSingleGoal", label: "autoSelectSingleGoal", section: t("Goal behavior"), kind: "boolean" },
 	{ key: "hideUnfocusedBanner", label: "hideUnfocusedBanner", section: t("Goal behavior"), kind: "boolean" },
 	{ key: "hideUnfocusedPrompt", label: "hideUnfocusedPrompt", section: t("Goal behavior"), kind: "boolean" },
@@ -66,8 +67,12 @@ const settingRows = (): SettingRow[] => [
 	{ key: "oracleThinkingLevel", label: t("oracle thinking_level"), section: t("Blocker Oracle"), kind: "thinking", path: ["oracle", "thinkingLevel"] },
 	{ key: "oracleProjectResources", label: t("oracle project resources"), section: t("Blocker Oracle"), kind: "boolean", path: ["oracle", "projectResources"] },
 	{ key: "oracleMaxFailedAttemptsPerBlocker", label: t("max failed attempts per blocker"), section: t("Blocker Oracle"), kind: "positiveInteger", path: ["oracle", "maxFailedAttemptsPerBlocker"] },
+	// Profiles and verify commands are written by hand in the settings file; the menu switches the profile and trusts verify commands.
+	...(Object.keys(config.profiles ?? {}).length ? [{ key: "profile", label: t("profile"), section: t("Profiles"), kind: "choice" as const, choices: [NO_PROFILE, ...Object.keys(config.profiles ?? {})] }] : []),
+	...(config.verify ? [{ key: "verify", label: "verify", section: t("Profiles"), kind: "verify" as const }] : []),
 ];
 
+const NO_PROFILE = "(none)";
 const BOOLEAN_KEYS = new Set<string>([
 	"idleContinuationBackoff", "strictExecutionContract", "disabled", "disableTasks", "disableContracts", "autoSelectSingleGoal",
 	"auditorProjectResources", "hideUnfocusedBanner", "hideUnfocusedPrompt", "showAutonomousRuns", "showContextUsage",
@@ -89,7 +94,7 @@ function settingsValue(config: GoalSettings, key: keyof GoalSettings | string): 
 	if (key === "objectiveMaxChars") return config.objectiveMaxChars !== undefined ? String(config.objectiveMaxChars) : "0";
 	if (key === "keybindings") return config.keybindings ? `${config.keybindings.dashboard.toggleExpand}, ${config.keybindings.dashboard.scrollUp}, ${config.keybindings.dashboard.scrollDown}` : "(default)";
 	const value = (config as Record<string, unknown>)[key];
-	return typeof value === "string" ? value : "(default)";
+	return typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : "(default)";
 }
 
 const rowPathOf = (row: SettingRow): string[] => row.path ?? [String(row.key)];
@@ -109,6 +114,7 @@ function sourceLabel(snapshot: SettingsSnapshot, localLayer: Record<string, unkn
 	let source: string;
 	if (provenance?.source === "global") source = scope === "project" ? t("(inherited from global)") : t("(global override)");
 	else if (provenance?.source === "project") source = scope === "project" ? t("(project override)") : t("(project; edit via project scope)");
+	else if (provenance?.source === "profile") source = t("(from the profile)");
 	else source = t("(default)");
 	if (valueAtPath(localLayer, rowPath) !== undefined && provenance?.source === scope) source = scope === "project" ? t("(project override)") : t("(global override)");
 	return source;
@@ -198,7 +204,18 @@ async function editChoiceRow(edit: RowEdit): Promise<void> {
 		return;
 	}
 	const value = choices[actions.indexOf(action)];
-	if (value !== undefined) apply(scope, { op: "set", path: rowPath, value });
+	if (value === NO_PROFILE) apply(scope, { op: "unset", path: rowPath });
+	else if (value !== undefined) apply(scope, { op: "set", path: rowPath, value });
+}
+
+/** Lists the verify commands and, for a project list you have not trusted yet, offers to trust it. */
+async function editVerifyRow({ ctx }: RowEdit): Promise<void> {
+	const list = settingsVerify(ctx.cwd);
+	if (!list) return;
+	const trust = t("Trust these commands for this project");
+	const title = t("verify commands from the {from} settings ({state})", { from: list.from, state: list.trusted ? t("trusted") : t("not trusted") }) + `\n${list.commands.join("\n")}`;
+	if (list.trusted) { ctx.ui.notify(title, "info"); return; }
+	if (await ctx.ui.select(title, [trust, t("Cancel")]) === trust) trustVerifyCommand(ctx.cwd, undefined, message => ctx.ui.notify(message, "info"));
 }
 
 async function editThinkingRow(edit: RowEdit): Promise<void> {
@@ -273,6 +290,7 @@ const ROW_EDITORS: Record<SettingRow["kind"], (edit: RowEdit) => Promise<void>> 
 	thinking: editThinkingRow,
 	modelSelector: editModelRow,
 	choice: editChoiceRow,
+	verify: editVerifyRow,
 };
 
 /** What the settings menu reads from the session, on top of what the controls dialog needs. */
@@ -317,11 +335,11 @@ export async function handleSettingsMenu(core: SettingsMenuCore, ctx: ExtensionC
 	core.state.enterModal();
 	try {
 		let scope: SettingsScope = "project";
-		const rows = settingRows();
 		const done = t("Done");
 		const controls = t("Controls: commands, keys and pause order…");
 		while (true) {
 			const snapshot = loadSettingsSnapshot(ctx.cwd);
+			const rows = settingRows({ ...snapshot.value, profiles: { ...snapshot.global.layer.profiles, ...snapshot.project.layer.profiles } });
 			const localLayer = snapshot[scope].layer as Record<string, unknown>;
 			const scopeOption = t("Scope: {scope} (select to switch)", { scope: scopeName(scope) });
 			const options: string[] = [
@@ -379,4 +397,18 @@ export async function handleSettingsMenu(core: SettingsMenuCore, ctx: ExtensionC
 	} finally {
 		core.state.exitModal();
 	}
+}
+
+/** `/goal-settings profile <name>`: switch to a profile, in the file that defines it. */
+export function switchProfile(core: SettingsMenuCore, ctx: ExtensionContext, name: string): void {
+	const { global, project } = loadSettingsSnapshot(ctx.cwd);
+	const scope: SettingsScope | undefined = project.layer.profiles?.[name] ? "project" : global.layer.profiles?.[name] ? "global" : undefined;
+	if (!scope) {
+		ctx.ui.notify(t("No profile named {name}. Profiles: {names}", { name, names: Object.keys({ ...global.layer.profiles, ...project.layer.profiles }).join(", ") || t("none") }), "warning");
+		return;
+	}
+	// A project that names its own profile would win over a global switch.
+	if (scope === "global" && project.layer.profile) changeGoalSetting(core, ctx, "project", { op: "unset", path: ["profile"] });
+	changeGoalSetting(core, ctx, scope, { op: "set", path: ["profile"], value: name });
+	ctx.ui.notify(t("Profile: {name}", { name }), "info");
 }

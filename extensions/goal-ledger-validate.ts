@@ -48,6 +48,9 @@ const EVENT_FIELDS: Record<GoalLedgerEvent["type"], Record<string, Check>> = {
 	oracle_followup_attempted: { goalId: str, fingerprint: str, adviceId: str, firstToolName: str },
 };
 
+/** Every ledger event name. */
+export const LEDGER_EVENT_TYPES = Object.keys(EVENT_FIELDS);
+
 /** The field checks of each event type as arrays, so validating an event allocates nothing. */
 const EVENT_CHECKS = new Map(Object.entries(EVENT_FIELDS).map(([type, fields]) => [type, Object.entries(fields)]));
 

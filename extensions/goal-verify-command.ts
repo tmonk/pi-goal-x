@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveAgentDir } from "./settings/files.ts";
+import { loadSettingsSnapshot } from "./settings/resolve.ts";
 
 /**
  * A goal can name a command that must pass before the auditor runs:
@@ -45,23 +46,48 @@ export function isVerifyCommandTrusted(cwd: string, command: string): boolean {
 	return readTrusted().includes(trustKey(cwd, command));
 }
 
-/** Remember that the user saw this command for this project. Failure to save only means it will not run. */
-export function trustVerifyCommand(cwd: string, contract: string | undefined): void {
-	const command = extractVerifyCommand(contract);
-	if (!command) return;
-	const key = trustKey(cwd, command);
+/** Add commands to the trust list. Failure to save only means they will not run. */
+function trust(cwd: string, commands: string[]): void {
 	const trusted = readTrusted();
-	if (trusted.includes(key)) return;
+	const added = commands.map(command => trustKey(cwd, command)).filter(key => !trusted.includes(key));
+	if (!added.length) return;
 	try {
 		const file = trustFile();
 		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(file, `${JSON.stringify([...trusted, key].slice(-200))}\n`, { mode: 0o600 });
+		fs.writeFileSync(file, `${JSON.stringify([...trusted, ...added].slice(-200))}\n`, { mode: 0o600 });
 	} catch {
-		// Not saved: the command stays untrusted and is skipped.
+		// Not saved: the commands stay untrusted and are skipped.
 	}
 }
 
-interface VerifyResult {
+/** The `verify` setting: its commands, which file they came from, and whether they may run. */
+export function settingsVerify(cwd: string): { commands: string[]; from: "global" | "project"; trusted: boolean } | undefined {
+	const snapshot = loadSettingsSnapshot(cwd);
+	const commands = snapshot.value.verify;
+	if (!commands) return undefined;
+	const source = snapshot.provenance.get("verify")?.source;
+	// A profile is read from the project file when the project defines it, else from the global one.
+	const from = source === "project" || (source === "profile" && snapshot.project.layer.profiles?.[snapshot.value.profile!]) ? "project" : "global";
+	return { commands, from, trusted: from === "global" || commands.every(command => isVerifyCommandTrusted(cwd, command)) };
+}
+
+/** Remember that the user saw these commands for this project: the goal's own, and a project `verify` list. */
+export function trustVerifyCommand(cwd: string, contract: string | undefined, notify?: (message: string) => void): void {
+	const command = extractVerifyCommand(contract);
+	if (command) trust(cwd, [command]);
+	const list = settingsVerify(cwd);
+	if (list?.from !== "project" || list.trusted) return;
+	trust(cwd, list.commands);
+	notify?.(`Trusted the verify commands in the project settings: ${list.commands.join(", ")}`);
+}
+
+/** Kill a shell command and everything it started. */
+export function killProcessGroup(child: ChildProcess): void {
+	try { if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); }
+	catch { child.kill("SIGKILL"); }
+}
+
+export interface VerifyResult {
 	ok: boolean;
 	exitCode: number | null;
 	timedOut: boolean;
@@ -80,10 +106,7 @@ export function runVerifyCommand(cwd: string, command: string, timeoutMs = VERIF
 		child.stderr.on("data", keep);
 		// The shell starts the command as a child of its own. Kill the whole group, or that child
 		// keeps the output pipes open and the result waits until it exits by itself.
-		const stop = () => {
-			try { if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); }
-			catch { child.kill("SIGKILL"); }
-		};
+		const stop = () => killProcessGroup(child);
 		const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
 		signal?.addEventListener("abort", stop, { once: true });
 		const finish = (exitCode: number | null) => {

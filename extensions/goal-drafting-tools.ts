@@ -127,7 +127,7 @@ function createGoalFromDraft(core: DraftingToolsCore, ctx: ExtensionContext, pro
 	// confirmed-goal report can include them reliably (E5).
 	const qaEcho = draft.questionnaireEcho;
 	core.lifecycle.create({ objective, autoContinue: proposal.autoContinue, sisyphus: draft.mode === "sisyphus", taskList: effectiveTaskList, skipAuditor: proposal.skipAuditor }, ctx, true, proposal.verificationContract, proposal.proposedBudget);
-	trustVerifyCommand(ctx.cwd, proposal.verificationContract);
+	trustVerifyCommand(ctx.cwd, proposal.verificationContract, message => ctx.ui.notify(message, "info"));
 	clearGoalDrafting(core, ctx);
 	const created = core.state.goal;
 	return { ...goalTextResult(`${summary}\n\n${buildGoalCreatedReport({
@@ -178,7 +178,7 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 	// is set when the goal actually transitions out of paused/blocked so the
 	// post-apply glue can resume accounting, continuation, and the ledger event.
 	let resumed = false;
-	trustVerifyCommand(ctx.cwd, proposal.verificationContract);
+	trustVerifyCommand(ctx.cwd, proposal.verificationContract, message => ctx.ui.notify(message, "info"));
 	const result = core.goalService.apply(ctx, {
 		reconcile: false, focusToken: token, refreshFromDisk: true,
 		mutate: (goal) => {
