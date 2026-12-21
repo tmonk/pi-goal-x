@@ -126,6 +126,58 @@ Open `/goal-settings` to change these options. You can save defaults for all pro
 | Auditor disabled | Turn off independent completion review. |
 | Auditor provider, model, and thinking level | Choose which model reviews completed work and its reasoning effort. |
 
+## Examples
+
+Small JavaScript modules and settings that change how pi-goal-x looks and reacts. Nothing is on by default, and none of it adds a command or changes the request, so the prompt cache is unaffected. Copy a file from [docs/examples](docs/examples/README.md) to `~/.pi/agent/` and point the global `module` setting at it. [Customising](docs/customising.md) has the full list.
+
+### Goal progress in your tmux status bar
+
+![A tmux status bar showing "goal: running 3/10"](assets/examples/tmux-status.svg)
+
+```json
+{ "module": "~/.pi/agent/tmux-status.mjs" }
+```
+
+```text
+# ~/.tmux.conf
+set -g status-right '#(cat ~/.pi/agent/goal-status.txt)'
+```
+
+[tmux-status.mjs](docs/examples/tmux-status.mjs) writes one line to a file each time a task completes, and empties it when the goal ends.
+
+### A Slack message when a goal finishes or stops
+
+![Slack messages: "Goal g1 is done." and "Goal g2 paused: tired"](assets/examples/slack-notify.svg)
+
+```json
+{ "module": "~/.pi/agent/slack-notify.mjs" }
+```
+
+Set `SLACK_WEBHOOK_URL` in your shell. [slack-notify.mjs](docs/examples/slack-notify.mjs) posts on completion, pause and block.
+
+### A one-line dashboard
+
+![A terminal with the one-line dashboard "running 2/5 ▸ Write it"](assets/examples/minimal-dashboard.svg)
+
+```json
+{ "module": "~/.pi/agent/minimal-dashboard.mjs" }
+```
+
+[minimal-dashboard.mjs](docs/examples/minimal-dashboard.mjs) replaces the compact dashboard with one line and keeps the full one when you expand it.
+
+### A gate before the auditor, and a cost log
+
+[verify-gate.mjs](docs/examples/verify-gate.mjs) rejects a completion while your `verify` commands fail, and approves it without a model audit when your own checks file says `pass`. [cost-log.mjs](docs/examples/cost-log.mjs) appends the tokens and minutes of every finished goal to a CSV.
+
+```json
+{
+  "verify": ["npm test", "npm run lint"],
+  "module": ["~/.pi/agent/verify-gate.mjs", "~/.pi/agent/cost-log.mjs"]
+}
+```
+
+More modules and whole setups (overnight runs, CI, task templates) are in [docs/examples](docs/examples/README.md) and [real-world-setups.md](docs/examples/real-world-setups.md).
+
 ## License
 
 MIT

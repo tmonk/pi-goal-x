@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="145" viewBox="0 0 560 145" role="img" aria-label="Slack messages: Goal g1 is done, and Goal g2 paused: tired">
+  <rect width="560" height="145" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <g font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+    <rect x="20" y="20" width="36" height="36" rx="6" fill="#4a154b"/>
+    <text x="38" y="45" font-size="18" fill="#fff" text-anchor="middle" font-weight="700">π</text>
+    <text x="68" y="35" font-size="15" font-weight="700" fill="#1d1c1d">pi-goal-x <tspan font-size="11" font-weight="400" fill="#616061">11:42</tspan></text>
+    <text x="68" y="55" font-size="15" fill="#1d1c1d">Goal g1 is done.</text>
+    <rect x="20" y="86" width="36" height="36" rx="6" fill="#4a154b"/>
+    <text x="38" y="111" font-size="18" fill="#fff" text-anchor="middle" font-weight="700">π</text>
+    <text x="68" y="101" font-size="15" font-weight="700" fill="#1d1c1d">pi-goal-x <tspan font-size="11" font-weight="400" fill="#616061">13:05</tspan></text>
+    <text x="68" y="121" font-size="15" fill="#1d1c1d">Goal g2 paused: tired</text>
+  </g>
+</svg>
