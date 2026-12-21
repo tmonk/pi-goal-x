@@ -165,8 +165,8 @@ describe("sisyphus ordered-step widget", () => {
 		const joined = lines.join("\n");
 		// The unified dashboard derives progress from the task tree (§9.1): the
 		// ordered-step detector stays in prompts; the widget shows task progress.
-		assert.match(joined, /Tasks · ✓1 done · 2 open/);
-		assert.match(joined, /Current  t2 · b/);
+		assert.match(joined, /1 of 3/);
+		assert.match(joined, /▸ t2 +b/);
 	});
 });
 

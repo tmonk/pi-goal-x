@@ -99,6 +99,8 @@ export interface DashboardTaskNode {
 	evidence?: string;
 	/** Completion timestamp (when status is complete) — the scroll anchor (§9.6). */
 	completedAt?: string;
+	/** Whole seconds a finished task took, or how long the running one has been going. Missing when the ledger no longer holds its start. */
+	seconds?: number;
 	/** Direct-child subtask total — 0 for a leaf task (§9.3 rule: direct children only). */
 	totalSubtasks: number;
 	/** Direct children complete or skipped (same "done" rule as §9.1). */
@@ -117,6 +119,8 @@ interface GoalDashboardModelOptions {
 	activityLimit?: number;
 	/** §9.5: omit task sections when tasks are disabled by settings. */
 	tasksDisabled?: boolean;
+	/** The clock for the running task's elapsed time (tests pass one; default is now). */
+	now?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -335,6 +339,31 @@ function taskPresentation(goal: GoalRecord, disabled: boolean) {
 }
 
 /**
+ * Add how long each task took, from the ledger's `task_started` events: a
+ * finished task runs from its start to its completion time, and the running
+ * task of an active goal runs from its start to now. A task with no recorded
+ * start (an old goal, or events the ledger has since dropped) gets no time.
+ * Returns the shared tree when there is nothing to add.
+ */
+function withTaskSeconds(tree: DashboardTaskNode[], goal: GoalRecord, events: readonly GoalLedgerEvent[], now: number): DashboardTaskNode[] {
+	if (tree.length === 0 || events.length === 0) return tree;
+	const started = new Map<string, number>();
+	for (const event of events) {
+		if (event.type !== "task_started" || event.goalId !== goal.id) continue;
+		const at = Date.parse(event.at);
+		if (Number.isFinite(at)) started.set(event.taskId, at);
+	}
+	if (started.size === 0) return tree;
+	const running = goal.status === "active" && goal.autoContinue;
+	return tree.map((node) => {
+		const from = started.get(node.id);
+		if (from === undefined) return node;
+		const to = node.status === "complete" ? Date.parse(node.completedAt ?? "") : node.isCurrent && running ? now : Number.NaN;
+		return Number.isFinite(to) && to >= from ? { ...node, seconds: Math.floor((to - from) / 1000) } : node;
+	});
+}
+
+/**
  * Derive the unified dashboard model for one goal. Returns null when there is
  * no goal record; surfaces that need the "no goal / focus required" panel
  * (plan §4.3) render that from their own context with `otherOpenGoals`.
@@ -351,7 +380,8 @@ export function deriveGoalDashboardModel(
 	if (goal.status === "active" && goal.scheduler?.phase === "waiting") { status.code = "idle"; status.label = t("Waiting"); status.footerLabel = t("waiting"); }
 	// §9.5: with tasks disabled, omit task sections entirely (status,
 	// verification, usage, path, and focus remain).
-	const {taskProgress, taskTree, currentTask, taskTitles} = taskPresentation(goal, tasksDisabled);
+	const {taskProgress, taskTree: plainTree, currentTask, taskTitles} = taskPresentation(goal, tasksDisabled);
+	const taskTree = withTaskSeconds(plainTree, goal, ledgerEvents, options.now ?? Date.now());
 
 	const budget =
 		goal.tokenBudget !== undefined

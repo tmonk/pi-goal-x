@@ -4,6 +4,11 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard is now a calm shaded panel with a status-coloured left edge instead of a box. The status is a pill, the task list has a time column (`12s`, `4m05s`, `1h02m`), the progress bar is slim, and the footer shrinks its hints to fit. It adapts at every width. The audit card uses the same panel.
+- The compact view no longer shows the goal file path (still in the expanded view). With `maxTaskRows: 0` only the current task stays in the list.
+
 ## [0.38.1] — 2026-12-21
 
 Includes #272.

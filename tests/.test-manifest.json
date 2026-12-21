@@ -61,6 +61,7 @@
     "./tests/goal-notifications.test.ts",
     "./tests/goal-oracle.test.ts",
     "./tests/goal-outbound.test.ts",
+    "./tests/goal-panel-edge-cases.test.ts",
     "./tests/goal-payload-separation.test.ts",
     "./tests/goal-policy.test.ts",
     "./tests/goal-pool-snapshot.test.ts",

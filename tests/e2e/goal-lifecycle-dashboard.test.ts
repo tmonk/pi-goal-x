@@ -185,31 +185,29 @@ test("full guided lifecycle: create → focus → tasks → audit → archive (�
 		// ── Step 7: compact dashboard shows header counts + bar + current + subtasks + contract ──
 		goal = currentGoal(cwd)!;
 		const compact = dashboardText(goal, false, cwd);
-		assert.match(compact, /Tasks · ✓3 done · 2 open/, "compact header shows done/open counts");
-		assert.match(compact, /Current  t3 · Add the download button/, "current task shown");
-		assert.match(compact, /· Sub 2\/3 \[.*\]/, "subtask bar sits beside the task bar in the header");
-		assert.match(compact, /Verify   Run npm test \(0 failures\)/, "verification contract shown");
-		assert.match(compact, /File     \.pi\/goals\/active_goal_/, "file path shown");
+		assert.match(compact, /3 of 5/, "compact footer shows the done count");
+		assert.match(compact, /▸ t3 +Add the download button/, "current task shown");
+		assert.match(compact, /Verify +Run npm test \(0 failures\)/, "verification contract shown");
 
 		// ── Steps 8-9: expanded dashboard shows the full tree + current block ──
 		const expanded = dashboardText(goal, true, cwd);
-		assert.match(expanded, /├─ Tasks /);
+		assert.match(expanded, /▌ Tasks/);
 		for (const id of ["t1", "t2", "t3", "t4", "t5", "t3.1", "t3.2", "t3.3"]) {
 			assert.ok(expanded.includes(id), `task tree contains ${id}`);
 		}
-		assert.match(expanded, /▸ t3  Add the download button/, "current task highlighted");
-		assert.match(expanded, /~ t5  Add and run tests/, "skipped task marked");
-		assert.match(expanded, /├─ Current task /);
-		assert.match(expanded, /Subtasks \[.*\] 2\/3 · 67%/);
+		assert.match(expanded, /▸ t3 +Add the download button/, "current task highlighted");
+		assert.match(expanded, /~ t5 +Add and run tests/, "skipped task marked");
+		assert.match(expanded, /▌ Current task/);
+		assert.match(expanded, /Subtasks .* 2\/3 · 67%/);
 		assert.match(expanded, /Contract: The button downloads a CSV/, "current-task contract shown");
-		assert.match(expanded, /├─ Verification /);
+		assert.match(expanded, /▌ Verification/);
 
 		// ── Step 10: complete all tasks ─────────────────────────────────────
 		await callTool(h, "update_goal_task", "comp-5", { task_id: "t3.3", status: "complete", evidence: "Error handling" });
 		await callTool(h, "update_goal_task", "comp-6", { task_id: "t3", status: "complete", evidence: "Button works" });
 		await callTool(h, "update_goal_task", "comp-7", { task_id: "t4", status: "complete", evidence: "Docs written" });
 		goal = currentGoal(cwd)!;
-		assert.match(dashboardText(goal, false, cwd), /✓5 done · 0 open/, "all tasks done");
+		assert.match(dashboardText(goal, false, cwd), /5 of 5/, "all tasks done");
 
 		// ── Step 11: request completion ─────────────────────────────────────
 		await callTool(h, "update_goal", "complete-1", { status: "complete" });

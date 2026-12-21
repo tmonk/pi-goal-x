@@ -452,6 +452,6 @@ describe("borderless dashboards in every state", () => {
 
 	it("keeps the same facts with and without borders", () => {
 		const plain = renderGoalWidgetLines(rich(), createMockTheme(), 120, { dashboard: { borders: false }, ledgerEvents: events }).join("\n");
-		for (const fact of ["Tasks · ✓1 done", "Current  t2", "Verify", "goal: "]) assert.match(plain, new RegExp(fact), fact);
+		for (const fact of ["1 of 3", "▸ t2", "Verify", "RUNNING"]) assert.match(plain, new RegExp(fact), fact);
 	});
 });

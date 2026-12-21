@@ -40,3 +40,16 @@ function trimZero(value: string): string {
 export function formatBudget(used: number, total: number): string {
 	return `${formatCompactTokens(used)} / ${formatCompactTokens(total)} · ${percentageOf(used, total)}%`;
 }
+
+/**
+ * Short per-task time for the task column: `12s`, `4m05s`, `1h02m`, `2d03h`.
+ * At most six columns, whatever the length. Negative or non-numeric input is `0s`.
+ */
+export function formatTaskTime(seconds: number): string {
+	const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+	if (total < 60) return `${total}s`;
+	if (total < 3600) return `${Math.floor(total / 60)}m${String(total % 60).padStart(2, "0")}s`;
+	if (total < 86_400) return `${Math.floor(total / 3600)}h${String(Math.floor((total % 3600) / 60)).padStart(2, "0")}m`;
+	const days = Math.floor(total / 86_400);
+	return days > 99 ? "99d+" : `${days}d${String(Math.floor((total % 86_400) / 3600)).padStart(2, "0")}h`;
+}

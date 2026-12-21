@@ -12,9 +12,6 @@ import { truncateToWidth, wrapTextWithAnsi } from "./text-cache.ts";
 // blue-tinged ("more grey than blue").
 export type RenderColor = Extract<ThemeColor, "accent" | "warning" | "success" | "error" | "dim" | "muted" | "text" | "mdHeading">;
 
-const H = "─";
-const V = "│";
-
 /** Narrowest width the dashboards lay out for; anything smaller is widened. */
 export const MIN_BOX_WIDTH = 10;
 
@@ -51,7 +48,7 @@ export function amber(theme: Theme, value: string): string {
 	return theme.fg("mdHeading", value);
 }
 
-/** Box chrome: the whole frame is one tone, the theme's neutral gray. */
+/** Quiet chrome text, the theme's neutral gray. */
 export function frame(theme: Theme, value: string): string {
 	return theme.fg("muted", value);
 }
@@ -60,10 +57,11 @@ export function frame(theme: Theme, value: string): string {
 
 export function progressBar(theme: Theme, pct: number, barWidth: number): string {
 	const safeBar = Math.max(2, barWidth);
-	const filled = Math.min(safeBar, Math.max(0, Math.round((pct / 100) * safeBar)));
-	// The bar is muted like the rest of the progress info: neutral-gray fill
-	// with dim empty cells, no accent teal anywhere in the progress element.
-	return `[${theme.fg("muted", "█".repeat(filled))}${theme.fg("dim", "░".repeat(safeBar - filled))}]`;
+	let filled = Math.min(safeBar, Math.max(0, Math.round((pct / 100) * safeBar)));
+	// A bar never reads as empty once work has started, or as full before it is done.
+	if (pct > 0 && filled === 0) filled = 1;
+	if (pct < 100 && filled === safeBar) filled = safeBar - 1;
+	return `${theme.fg("success", "━".repeat(filled))}${theme.fg("dim", "━".repeat(safeBar - filled))}`;
 }
 
 // ── layout modes ────────────────────────────────────────────────────────────
@@ -102,106 +100,104 @@ export function specFor(mode: LayoutMode): LayoutSpec {
 	}
 }
 
-// ── the box ─────────────────────────────────────────────────────────────────
+// ── the panel ───────────────────────────────────────────────────────────────
+
+/** A coloured edge on the left and a softly shaded background, instead of box lines. */
+export type PanelShade = "panel" | "band";
+
+const SHADE_TOKEN = { panel: "customMessageBg", band: "selectedBg" } as const;
+
+/** Background for a panel row. Themes without background support (and plain test themes) get the text unchanged. */
+function shade(theme: Theme, kind: PanelShade, value: string): string {
+	return (typeof theme.bg === "function" && theme.bg(SHADE_TOKEN[kind], value)) || value;
+}
+
+/** A solid label in the given colour, like a status pill (reverse video swaps the colour onto the background). */
+export function pill(theme: Theme, color: RenderColor, label: string): string {
+	return typeof theme.inverse === "function" ? theme.inverse(theme.fg(color, ` ${label} `)) : theme.fg(color, `[${label}]`);
+}
 
 /**
- * One box at one width. The methods return finished lines (borders, padding
- * and truncation included), so a section renderer never does width maths.
+ * One panel at one width. Rows are `▌ content ` over a shaded background: the
+ * edge shows the state colour, there are no box lines to line up. The methods
+ * return finished lines (padding and truncation included), so a section
+ * renderer never does width maths. With `borders` off the same rows are plain
+ * text.
  */
 export class Box {
-	/** Total box width, never below MIN_BOX_WIDTH. */
+	/** Total panel width, never below MIN_BOX_WIDTH. */
 	readonly width: number;
-	/** Columns between the left and right edges. */
+	/** Columns for content: the width less the edge cell and one space either side. */
 	readonly inner: number;
 
 	readonly theme: Theme;
-	/** false draws the same rows as plain text, with no box lines. */
+	/** false draws the same rows as plain text: no edge, no shading. */
 	readonly borders: boolean;
+	/** Colour of the left edge. */
+	readonly edge: RenderColor;
 
-	constructor(theme: Theme, width: number, borders = true) {
+	constructor(theme: Theme, width: number, borders = true, edge: RenderColor = "muted") {
 		this.theme = theme;
 		this.borders = borders;
+		this.edge = edge;
 		this.width = Math.max(MIN_BOX_WIDTH, width);
-		this.inner = borders ? this.width - 2 : this.width;
+		this.inner = borders ? this.width - 3 : this.width;
 	}
 
-	/** Left text and right text on one plain row (no box lines). */
+	/** One shaded row: edge, a space, the content cut and padded to the inner width, a space. */
+	row(content: string, kind: PanelShade = "panel"): string {
+		const text = fit(content, this.inner);
+		const pad = " ".repeat(Math.max(0, this.inner - visibleWidth(text)));
+		const edge = shade(this.theme, kind, this.theme.fg(this.edge, "▌"));
+		return `${edge}${shade(this.theme, kind, ` ${text}${pad} `)}`;
+	}
+
+	/** An empty shaded row, for breathing room. */
+	blank(): string {
+		return this.borders ? this.row("") : "";
+	}
+
+	/** Left text and right text on one row; the right text survives and the left is cut first. */
+	spread(left: string, right = ""): string {
+		if (!right) return left;
+		const gap = Math.max(2, this.inner - visibleWidth(left) - visibleWidth(right));
+		const budget = this.inner - visibleWidth(right) - 2;
+		return budget < 4 ? fit(left, this.inner) : `${fit(left, Math.max(4, budget))}${" ".repeat(Math.max(2, gap))}${right}`;
+	}
+
+	/** Left text and right text on one plain row (no panel). */
 	private plain(left: string, right = ""): string {
 		const r = right ? ` ${right}` : "";
 		const l = fit(left, Math.max(0, this.width - visibleWidth(r)));
 		return `${l}${" ".repeat(Math.max(0, this.width - visibleWidth(l) - visibleWidth(r)))}${r}`;
 	}
 
-	/** Top border with a title on the left and optional meta on the right. */
+	/** Title row, with optional meta on the right. */
 	header(left: string, right = ""): string {
-		if (!this.borders) return this.plain(left, right);
-		const theme = this.theme;
-		const inner = Math.max(4, this.width - 2);
-		// One-tone frame line: corners, leading/trailing dashes and fill all carry
-		// the frame color; only the brand inside stays accent.
-		const l = `${frame(theme, H)} ${left}`;
-		const r = right ? ` ${right} ${frame(theme, H)}` : "";
-		const fixed = visibleWidth(l) + visibleWidth(r);
-		if (fixed > inner - 2) {
-			// Too tight: truncate the title so the right-side meta survives.
-			const budget = Math.max(4, inner - visibleWidth(r) - 4);
-			const l2 = `${frame(theme, H)} ${fit(left, budget)}`;
-			const fill = Math.max(1, inner - visibleWidth(l2) - visibleWidth(r));
-			return `${frame(theme, "╭")}${l2}${frame(theme, H.repeat(fill))}${r}${frame(theme, "╮")}`;
-		}
-		const fill = Math.max(1, inner - fixed);
-		return `${frame(theme, "╭")}${l}${frame(theme, H.repeat(fill))}${r}${frame(theme, "╮")}`;
+		return this.borders ? this.row(this.spread(left, right)) : this.plain(left, right);
 	}
 
-	/** One content row between the side edges, truncated and padded to fit. */
+	/** One content row, truncated and padded to fit. */
 	line(content: string): string {
-		if (!this.borders) return fit(content, this.width);
-		const inner = Math.max(2, this.width - 2);
-		const contentFit = fit(content, inner - 1);
-		const pad = Math.max(0, inner - 1 - visibleWidth(contentFit));
-		return `${frame(this.theme, V)} ${contentFit}${" ".repeat(pad)}${frame(this.theme, V)}`;
+		return this.borders ? this.row(content) : fit(content, this.width);
 	}
 
-	/**
-	 * Section separator with a label and optional right-side content:
-	 * `├─ Tasks ──── [████░] · Sub 2/3 [██░░] ┤`. The right content always
-	 * survives; the label truncates when tight, leaving room for the `─ `
-	 * prefix and trailing space.
-	 */
+	/** A highlighted row, for the current task. */
+	band(content: string): string {
+		return this.borders ? this.row(content, "band") : fit(content, this.width);
+	}
+
+	/** Section label with optional right-side content. The right content always survives; the label truncates when tight. */
 	rule(label: string, right = ""): string {
-		if (!this.borders) return this.plain(muted(this.theme, label), right);
-		const theme = this.theme;
-		const inner = Math.max(4, this.width - 2);
-		const left = frame(theme, `${H} ${label} `);
-		const r = right ? ` ${right} ` : "";
-		let l = left;
-		if (visibleWidth(left) + visibleWidth(r) > inner) {
-			const budget = Math.max(4, inner - visibleWidth(r) - 3);
-			l = frame(theme, `${H} ${fit(label, budget)} `);
-		}
-		const fill = Math.max(0, inner - visibleWidth(l) - visibleWidth(r));
-		return `${frame(theme, "├")}${l}${frame(theme, H.repeat(fill))}${r}${frame(theme, "┤")}`;
+		const text = this.theme.bold ? this.theme.bold(muted(this.theme, label)) : muted(this.theme, label);
+		return this.borders ? this.row(this.spread(text, right)) : this.plain(muted(this.theme, label), right);
 	}
 
-	/**
-	 * Bottom border with a hint on the left. The optional right slot mirrors
-	 * the header's right meta (` ● ─` before the corner): it survives, and the
-	 * hint truncates when tight.
-	 */
+	/** Last row: a hint on the left and an optional right slot. The right slot survives and the hint truncates when tight. */
 	footer(content: string, right = ""): string {
 		// Without borders an empty footer is an empty string, which the renderer drops.
 		if (!this.borders) return content || right ? this.plain(muted(this.theme, content), right) : "";
-		const theme = this.theme;
-		const inner = Math.max(4, this.width - 2);
-		const r = right ? ` ${right} ${frame(theme, H)}` : "";
-		if (!content && !r) {
-			return frame(theme, `╰${H.repeat(inner)}╯`);
-		}
-		// The footer is one frame tone: leading dash, hint text and trailing fill
-		// all carry the frame color.
-		const l = content ? frame(theme, `${H} ${fit(content, Math.max(0, inner - 4 - visibleWidth(r)))}`) : "";
-		const fill = Math.max(1, inner - visibleWidth(l) - visibleWidth(r));
-		return `${frame(theme, "╰")}${l}${frame(theme, H.repeat(fill))}${r}${frame(theme, "╯")}`;
+		return content || right ? this.row(this.spread(dim(this.theme, content), right)) : this.blank();
 	}
 
 	/** Wrap long contract or evidence text to the inner width, label on the first row. */
