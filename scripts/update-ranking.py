@@ -106,7 +106,14 @@ def update(root, release, fetch_page=fetch):
     data = json.loads(data_path.read_text()) if data_path.exists() else {'package': 'pi-goal-x', 'source': SOURCE, 'observations': []}
     observations = data['observations']
     if not any(item['release'] == release for item in observations):
-        observations.append({'release': release, **collect(fetch_page)})
+        try:
+            observations.append({'release': release, **collect(fetch_page)})
+        except (OSError, ValueError) as error:
+            # A badge is not worth blocking a release: carry the last reading forward.
+            if not observations:
+                raise
+            print(f'::warning::Ranking not read, keeping the last one: {error}')
+            observations.append({**observations[-1], 'release': release})
     release_index = next(i for i, item in enumerate(observations) if item['release'] == release)
     peak = min(observations[:release_index + 1], key=lambda item: (item['rank'], -dt.date.fromisoformat(item['date']).toordinal()))
     date = dt.date.fromisoformat(peak['date']).strftime('%b %d, %Y').replace(' 0', ' ')
