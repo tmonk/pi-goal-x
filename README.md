@@ -132,7 +132,7 @@ Small JavaScript modules and settings that change how pi-goal-x looks and reacts
 
 ### Goal progress in your tmux status bar
 
-![A tmux status bar showing "goal: running 3/10"](assets/examples/tmux-status.svg)
+![pi running a goal, with the tmux status bar showing "goal: running 2/5"](assets/examples/tmux-status.png)
 
 ```json
 { "module": "~/.pi/agent/tmux-status.mjs" }
@@ -147,17 +147,17 @@ set -g status-right '#(cat ~/.pi/agent/goal-status.txt)'
 
 ### A Slack message when a goal finishes or stops
 
-![Slack messages: "Goal g1 is done." and "Goal g2 paused: tired"](assets/examples/slack-notify.svg)
+![A webhook listener receiving the JSON message "Goal ... is done." that the module sends to Slack](assets/examples/slack-notify.png)
 
 ```json
 { "module": "~/.pi/agent/slack-notify.mjs" }
 ```
 
-Set `SLACK_WEBHOOK_URL` in your shell. [slack-notify.mjs](docs/examples/slack-notify.mjs) posts on completion, pause and block.
+Set `SLACK_WEBHOOK_URL` in your shell. [slack-notify.mjs](docs/examples/slack-notify.mjs) posts on completion, pause and block. The picture shows the message a local test listener received in place of Slack.
 
 ### A one-line dashboard
 
-![A terminal with the one-line dashboard "running 2/5 ▸ Write it"](assets/examples/minimal-dashboard.svg)
+![pi with the one-line dashboard "running 2/4 ▸ Implement unique_slug function with tests" above the editor](assets/examples/minimal-dashboard.png)
 
 ```json
 { "module": "~/.pi/agent/minimal-dashboard.mjs" }
