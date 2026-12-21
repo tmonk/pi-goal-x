@@ -314,4 +314,23 @@ describe("scoped mutation", () => {
 			assert.equal(after.project.fingerprint, before.project.fingerprint, "untouched layer keeps its fingerprint");
 		});
 	});
+
+	it("resolves the dashboard look settings and merges colors and markers per key", () => {
+		withTempDir((dir) => {
+			const env = { PI_GOAL_GLOBAL_SETTINGS_FILE: path.join(dir, "g.json") };
+			writeJson(path.join(dir, "g.json"), { dashboard: { style: "box", pill: "text", bar: "ascii", times: false, spacing: false, colors: { panel: "none", band: "none" }, markers: { done: "x" } } });
+			writeJson(path.join(dir, ".pi", "pi-goal-x-settings.json"), { dashboard: { pill: "brackets", colors: { band: "#112233" }, markers: { current: ">" } } });
+			invalidateGoalSettingsCache();
+			const snap = loadSettingsSnapshot(dir, env);
+			const d = snap.value.dashboard;
+			assert.equal(d?.style, "box");
+			assert.equal(d?.pill, "brackets", "project wins");
+			assert.equal(d?.bar, "ascii");
+			assert.equal(d?.times, false);
+			assert.equal(d?.spacing, false);
+			assert.deepEqual(d?.colors, { panel: "none", band: "#112233" });
+			assert.deepEqual(d?.markers, { done: "x", current: ">" });
+			assert.equal(snap.provenance.get("dashboard.colors.band")?.source, "project");
+		});
+	});
 });
