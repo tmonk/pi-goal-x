@@ -11,20 +11,37 @@ ranking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ranking)
 
 
-def page(start, total, packages):
-    cards = ''.join(f'<article data-package-name="{name}" data-package-downloads="{downloads}">' for name, downloads in packages)
-    return f'<span class="packages-count">{start}-{start + len(packages) - 1} / {total}</span>{cards}'
+def page(number, total, packages):
+    rows = ''.join(
+        f'<li class="package_rows_row"><div><a href="/packages/{name}?type=extension" class="package_rows_name">{name}</a></div>'
+        f'<span class="package_bits_downloads" title="{downloads:,} downloads last month"><svg></svg>'
+        f'<span>{downloads}</span></span></li>'
+        for name, downloads in packages)
+    # The featured lists above the catalog reuse the download badge and must be ignored.
+    featured = ('<ol><li><a href="/packages/pi-goal-x" class="packages_indexName">pi-goal-x</a>'
+                '<span class="package_bits_downloads" title="9 downloads last month"></span></li></ol>')
+    return (f'{featured}<p class="packages_count" role="status">{total:,} packages</p><ul id="package-list">{rows}</ul>'
+            f'<a href="/packages?type=extension&amp;page={number + 1}">More packages</a>')
 
 
 class RankingTests(unittest.TestCase):
     def test_pagination(self):
-        pages = iter([page(1, 3, [('other', 100), ('another', 90)]), page(3, 3, [('pi-goal-x', 80)])])
+        pages = iter([page(1, 3, [('other', 100), ('another', 90)]), page(2, 3, [('pi-goal-x', 80)])])
         self.assertEqual(ranking.collect(lambda _: next(pages))['rank'], 3)
 
     def test_invalid_catalogs(self):
-        for html in ['', page(1, 2, []), page(1, 2, [('pi-goal-x', 1), ('other', 2)]), page(1, 2, [('other', 2), ('other', 1)]), page(1, 1, [('other', 1)])]:
+        for html in ['', page(1, 2, []), page(1, 2, [('pi-goal-x', 1), ('other', 2)]), page(1, 2, [('other', 2), ('other', 1)]), page(1, 1, [('other', 1)]),
+                     page(1, 9, [('other', 1)]).split('<a href="/packages?type')[0],
+                     page(1, 1, [('pi-goal-x', 1)]).replace('title="1 downloads last month"', '')]:
             with self.subTest(html=html), self.assertRaises(ValueError):
                 ranking.collect(lambda _: html)
+
+    def test_requests_each_page_in_turn(self):
+        urls = []
+        pages = iter([page(1, 2, [('other', 100)]), page(2, 2, [('pi-goal-x', 80)])])
+        found = ranking.collect(lambda url: urls.append(url) or next(pages))
+        self.assertEqual(urls, [ranking.SOURCE, ranking.SOURCE + '&page=2'])
+        self.assertEqual((found['rank'], found['extensions'], found['downloads']), (2, 2, 80))
 
     def test_changed_count(self):
         pages = iter([page(1, 2, [('other', 100)]), page(2, 3, [('pi-goal-x', 80)])])
