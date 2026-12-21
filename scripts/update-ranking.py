@@ -14,14 +14,46 @@ SOURCE = 'https://pi.dev/packages?type=extension'
 
 
 class PackageParser(HTMLParser):
+    """Reads the catalog list: the extension total, then each row's name and monthly downloads."""
     def __init__(self):
         super().__init__()
         self.packages = []
+        self.count = ''
+        self.links = []
+        self._row = None
+        self._field = None
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
-        if tag == 'article' and 'data-package-name' in values:
-            self.packages.append((values['data-package-name'], int(values['data-package-downloads'])))
+        classes = (values.get('class') or '').split()
+        if tag == 'li' and 'package_rows_row' in classes:
+            self._row = {'name': '', 'downloads': None}
+        elif tag == 'p' and 'packages_count' in classes:
+            self._field = 'count'
+        elif tag == 'a':
+            self.links.append(values.get('href') or '')
+            if self._row is not None and 'package_rows_name' in classes:
+                self._field = 'name'
+        elif self._row is not None and 'package_bits_downloads' in classes:
+            match = re.fullmatch(r'([\d,]+) downloads? last month', values.get('title') or '')
+            if match:
+                self._row['downloads'] = int(match[1].replace(',', ''))
+
+    def handle_data(self, data):
+        if self._field == 'count':
+            self.count += data
+        elif self._field == 'name':
+            self._row['name'] += data
+
+    def handle_endtag(self, tag):
+        if tag in ('a', 'p'):
+            self._field = None
+        elif tag == 'li' and self._row is not None:
+            name, downloads = self._row['name'].strip(), self._row['downloads']
+            if not name or downloads is None:
+                raise ValueError('Catalog row lacks a name or download count')
+            self.packages.append((name, downloads))
+            self._row = None
 
 
 def fetch(url):
@@ -35,16 +67,15 @@ def collect(fetch_page=fetch):
     previous_downloads = float('inf')
     page = 1
     while True:
-        html = fetch_page(SOURCE if page == 1 else f'{SOURCE}&page={page}')
-        match = re.search(r'class="packages-count">\s*([\d,]+)-([\d,]+)\s*/\s*([\d,]+)', html)
+        parser = PackageParser()
+        parser.feed(fetch_page(SOURCE if page == 1 else f'{SOURCE}&page={page}'))
+        match = re.fullmatch(r'\s*([\d,]+) packages?\s*', parser.count)
         if not match:
             raise ValueError('Missing catalog count')
-        start, end, count = (int(value.replace(',', '')) for value in match.groups())
+        count = int(match[1].replace(',', ''))
         if total is None:
             total = count
-        parser = PackageParser()
-        parser.feed(html)
-        if count != total or start != len(seen) + 1 or end > total or end - start + 1 != len(parser.packages) or not parser.packages:
+        if count != total or not parser.packages or len(seen) + len(parser.packages) > total:
             raise ValueError('Catalog pagination or count changed')
         found = None
         for name, downloads in parser.packages:
@@ -58,6 +89,8 @@ def collect(fetch_page=fetch):
             return {'date': dt.datetime.now(dt.timezone.utc).date().isoformat(), 'source': SOURCE, **found}
         if len(seen) >= total:
             raise ValueError('pi-goal-x not found in extension catalog')
+        if not any(link.endswith(f'&page={page + 1}') for link in parser.links):
+            raise ValueError('Catalog has no next page')
         page += 1
 
 
