@@ -4,6 +4,12 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.39.2] — 2026-12-21
+
+### Changed
+
+- README: the "Examples" heading is now "Examples of extensibility", so it is clear what the examples are for.
+
 ## [0.39.1] — 2026-12-21
 
 Includes #280.
