@@ -191,5 +191,7 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	assert.ok(loaded.size <= 75, `${loaded.size} files load with the engine (bound 75)`);
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
 	// Raised from 530,000 for the customising settings (dashboard, texts, instructions, module), which are read with the settings.
-	assert.ok(bytes < 540_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 527 KiB)`);
+	// Raised again to 548,000 for the extensibility settings (specs/2026-12-21-extensibility): their parsers and a few call sites
+	// are read with the settings, and everything that runs (hooks, outbound, templates) loads only when it is set.
+	assert.ok(bytes < 548_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 535 KiB)`);
 });

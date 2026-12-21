@@ -175,7 +175,7 @@ describe("saving from /goal-settings keeps the customising keys", () => {
 		dashboard: { mode: "line", borders: false, maxTaskRows: 2, hideCompleted: true, rows: { file: false } },
 		texts: { "Goal paused.": "Paused" },
 		instructions: { goal: "Use pnpm.", auditor: "Be strict.", draft: "Short lists." },
-		module: "~/goal-module.mjs",
+		module: "~/minimal-dashboard.mjs",
 		maxIdleTurns: 4,
 	};
 	const read = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
@@ -277,6 +277,18 @@ describe("the widget component", () => {
 		assert.equal(widget.handleCompactScrollKey("down"), false);
 		const expanded = component({ dashboard: { mode: "line" } }, { getExpanded: () => true });
 		assert.ok(expanded.widget.render(80).length > 3);
+	});
+
+	it("shows when quiet hours hold the goal, and nothing outside them", () => {
+		const pad = (n: number) => String(n).padStart(2, "0");
+		const clock = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+		const now = Date.now();
+		const inside = { schedule: { quietHours: `${clock(new Date(now - 3_600_000))}-${clock(new Date(now + 3_600_000))}` } };
+		const outside = { schedule: { quietHours: `${clock(new Date(now + 3_600_000))}-${clock(new Date(now + 7_200_000))}` } };
+		const text = (settings: object) => component(settings).widget.render(100).join("\n");
+		assert.match(text(inside), new RegExp(`Quiet hours until ${clock(new Date(now + 3_600_000))}`));
+		assert.doesNotMatch(text(outside), /Quiet hours/);
+		assert.doesNotMatch(text({}), /Quiet hours/);
 	});
 
 	it("a changed dashboard setting changes the drawing at once", () => {

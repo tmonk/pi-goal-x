@@ -245,7 +245,7 @@ export function goalSettingsPath(cwd: string, env: NodeJS.ProcessEnv = process.e
 }
 
 
-type SettingsSource = "environment" | "project" | "global" | "default";
+type SettingsSource = "environment" | "profile" | "project" | "global" | "default";
 
 export interface ResolvedSetting<T> {
 	value: T;
@@ -253,9 +253,10 @@ export interface ResolvedSetting<T> {
 	envVar?: string;
 }
 
-/** environment > project > global > default. */
+/** environment > profile > project > global > default. */
 export function resolveLeaf<T>(args: {
 	envValue?: T;
+	profileValue?: T;
 	projectValue?: T;
 	globalValue?: T;
 	defaultValue: T;
@@ -264,6 +265,7 @@ export function resolveLeaf<T>(args: {
 	if (args.envValue !== undefined) {
 		return { value: args.envValue, source: "environment", envVar: args.envVar };
 	}
+	if (args.profileValue !== undefined) return { value: args.profileValue, source: "profile" };
 	if (args.projectValue !== undefined) return { value: args.projectValue, source: "project" };
 	if (args.globalValue !== undefined) return { value: args.globalValue, source: "global" };
 	return { value: args.defaultValue, source: "default" };

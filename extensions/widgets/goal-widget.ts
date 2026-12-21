@@ -8,6 +8,8 @@ import type { GoalRecord, GoalTaskList } from "../goal-record.ts";
 import type { GoalDashboardKeybindings, GoalDashboardSettings, GoalSettings } from "../settings/schema.ts";
 import { fit } from "./dashboard-box.ts";
 import { cleanModuleLines, getUserModule, reportUserModuleError, type GoalDashboardContext } from "../goal-user-module.ts";
+import { quietDelay } from "../goal-scheduler-rules.ts";
+import { t } from "../i18n/index.ts";
 import type { GoalLedgerEvent } from "../goal-ledger.ts";
 import { deriveGoalDashboardModel, type GoalDashboardModel } from "./goal-dashboard-model.ts";
 import { expandedTaskViewportRows } from "./task-viewport.ts";
@@ -306,6 +308,8 @@ export class GoalWidgetComponent implements Component {
 			idleContinuationBackoff: settings.idleContinuationBackoff,
 			commands: settings.commands,
 		}) : null;
+		const quiet = quietDelay(settings.schedule?.quietHours, new Date());
+		if (model && quiet > 0) model.scheduling = [...model.scheduling, t("Quiet hours until {time}", { time: new Date(Date.now() + quiet).toTimeString().slice(0, 5) })];
 		this.scroll.reanchor(model, this.lastRenderWidth, settings.dashboard);
 		return model;
 	}

@@ -79,7 +79,7 @@ function latestAuditResult(events: GoalLedgerEvent[], goalId: string): GoalRpcSn
 	return undefined;
 }
 
-function buildGoalRpcSnapshot(core: GoalCore, ctx: ExtensionContext): GoalRpcSnapshot {
+export function buildGoalRpcSnapshot(core: GoalCore, ctx: ExtensionContext): GoalRpcSnapshot {
 	const settings = loadSettingsSnapshot(ctx.cwd).value;
 	const shown = core.view.goalForDisplay();
 	const goal = shown && core.state.focusedGoalId === shown.id ? shown : null;

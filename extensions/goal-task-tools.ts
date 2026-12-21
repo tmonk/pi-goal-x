@@ -172,12 +172,28 @@ export function registerTaskTools(core: TaskToolsCore): void {
 			// calls return a state-aware failure.
 			if (!core.state.goal) return reply("No goal is focused.");
 			if (core.state.goal.status !== "active") return reply(`update_goal_task applies only to an active goal (current status: ${core.state.goal.status}).`);
+			// Your module may refuse to start a task, or add a note to the answer.
+			const starting = async (ids: string[]): Promise<{ block?: string; note: string }> => {
+				const module = loadGoalSettings(ctx.cwd).module;
+				if (!module || !ids.length) return { note: "" };
+				const hooks = await import("./goal-hooks.ts");
+				const goal = await hooks.hookGoal(core, ctx, core.state.goal!.id, core.state.goal!.objective);
+				const notes: string[] = [];
+				for (const id of ids) {
+					const outcome = await hooks.runDecisionHooks(module, "beforeTaskStart", goal.taskTree?.find(node => node.id === id) ?? { id }, { goal, cwd: ctx.cwd });
+					if (outcome.block) return { block: `Task ${id} was not started: ${outcome.block}`, note: "" };
+					notes.push(...outcome.notes);
+				}
+				return { note: notes.length ? ` Notes from your module: ${notes.join(" ")}` : "" };
+			};
 			if (normalized.batch) {
 				const updates = normalized.updates;
+				const hook = await starting(updates.filter(u => u.status === "start").map(u => u.task_id));
+				if (hook.block) return reply(hook.block);
 				const result = core.goalService.updateTasks(ctx, updates.map(u => progressSpec(u, core, ctx)));
 				if (!result.ok) return reply(result.message);
 				core.updateUI(ctx);
-				return reply(`${updates.map(u => `${u.task_id} ${u.status}`).join("; ")}. ${buildTaskSummary(result.goal.taskList!)}.`);
+				return reply(`${updates.map(u => `${u.task_id} ${u.status}`).join("; ")}. ${buildTaskSummary(result.goal.taskList!)}.${hook.note}`);
 			}
 			if (!core.state.goal.taskList) return reply("The goal has no task list.");
 
@@ -196,6 +212,8 @@ export function registerTaskTools(core: TaskToolsCore): void {
 			const summary = () => buildTaskSummary(core.state.goal!.taskList!);
 
 			if (params.status === "start") {
+				const hook = await starting([taskId]);
+				if (hook.block) return reply(hook.block);
 				return updateOne({
 					validate: (task) => {
 						if (task.status !== "pending") {
@@ -213,7 +231,7 @@ export function registerTaskTools(core: TaskToolsCore): void {
 					// the dashboard can show what starting this task requires.
 					const started = findTaskInTree(core.state.goal!.taskList?.tasks ?? [], taskId);
 					const contract = started?.verificationContract ? ` Contract: ${started.verificationContract}` : "";
-					return `Started ${taskId}${contract}. ${summary()}.`;
+					return `Started ${taskId}${contract}. ${summary()}.${hook.note}`;
 				});
 			}
 

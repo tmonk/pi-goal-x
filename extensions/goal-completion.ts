@@ -7,7 +7,8 @@ import type {GoalAuditorResult} from "./goal-auditor.ts";
 import {nowIso, type GoalRecord} from "./goal-record.ts";
 import {latestEventsForGoal, latestSettledAuditorResultForGoal, goalRuntimeEvents, type GoalLedgerEvent} from "./goal-ledger.ts";
 import {mergeGoalPromptFromDisk} from "./storage/goal-files.ts";
-import {extractVerifyCommand, isVerifyCommandTrusted, runVerifyCommand} from "./goal-verify-command.ts";
+import {extractVerifyCommand, isVerifyCommandTrusted, runVerifyCommand, settingsVerify} from "./goal-verify-command.ts";
+import * as path from "node:path";
 import {isStaleExtensionContextError} from "./goal-session-safety.ts";
 import {goalStorageContext} from "./storage/goal-root.ts";
 import type { ActiveGoalAudit } from "./goal-session-state.ts";
@@ -115,21 +116,53 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	append({type: "completion_requested", goalId: target.id, at: nowIso()});
 	core.state.activeAudit?.cancel("A newer completion attempt replaced this audit.");
 
-	// A confirmed verify command runs first. A failure rejects the completion without spending an audit.
+	// Verify commands run first: the goal's own, then the `verify` setting. A failure rejects the completion without spending an audit.
 	let verifyNote: string | undefined;
+	const checks: Array<{command: string; ok: boolean; exitCode: number | null; timedOut: boolean; output: string}> = [];
+	const check = async (command: string): Promise<AgentToolResult<unknown> | undefined> => {
+		ctx.ui.notify(`Running verify command: ${command}`, "info");
+		const result = await runVerifyCommand(ctx.cwd, command);
+		checks.push({command, ok: result.ok, exitCode: result.exitCode, timedOut: result.timedOut, output: result.output});
+		if (!result.ok) {
+			const how = result.timedOut ? "timed out" : `exited with code ${result.exitCode}`;
+			return {content: [{type: "text", text: `Goal completion rejected: the verify command \`${command}\` ${how}. Fix the problem and request completion again.\n\n${result.output || "(no output)"}`}], details: goalDetails(core.state.goal)};
+		}
+		verifyNote = `${verifyNote ? `${verifyNote}\n` : ""}The verify command \`${command}\` passed (exit 0). Output tail:\n${result.output || "(no output)"}`;
+	};
 	const verifyCommand = settings.disableContracts ? undefined : extractVerifyCommand(target.verificationContract);
 	if (verifyCommand) {
 		if (!isVerifyCommandTrusted(ctx.cwd, verifyCommand)) {
 			ctx.ui.notify(`The verify command in this goal was not confirmed on this machine, so it was not run: ${verifyCommand}`, "warning");
 		} else {
-			ctx.ui.notify(`Running verify command: ${verifyCommand}`, "info");
-			const result = await runVerifyCommand(ctx.cwd, verifyCommand);
-			if (!result.ok) {
-				const how = result.timedOut ? "timed out" : `exited with code ${result.exitCode}`;
-				return {content: [{type: "text", text: `Goal completion rejected: the verify command \`${verifyCommand}\` ${how}. Fix the problem and request completion again.\n\n${result.output || "(no output)"}`}], details: goalDetails(core.state.goal)};
-			}
-			verifyNote = `The verify command \`${verifyCommand}\` passed (exit 0). Output tail:\n${result.output || "(no output)"}`;
+			const rejected = await check(verifyCommand);
+			if (rejected) return rejected;
 		}
+	}
+	const listed = settings.disableContracts ? undefined : settingsVerify(ctx.cwd);
+	if (listed && !listed.trusted) ctx.ui.notify(`The verify commands in the project settings were not confirmed on this machine, so they were not run: ${listed.commands.join(", ")}`, "warning");
+	else for (const command of listed?.commands ?? []) {
+		const rejected = await check(command);
+		if (rejected) return rejected;
+	}
+
+	// Your module may decide here: block the completion, or approve it without a model audit.
+	let moduleNotes: string[] = [];
+	let moduleApproval: string | undefined;
+	const hooks = settings.module ? await import("./goal-hooks.ts") : undefined;
+	const hookContext = async () => ({goal: await hooks!.hookGoal(core, ctx, target.id, target.objective), cwd: ctx.cwd});
+	if (hooks) {
+		const outcome = await hooks.runDecisionHooks(settings.module, "beforeComplete", (await hookContext()).goal, {cwd: ctx.cwd, verify: checks});
+		if (outcome.block) return {content: [{type: "text", text: `Goal completion rejected by your module: ${outcome.block}`}], details: goalDetails(core.state.goal)};
+		moduleNotes = outcome.notes;
+		moduleApproval = outcome.approve;
+	}
+	if (moduleApproval) {
+		const model = [settings.module].flat().map(file => path.basename(file!)).join(", ");
+		if (!append({type: "audit_started", auditId, goalId: target.id, provider: "module", model, at: nowIso()})
+			|| !append({type: "audit_result", auditId, goalId: target.id, verdict: "approved", report: moduleApproval, at: nowIso()})) return persistenceError();
+		core.view.setAuditResult("approved", moduleApproval);
+		message("approved", `Your module approved this completion without a model audit.\n\n${moduleApproval}`, "module");
+		return commitCompletion(core, ctx, {goal: target, focus, auditorReport: moduleApproval});
 	}
 
 	const skipReason = target.skipAuditor ? "per-goal auditor disabled" : config.disabled ? "auditor disabled in settings" : undefined;
@@ -184,6 +217,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		const previous = latestSettledAuditorResultForGoal(ledger, target.id);
 		let warmContext = tail.length ? `Recent goal events (from the shared ledger):\n${tail.map(e => `- ${e.at} ${e.type}${"taskId" in e ? ` (task ${e.taskId})` : ""}${"evidence" in e && e.evidence ? ` evidence: ${e.evidence}` : ""}`).join("\n")}` : null;
 		if (verifyNote) warmContext = `${warmContext ?? ""}\n${verifyNote}`;
+		if (moduleNotes.length) warmContext = `${warmContext ?? ""}\nNotes from your module:\n${moduleNotes.map(note => `- ${note}`).join("\n")}`;
 		if (previous?.verdict === "disapproved") warmContext = `${warmContext ?? ""}\nPrevious rejection (verify whether resolved): ${previous.report.slice(0, 600)}`;
 		let auditor: GoalAuditorResult;
 		try {
@@ -215,11 +249,20 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 			core.updateUI(ctx);
 			return {content: [{type: "text", text: "Audit aborted — the goal remains active and work continues."}], details: goalDetails(core.state.goal)};
 		}
-		const report = auditorReportText(auditor.output);
-		const verdict = auditor.approved ? "approved" : auditor.error ? "error" : "disapproved";
-		if (!settle({type: "audit_result", auditId, goalId: target.id, verdict, report: auditor.output || auditor.error || "Auditor produced no output.", at: nowIso()})) return persistenceError();
-		core.view.setAuditResult(verdict, auditor.output || auditor.error || "Auditor produced no output.");
-		if (!auditor.approved) {
+		// Your module may make the verdict stricter or add notes. It can never turn a rejection into an approval.
+		let approved = auditor.approved;
+		let output = auditor.output;
+		if (hooks && !auditor.error) {
+			const outcome = await hooks.runDecisionHooks(settings.module, "onAuditResult", {verdict: approved ? "approved" : "disapproved", report: output, model: auditor.model}, await hookContext());
+			if (!current()) return cancelled();
+			if (outcome.block && approved) { approved = false; output = `${output}\n\nRejected by your module: ${outcome.block}`; }
+			if (outcome.notes.length) output = `${output}\n\nNotes from your module:\n${outcome.notes.map(note => `- ${note}`).join("\n")}`;
+		}
+		const report = auditorReportText(output);
+		const verdict = approved ? "approved" : auditor.error ? "error" : "disapproved";
+		if (!settle({type: "audit_result", auditId, goalId: target.id, verdict, report: output || auditor.error || "Auditor produced no output.", at: nowIso()})) return persistenceError();
+		core.view.setAuditResult(verdict, output || auditor.error || "Auditor produced no output.");
+		if (!approved) {
 			const text = ["Goal audit rejected.", "", "Goal completion rejected by independent auditor.", auditor.model ? `Auditor model: ${auditor.model}${auditor.thinkingLevel ? `:${auditor.thinkingLevel}` : ""}` : undefined, auditor.error ? `Auditor error: ${auditor.error}` : undefined, "", report || "Auditor produced no approval marker."].filter(line => line !== undefined).join("\n");
 			message("rejected", text, auditor.model);
 			return {content: [{type: "text", text}], details: goalDetails(core.state.goal)};

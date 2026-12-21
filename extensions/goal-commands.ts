@@ -244,7 +244,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		clearGoalDrafting(core, ctx);
 		core.clearContinuationState();
 		core.clearActiveAccounting();
-		trustVerifyCommand(ctx.cwd, verificationContract);
+		trustVerifyCommand(ctx.cwd, verificationContract, message => ctx.ui.notify(message, "info"));
 		core.lifecycle.create({ objective, autoContinue: true, sisyphus: mode === "sisyphus" }, ctx, true, verificationContract);
 	}
 
@@ -358,7 +358,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			checkpointSessionFile: sessionFileOf(ctx),
 			// Settings and their provenance are shown only in verbose mode.
 			cacheLine: verbose ? [core.state.cacheStats.line(), sharedLiveRetention().restartNote(), sharedRequestTrace().note()].filter(Boolean).join("\n") || undefined : undefined,
-			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
+			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), ...(await (await import("./goal-extensibility-status.ts")).extensibilityStatusLines(ctx.cwd)), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
 		});
 		ctx.ui.notify(text, "info");
 		core.updateUI(ctx);
@@ -476,15 +476,21 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		await startGoalDrafting(core, ctx, "tweak", trimmed, currentGoal);
 	}
 
+	/** Draft a goal, using a task template when the text names one (#name) or the person picks one. */
+	async function startFromTemplate(mode: "goal" | "sisyphus", rawArgs: string, ctx: ExtensionContext): Promise<void> {
+		const picked = await (await import("./goal-templates.ts")).chooseTemplate(ctx, rawArgs);
+		if (picked) await startGoalDrafting(core, ctx, mode, picked.topic, undefined, picked.template);
+	}
+
 	// /goal and /sisyphus are the guided default. -direct commands are the explicit bypass.
 	define("goal", {
 		handler: async (rawArgs, ctx) => {
-			await startGoalDrafting(core, ctx, "goal", rawArgs);
+			await startFromTemplate("goal", rawArgs, ctx);
 		},
 	});
 	define("sisyphus", {
 		handler: async (rawArgs, ctx) => {
-			await startGoalDrafting(core, ctx, "sisyphus", rawArgs);
+			await startFromTemplate("sisyphus", rawArgs, ctx);
 		},
 	});
 	define("goal-cancel", {
@@ -538,7 +544,9 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 	});
 	define("goal-settings", {
 		handler: async (rawArgs, ctx) => {
-			if (rawArgs.trim() === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
+			const arg = rawArgs.trim();
+			if (arg === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
+			else if (arg.startsWith("profile ")) (await import("./goal-settings-menu.ts")).switchProfile(core, ctx, arg.slice(8).trim());
 			else await (await import("./goal-settings-menu.ts")).handleSettingsMenu(core, ctx);
 		},
 	});

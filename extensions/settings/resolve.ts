@@ -1,7 +1,7 @@
 /**
  * Layered settings resolution.
  *
- *     environment > project layer > global layer > defaults
+ *     environment > profile > project layer > global layer > defaults
  *
  * Merges the two cached layers and the PI_GOAL_* environment into one
  * snapshot with per-leaf provenance, and reports it for /goal-status.
@@ -45,8 +45,12 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 	}
 
 	const provenance = new Map<string, ResolvedSetting<unknown>>();
+	// The profile is named by the project, else the global file, and comes from the project's own copy when it has one.
+	const profile = project.layer.profile ?? global.layer.profile;
+	if (profile) provenance.set("profile", { value: profile, source: project.layer.profile ? "project" : "global" });
+	const profileLayer: GoalSettingsLayer = (profile && (project.layer.profiles?.[profile] ?? global.layer.profiles?.[profile])) || {};
 	const resolve = <T>(key: string, get: (layer: GoalSettingsLayer) => T | undefined, defaultValue: T, envVar?: string, envValue?: T): T => {
-		const resolved = resolveLeaf<T>({ envValue, envVar, projectValue: get(project.layer), globalValue: get(global.layer), defaultValue });
+		const resolved = resolveLeaf<T>({ envValue, envVar, profileValue: get(profileLayer), projectValue: get(project.layer), globalValue: get(global.layer), defaultValue });
 		provenance.set(key, resolved as ResolvedSetting<unknown>);
 		return resolved.value;
 	};
@@ -101,6 +105,15 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		if (resolved) instructions[key] = resolved;
 	}
 	const userModule = top("module", undefined);
+	const used = (key: keyof GoalSettingsLayer) => key in profileLayer || key in project.layer || key in global.layer;
+	const verify = used("verify") ? top("verify", undefined) : undefined;
+	const hooks = used("hooks") ? top("hooks", undefined) : undefined;
+	const sinks = used("sinks") ? top("sinks", undefined) : undefined;
+	const schedule: Record<string, unknown> = {};
+	if (used("schedule")) for (const key of ["quietHours", "pauseAtBudgetPercent"] as const) {
+		const set = resolve(`schedule.${key}`, layer => layer.schedule?.[key], undefined as string | number | undefined);
+		if (set !== undefined) schedule[key] = set;
+	}
 
 	const value: GoalSettings = {
 		disableTasks: top("disableTasks", false, "PI_GOAL_DISABLE_TASKS", asBool(env.PI_GOAL_DISABLE_TASKS)),
@@ -133,6 +146,11 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		...(Object.keys(texts).length ? { texts } : {}),
 		...(Object.keys(instructions).length ? { instructions } : {}),
 		...(userModule ? { module: userModule } : {}),
+		...(verify ? { verify } : {}),
+		...(hooks ? { hooks } : {}),
+		...(sinks ? { sinks } : {}),
+		...(profile ? { profile } : {}),
+		...(Object.keys(schedule).length ? { schedule } : {}),
 		...(commands ? { commands } : {}),
 		pauseOrder: top("pauseOrder", "together"),
 		networkRecovery: {
@@ -171,6 +189,7 @@ function copyResolvedSettings(value: GoalSettings): GoalSettings {
 		...(value.instructions ? {instructions: {...value.instructions}} : {}),
 		...(value.networkRecovery ? {networkRecovery: {...value.networkRecovery}} : {}),
 		...(value.oracle ? {oracle: {...value.oracle}} : {}),
+		...Object.fromEntries((["verify", "hooks", "sinks", "schedule", "module"] as const).flatMap(key => value[key] && typeof value[key] === "object" ? [[key, structuredClone(value[key])]] : [])),
 	};
 }
 

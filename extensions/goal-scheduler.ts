@@ -9,7 +9,7 @@ import { loadGoalSettings } from "./settings/resolve.ts";
 import { hasActiveDraft } from "./goal-drafting.ts";
 import { newGoalScheduler, schedulerSummary, type GoalContinuation, type GoalSchedulerState } from "./goal-scheduler-state.ts";
 import {
-	claimDispatch, declareWait, dispatchKind, goalContentKey, idleDelay, isRepairReady, markImplicitReady, nextIdlePacing, releaseToIdle, waitHold,
+	claimDispatch, declareWait, dispatchKind, goalContentKey, idleDelay, isRepairReady, markImplicitReady, nextIdlePacing, quietDelay, releaseToIdle, waitHold,
 } from "./goal-scheduler-rules.ts";
 import type { SchedulerHost } from "./goal-scheduler-host.ts";
 import { WakeTimer } from "./goal-wake-timer.ts";
@@ -414,14 +414,20 @@ export class GoalScheduler {
 			}
 			if (!["ready", "waiting"].includes(s.phase)) return;
 			if (budgetReached(g)) { this.pause(ctx, "Goal token budget exhausted.", t("Goal token budget exhausted.")); return; }
-			const minutesLimit = loadGoalSettings(ctx.cwd).maxGoalMinutes ?? 0;
+			const { maxGoalMinutes: minutesLimit = 0, schedule } = loadGoalSettings(ctx.cwd);
+			const percent = schedule?.pauseAtBudgetPercent;
+			if (percent && g.tokenBudget && g.usage.tokensUsed * 100 >= g.tokenBudget * percent) {
+				this.pause(ctx, `Goal used ${percent}% of its token budget (pauseAtBudgetPercent). Raise the budget or this setting, then use /goal-resume.`);
+				return;
+			}
 			if (minutesLimit > 0 && g.usage.activeSeconds >= minutesLimit * 60) {
 				this.pause(ctx, commandInstructions(`Goal time limit of ${minutesLimit} minutes reached. Raise maxGoalMinutes in /goal-settings, then use /goal-resume.`, this.core.loadedCommands), commandInstructions(t("Goal time limit of {n} minutes reached. Raise it in /goal-settings, then use /goal-resume.", { n: minutesLimit }), this.core.loadedCommands));
 				return;
 			}
 			if (!this.available(ctx, s)) { this.pauseForAllowance(ctx); return; }
 			if (this.holdForWait(ctx, s)) return;
-			const pacedDelay = idleDelay(s, Date.now());
+			// Quiet hours hold the goal like idle pacing does, not pause it, so the policy block stays the same.
+			const pacedDelay = Math.max(idleDelay(s, Date.now()), quietDelay(schedule?.quietHours, new Date()));
 			if (pacedDelay > 0) {
 				this.core.runtime.clearContinuationTimer();
 				this.core.clearActiveAccounting();
@@ -448,7 +454,7 @@ export class GoalScheduler {
 		if (s.wait && Date.now() >= s.wait.deadline) throw new Error("Wait deadline reached.");
 		if (isRepairReady(s) && !this.strict(ctx, s)) markImplicitReady(s);
 		if (!loadGoalSettings(ctx.cwd).idleContinuationBackoff) s.idle = undefined;
-		if (idleDelay(s, Date.now()) > 0) return "deferred";
+		if (idleDelay(s, Date.now()) > 0 || quietDelay(loadGoalSettings(ctx.cwd).schedule?.quietHours, new Date()) > 0) return "deferred";
 		const now = Date.now();
 		const kind = dispatchKind(s, now);
 		if (!kind) throw new Error("No scheduling decision authorizes this checkpoint.");

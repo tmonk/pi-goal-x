@@ -36,6 +36,18 @@ export function nextIdlePacing(previous: GoalSchedulerState["idle"], progressed:
 	return { runs, nextAt: now + delay };
 }
 
+/** Milliseconds until quiet hours ("22:00-07:00", local time) end; 0 when it is not quiet now. */
+export function quietDelay(rule: string | undefined, now: Date): number {
+	const [from, to] = (rule?.split("-") ?? []).map(part => Number(part.slice(0, 2)) * 60 + Number(part.slice(3)));
+	if (from === undefined || to === undefined) return 0;
+	const at = now.getHours() * 60 + now.getMinutes();
+	if (from < to ? at < from || at >= to : at < from && at >= to) return 0;
+	const end = new Date(now);
+	end.setHours(0, to, 0, 0); // minutes past midnight, so a day with a clock change still ends on time
+	if (end <= now) end.setDate(end.getDate() + 1);
+	return end.getTime() - now.getTime();
+}
+
 /** Milliseconds an idle-paced "ready" state still has to wait; 0 for any other state. */
 export function idleDelay(s: GoalSchedulerState, now: number): number {
 	return s.phase === "ready" && s.decision?.kind === "ready" && s.decision.purpose === "ready"

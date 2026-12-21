@@ -456,15 +456,14 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			const startSettings = loadGoalSettings(ctx.cwd);
 			configureLocale(startSettings.locale);
 			setTextOverrides(startSettings.texts);
-			// Your module and every goal event: one stream on the event bus, the same one the module hears.
-			// The module code loads only for someone who set `module`.
-			const withModule = (use: (module: typeof import("./goal-user-module.ts")) => void) => { void import("./goal-user-module.ts").then(use, () => {}); };
-			if (startSettings.module) withModule(module => { module.resetUserModule(); module.sendEventToUserModule(startSettings.module, []); });
+			// Module, hooks and sinks load only when one is set.
+			const outbound = (events: readonly GoalLedgerEvent[], fresh = false) => { void import("./goal-outbound.ts").then(m => m.deliver(core as unknown as GoalCore, ctx, events, fresh), () => {}); };
+			if (startSettings.module) outbound([], true);
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
 				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event: Object.freeze(structuredClone(event)) }); } catch { /* The bus is best effort. */ } }
-				const file = loadGoalSettings(ctx.cwd).module;
-				if (file) withModule(module => module.sendEventToUserModule(file, events));
+				const now = loadGoalSettings(ctx.cwd);
+				if (now.module || now.hooks || now.sinks) outbound(events);
 			});
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
 			session = owner;

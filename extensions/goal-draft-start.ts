@@ -55,7 +55,7 @@ async function waitForDraftTurn(ctx: ExtensionContext): Promise<void> {
 	await (ctx as ExtensionCommandContext).waitForIdle();
 }
 
-export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionContext, mode: GoalDraftMode, topic: string, targetGoal?: GoalRecord): Promise<void> {
+export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionContext, mode: GoalDraftMode, topic: string, targetGoal?: GoalRecord, template?: string): Promise<void> {
 	const trimmed = topic.trim();
 	const label = mode === "sisyphus" ? t("Sisyphus draft") : mode === "tweak" ? t("Goal tweak draft") : t("Goal draft");
 	// A second draft must never silently discard the first.
@@ -89,7 +89,8 @@ export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionCo
 		? t("{label} started: {topic}. The agent will clarify, propose a goal and tasks where useful, then ask you to confirm.", { label, topic: trimmed.slice(0, 60) })
 		: t("{label} started. The agent will clarify, propose a goal and tasks where useful, then ask you to confirm.", { label }), "info");
 	const draftSettings = loadGoalSettings(ctx.cwd);
-	const basePrompt = mode === "tweak" ? tweakDraftPrompt(trimmed, targetGoal) : goalDraftingPrompt(trimmed, mode, core.loadedCommands, draftSettings.draftStyle);
+	const draftPrompt = mode === "tweak" ? tweakDraftPrompt(trimmed, targetGoal) : goalDraftingPrompt(trimmed, mode, core.loadedCommands, draftSettings.draftStyle);
+	const basePrompt = template ? `${draftPrompt}\n\nUse this template:\n${template}` : draftPrompt;
 	const prompt = draftSettings.instructions?.draft ? `${basePrompt}\n\nAdditional instructions from the user:\n${draftSettings.instructions.draft}` : basePrompt;
 	try {
 		await core.loadTools?.();
