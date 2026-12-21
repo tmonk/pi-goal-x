@@ -110,3 +110,36 @@ test("the decision examples work through the real hook runner and a real complet
 		assert.deepEqual(await runDecisionHooks([path.join(dir, "no-deploy-tasks.mjs")], "beforeTaskStart", { title: "Deploy it" }, {}), { block: "Deploys are done by hand.", notes: [], approve: undefined });
 	} finally { f.cleanup(); }
 });
+
+test("protect-paths, changelog-required, checkpoint-refs and audit-needs-tests work in a real git folder", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "goal-example-git-"));
+	const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" });
+	const prior = process.cwd();
+	try {
+		git("init", "-q"); git("config", "user.email", "a@b.c"); git("config", "user.name", "x");
+		fs.mkdirSync(path.join(cwd, "src")); fs.writeFileSync(path.join(cwd, "src", "a.js"), "1\n"); fs.writeFileSync(path.join(cwd, "CHANGELOG.md"), "# c\n");
+		git("add", "."); git("commit", "-qm", "init");
+		const protect = await load("protect-paths.mjs");
+		const changelog = await load("changelog-required.mjs");
+		const checkpoint = await load("checkpoint-refs.mjs");
+		assert.equal(protect.beforeComplete(GOAL, { cwd }), undefined);
+		assert.equal(changelog.beforeComplete(GOAL, { cwd }), undefined);
+		fs.writeFileSync(path.join(cwd, "src", "a.js"), "2\n");
+		assert.match(changelog.beforeComplete(GOAL, { cwd }).block, /CHANGELOG\.md/);
+		fs.writeFileSync(path.join(cwd, "CHANGELOG.md"), "# c\n- x\n");
+		assert.equal(changelog.beforeComplete(GOAL, { cwd }), undefined);
+		fs.mkdirSync(path.join(cwd, ".github")); fs.writeFileSync(path.join(cwd, ".github", "ci.yml"), "x\n");
+		assert.match(protect.beforeComplete(GOAL, { cwd }).block, /\.github\/ci\.yml/);
+		process.chdir(cwd);
+		checkpoint.onEvent({ type: "task_complete", goalId: "g9" });
+		checkpoint.onEvent({ type: "goal_paused", goalId: "g9" });
+		assert.equal(git("for-each-ref", "--format=%(refname)", "refs/pi-goal/").trim(), "refs/pi-goal/g9/1");
+		assert.equal(git("show", "refs/pi-goal/g9/1:src/a.js"), "2\n");
+		assert.equal(git("status", "--porcelain").includes("src/a.js"), true, "working tree untouched");
+	} finally { process.chdir(prior); fs.rmSync(cwd, { recursive: true, force: true }); }
+	const audit = await load("audit-needs-tests.mjs");
+	assert.ok(audit.onAuditResult({ verdict: "approved", report: "Looks fine." }).block);
+	assert.equal(audit.onAuditResult({ verdict: "approved", report: "I ran the tests." }), undefined);
+	assert.equal(audit.onAuditResult({ verdict: "rejected", report: "no" }), undefined);
+});
