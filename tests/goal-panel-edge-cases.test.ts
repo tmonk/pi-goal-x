@@ -90,7 +90,7 @@ describe("widths and resizing", () => {
 	});
 	it("uses no colour codes and no box lines with a plain theme", () => {
 		const text = renderCompactDashboard(derive(goal(), events), plain, 90).join("\n");
-		assert.doesNotMatch(text, /\u001b\[/);
+		assert.equal(text.includes(String.fromCharCode(27)), false);
 		assert.doesNotMatch(text, /[╭╮╰╯│├┤┌┐└┘]/);
 	});
 });
