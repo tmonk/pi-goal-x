@@ -31,10 +31,10 @@ test("hooks run at most four at once; the rest are dropped and counted", async (
 	const f = await startFixture({});
 	try {
 		const before = outboundStatus().dropped;
-		f.settings("global", { hooks: { goal_paused: `node -e "setTimeout(()=>{},400)"` } });
+		f.settings("global", { hooks: { goal_paused: `node -e "setTimeout(()=>{},150)"` } });
 		await run(f, Array.from({ length: 7 }, () => event("goal_paused", { reason: "x" })));
 		assert.equal(outboundStatus().dropped - before, 3);
-		await new Promise(r => setTimeout(r, 700));
+		await new Promise(r => setTimeout(r, 400));
 		await run(f, [event("goal_paused", { reason: "x" })]);
 		assert.equal(outboundStatus().dropped - before, 3, "room again after they finish");
 	} finally { f.cleanup(); }
