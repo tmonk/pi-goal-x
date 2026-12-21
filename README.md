@@ -147,13 +147,11 @@ set -g status-right '#(cat ~/.pi/agent/goal-status.txt)'
 
 ### A Slack message when a goal finishes or stops
 
-![A webhook listener receiving the JSON message "Goal ... is done." that the module sends to Slack](assets/examples/slack-notify.png)
-
 ```json
 { "module": "~/.pi/agent/slack-notify.mjs" }
 ```
 
-Set `SLACK_WEBHOOK_URL` in your shell. [slack-notify.mjs](docs/examples/slack-notify.mjs) posts on completion, pause and block. The picture shows the message a local test listener received in place of Slack.
+Set `SLACK_WEBHOOK_URL` in your shell. [slack-notify.mjs](docs/examples/slack-notify.mjs) posts on completion, pause and block.
 
 ### A one-line dashboard
 
