@@ -67,6 +67,19 @@ class RankingTests(unittest.TestCase):
             self.assertEqual(len(data['observations']), 2)
             self.assertEqual(ranking.update(root, 'v1.0.0')['rank'], 1)
 
+    def test_unreadable_page_keeps_the_last_ranking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ranking.ROOT / 'assets', root / 'assets', ignore=shutil.ignore_patterns('ranking.json'))
+            shutil.copy(ranking.ROOT / 'README.md', root / 'README.md')
+            with self.assertRaises(ValueError):
+                ranking.update(root, 'v1.0.0', lambda _: '')
+            first = ranking.update(root, 'v1.0.0', lambda _: page(1, 9, [('pi-goal-x', 80)]))
+            kept = ranking.update(root, 'v1.0.1', lambda _: '')
+            self.assertEqual((kept['rank'], kept['date']), (first['rank'], first['date']))
+            data = json.loads((root / 'assets/ranking.json').read_text())
+            self.assertEqual([item['release'] for item in data['observations']], ['v1.0.0', 'v1.0.1'])
+
     def test_missing_badge_does_not_write(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
