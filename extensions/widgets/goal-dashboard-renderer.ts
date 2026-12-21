@@ -35,6 +35,7 @@ import {
 	type RenderColor,
 } from "./dashboard-box.ts";
 import { formatBudget, formatTaskTime } from "./dashboard-format.ts";
+import { lookOf, lookTheme } from "./dashboard-look.ts";
 import type { DashboardStatusCode, DashboardTaskNode, GoalDashboardModel } from "./goal-dashboard-model.ts";
 import { anchoredScrollOffset, compactRowBudget, compactTaskList, deriveTaskListViewport, type TaskListViewport } from "./task-viewport.ts";
 
@@ -67,7 +68,7 @@ const EDGE_COLOR: Record<DashboardStatusCode, RenderColor> = {
  * when other goals are open, how many. A finished goal says so instead.
  */
 function statusRow(theme: Theme, model: GoalDashboardModel): string {
-	if (model.status.code === "complete") return `${success(theme, "✓")} ${success(theme, t("All required work is complete."))}`;
+	if (model.status.code === "complete") return `${success(theme, lookOf(theme).markers.done)} ${success(theme, t("All required work is complete."))}`;
 	const label = pill(theme, EDGE_COLOR[model.status.code], model.status.footerLabel.toLocaleUpperCase());
 	const open = model.otherOpenGoals > 0 ? t("(+{count} open)", { count: model.otherOpenGoals }) : "";
 	const usage = model.usage.footerBits.replace(" ", " · ");
@@ -85,11 +86,12 @@ function moreBelowText(hidden: number): string {
 	return tn(hidden, { one: "… +{n} more task", other: "… +{n} more tasks" });
 }
 
-function taskMarker(node: DashboardTaskNode): { symbol: string; color: RenderColor } {
-	if (node.isCurrent) return { symbol: "▸", color: "accent" };
-	if (node.status === "complete") return { symbol: "✓", color: "success" };
-	if (node.status === "skipped") return { symbol: "~", color: "muted" };
-	return { symbol: "·", color: "dim" };
+function taskMarker(theme: Theme, node: DashboardTaskNode): { symbol: string; color: RenderColor } {
+	const marks = lookOf(theme).markers;
+	if (node.isCurrent) return { symbol: marks.current, color: "accent" };
+	if (node.status === "complete") return { symbol: marks.done, color: "success" };
+	if (node.status === "skipped") return { symbol: marks.skipped, color: "muted" };
+	return { symbol: marks.pending, color: "dim" };
 }
 
 /**
@@ -101,10 +103,10 @@ function taskMarker(node: DashboardTaskNode): { symbol: string; color: RenderCol
 function renderTaskRows(box: Box, nodes: readonly DashboardTaskNode[], showTimes: boolean): string[] {
 	const theme = box.theme;
 	const idWidth = nodes.length === 0 ? 0 : Math.min(10, Math.max(...nodes.map((node) => node.id.length + 2 * Math.min(node.depth, 6))));
-	const times = nodes.map((node) => (showTimes && node.seconds !== undefined ? formatTaskTime(node.seconds) : ""));
+	const times = nodes.map((node) => (showTimes && lookOf(theme).times && node.seconds !== undefined ? formatTaskTime(node.seconds) : ""));
 	const timeWidth = Math.max(0, ...times.map((time) => time.length));
 	return nodes.map((node, index) => {
-		const marker = taskMarker(node);
+		const marker = taskMarker(theme, node);
 		const faded = !node.isCurrent && (node.status === "complete" || node.status === "skipped");
 		const tone = (value: string): string => (node.isCurrent ? theme.fg("text", value) : faded ? dim(theme, value) : muted(theme, value));
 		const indent = "  ".repeat(Math.min(node.depth, 6));
@@ -118,11 +120,12 @@ function renderTaskRows(box: Box, nodes: readonly DashboardTaskNode[], showTimes
 	});
 }
 
-function activityMarker(item: GoalActivityItem): { symbol: string; color: RenderColor } {
-	if (item.marker === "done") return { symbol: "✓", color: "success" };
-	if (item.marker === "current") return { symbol: "▸", color: "accent" };
-	if (item.marker === "skipped") return { symbol: "~", color: "mdHeading" };
-	return { symbol: "·", color: "muted" };
+function activityMarker(theme: Theme, item: GoalActivityItem): { symbol: string; color: RenderColor } {
+	const marks = lookOf(theme).markers;
+	if (item.marker === "done") return { symbol: marks.done, color: "success" };
+	if (item.marker === "current") return { symbol: marks.current, color: "accent" };
+	if (item.marker === "skipped") return { symbol: marks.skipped, color: "mdHeading" };
+	return { symbol: marks.pending, color: "muted" };
 }
 
 // ── section plumbing ────────────────────────────────────────────────────────
@@ -145,12 +148,14 @@ type Section<Ctx> = (ctx: Ctx) => string[];
 type KeyedSection<Ctx> = readonly [DashboardRowKey | null, Section<Ctx>];
 
 function runSections<Ctx extends { dash: GoalDashboardSettings; box: Box }>(ctx: Ctx, sections: Array<KeyedSection<Ctx>>): string[] {
+	const { box } = ctx;
 	const lines = sections.flatMap(([key, section]) => (key && ctx.dash.rows?.[key] === false ? [] : section(ctx)));
-	// A borderless footer with nothing to say is an empty string, not a row.
-	if (!ctx.box.borders) return lines.filter((line) => line !== "");
+	// A borderless footer with nothing to say is an empty string, not a row; so are spacing rows when spacing is off.
+	if (!box.borders || !lookOf(box.theme).spacing) return [...box.top(), ...lines.filter((line) => line !== ""), ...box.bottom()];
 	// Spacing rows never stack, and never open or close the panel.
-	const blank = ctx.box.blank();
-	return lines.filter((line, index) => line !== blank || (index > 0 && index < lines.length - 1 && lines[index - 1] !== blank));
+	const blank = box.blank();
+	const body = lines.filter((line, index) => line !== blank || (index > 0 && index < lines.length - 1 && lines[index - 1] !== blank));
+	return [...box.top(), ...body, ...box.bottom()];
 }
 
 interface DashboardLook {
@@ -160,9 +165,10 @@ interface DashboardLook {
 
 function makeContext<Opts extends DashboardLook>(model: GoalDashboardModel, theme: Theme, width: number, opts: Opts): SectionContext<Opts> {
 	const dash = opts.dashboard ?? {};
-	const box = new Box(theme, width, dash.borders !== false, EDGE_COLOR[model.status.code]);
+	const drawn = lookTheme(theme, dash);
+	const box = new Box(drawn, width, dash.borders !== false, EDGE_COLOR[model.status.code]);
 	const mode = layoutMode(box.width);
-	return { model, theme, box, mode, spec: specFor(mode), opts, dash };
+	return { model, theme: drawn, box, mode, spec: specFor(mode), opts, dash };
 }
 
 function titleHeader({ box, theme, model }: SectionContext<unknown>): string[] {
@@ -249,7 +255,7 @@ function compactCurrentTask(ctx: CompactContext): string[] {
 		const viewport = compactViewport(ctx);
 		if (topLevel.slice(viewport.offset, viewport.offset + viewport.rows).some((node) => node.id === current.id)) return [];
 	}
-	return [box.band(`${accent(theme, "▸")} ${theme.fg("text", current.id)}  ${theme.fg("text", fit(current.title, Math.max(4, box.inner - visibleWidth(current.id) - 4)))}`)];
+	return [box.band(`${accent(theme, lookOf(theme).markers.current)} ${theme.fg("text", current.id)}  ${theme.fg("text", fit(current.title, Math.max(4, box.inner - visibleWidth(current.id) - 4)))}`)];
 }
 
 /** Goal-level verification: the contract squeezed onto one truncated line. */
@@ -363,7 +369,7 @@ export function renderCompactDashboard(
  * pause reason are not shown; /goal-status has them.
  */
 export function renderLineDashboard(model: GoalDashboardModel, theme: Theme, width: number): string[] {
-	if (model.status.code === "complete") return [fit(`${success(theme, "✓")} ${success(theme, t("All required work is complete."))}`, width)];
+	if (model.status.code === "complete") return [fit(`${success(theme, lookOf(theme).markers.done)} ${success(theme, t("All required work is complete."))}`, width)];
 	const progress = model.taskProgress;
 	const count = progress ? ` ${progress.completed}/${progress.total}` : "";
 	const current = model.currentTask ? ` ${accent(theme, `▸ ${model.currentTask.id}`)}` : "";
@@ -481,7 +487,7 @@ export function renderCurrentTaskBlock(
 	const current = model.currentTask!;
 	const lines = [
 		box.rule(t("Current task")),
-		box.band(`${accent(theme, "▸")} ${theme.fg("text", current.id)}  ${theme.fg("text", fit(current.title, Math.max(4, box.inner - visibleWidth(current.id) - 4)))}`),
+		box.band(`${accent(theme, lookOf(theme).markers.current)} ${theme.fg("text", current.id)}  ${theme.fg("text", fit(current.title, Math.max(4, box.inner - visibleWidth(current.id) - 4)))}`),
 	];
 	if (current.totalSubtasks > 0) {
 		const bar = progressBar(theme, current.subtaskPercentage, Math.max(8, barWidth));
@@ -498,7 +504,7 @@ export function renderActivityBlock(items: GoalActivityItem[], theme: Theme, wid
 	const box = new Box(theme, width, borders, edge);
 	const lines = [box.rule(t("Recent activity"))];
 	for (const item of items) {
-		const marker = activityMarker(item);
+		const marker = activityMarker(theme, item);
 		lines.push(box.line(`${theme.fg(marker.color, marker.symbol)} ${fit(item.text, box.inner - 4)}`));
 	}
 	return lines;

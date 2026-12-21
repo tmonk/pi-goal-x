@@ -32,6 +32,7 @@
     "./tests/goal-customising.test.ts",
     "./tests/goal-dashboard-details.test.ts",
     "./tests/goal-dashboard-golden.test.ts",
+    "./tests/goal-dashboard-look.test.ts",
     "./tests/goal-dashboard-model.test.ts",
     "./tests/goal-deferred-archival.test.ts",
     "./tests/goal-display.test.ts",

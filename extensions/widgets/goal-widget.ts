@@ -7,6 +7,7 @@ import {
 import type { GoalRecord, GoalTaskList } from "../goal-record.ts";
 import type { GoalDashboardKeybindings, GoalDashboardSettings, GoalSettings } from "../settings/schema.ts";
 import { fit } from "./dashboard-box.ts";
+import { lookTheme } from "./dashboard-look.ts";
 import { cleanModuleLines, getUserModule, reportUserModuleError, type GoalDashboardContext } from "../goal-user-module.ts";
 import { quietDelay } from "../goal-scheduler-rules.ts";
 import { t } from "../i18n/index.ts";
@@ -144,7 +145,7 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 	// When auditor progress is active, show the structured audit dashboard
 	// instead of the normal goal widget (§15.3).
 	if (options.auditorProgress) {
-		return boundWidgetRenderLines(clampLinesToWidth(renderAuditorWidgetLines(options.auditorProgress, theme, width, {
+		return boundWidgetRenderLines(clampLinesToWidth(renderAuditorWidgetLines(options.auditorProgress, lookTheme(theme, options.dashboard), width, {
 			showToolDetails: options.expanded === true,
 			interruptKey: options.interruptAuditKey,
 		}), width), options.terminalRows);
@@ -253,7 +254,7 @@ export class GoalWidgetComponent implements Component {
 		// A finished audit shows its result card until cleared.
 		const auditResult = this.getAuditResult();
 		if (auditResult) {
-			return clampLinesToWidth(renderAuditResultCardView(auditResult, this.theme, width), width);
+			return clampLinesToWidth(renderAuditResultCardView(auditResult, lookTheme(this.theme, settings.dashboard), width), width);
 		}
 		const model = this.currentModel(settings);
 		const userModule = getUserModule(settings.module, () => this.tui.requestRender());

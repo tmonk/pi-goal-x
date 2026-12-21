@@ -36,10 +36,49 @@ Nothing on this page adds a command or a tool, and nothing changes the request u
 ```
 
 - `mode`: `"full"` (default) or `"line"`, one row like `goal: running 3/10 ▸ t4 · 33m 22.8K`. Expanding the dashboard still shows the full view.
-- `borders`: `false` draws the same rows as plain text, without the shaded panel and its coloured left edge.
+- `borders`: `false` is the same as `"style": "plain"`.
 - `maxTaskRows`: rows in the compact task list, 0 to 100. `0` keeps the `Tasks · ✓3 done · 7 open` row and drops the list. Unset sizes the list by terminal width.
 - `hideCompleted`: finished and skipped tasks leave the list. They still count in `✓N done`, and the current task stays.
 - `rows`: set any of `status`, `budget`, `scheduling`, `tasks`, `current`, `verify`, `stop` (blocker or pause reason), `file` (expanded view only), `footer` to `false` to hide it. The expanded dashboard follows `borders` and `rows` too.
+
+### Changing how it looks
+
+Everything below is display only. The defaults are the look you already have.
+
+```json
+{
+  "dashboard": {
+    "style": "box",
+    "pill": "brackets",
+    "bar": "blocks",
+    "times": false,
+    "markers": { "current": ">", "done": "x" },
+    "colors": { "success": "#7ee787", "edge": "accent", "panel": "none" }
+  }
+}
+```
+
+- `style`: `"panel"` (default) is shaded rows with a coloured left edge. `"box"` draws box lines (`╭─╮`, `│`, `╰─╯`) in the status colour. `"plain"` has no panel at all.
+- `pill`: the status label. `"filled"` (default) is a solid label, `"text"` is plain bold text, `"brackets"` is `[RUNNING]`.
+- `bar`: `"slim"` (default, `━━━━`), `"blocks"` (`████░░`) or `"ascii"` (`[###---]`).
+- `times`: `false` hides the time column.
+- `spacing`: `false` drops the blank rows, for a shorter dashboard.
+- `markers`: the task markers `current`, `done`, `skipped` and `pending`, one or two characters each (defaults `▸ ✓ ~ ·`).
+- `colors`: a colour for any role below. A value is a name from your Pi theme (such as `accent` or `success`) or `#rrggbb`. A name your theme does not have is ignored. Terminals without true colour may show a hex value approximately.
+
+| Role | Used for |
+| --- | --- |
+| `success` | done tasks, a running goal, the bar |
+| `accent` | the current task marker |
+| `error` | a blocked goal |
+| `mdHeading` | a paused or budget-limited goal |
+| `muted`, `dim`, `text` | normal, faded and bright text |
+| `warning` | warnings |
+| `panel` | the panel background (`none` for no shading) |
+| `band` | the current task's background (`none` for no shading) |
+| `edge` | the left edge or box lines in every state (otherwise they follow the status) |
+
+The audit card uses the same look. `/goal-status` stays plain text, and your own `module` dashboard is not changed.
 
 ## Your own wording
 

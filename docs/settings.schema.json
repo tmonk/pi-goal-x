@@ -21,7 +21,7 @@
         },
         "borders": {
           "type": "boolean",
-          "description": "false draws the dashboard without box lines."
+          "description": "false draws the dashboard as plain text (same as style \"plain\")."
         },
         "maxTaskRows": {
           "type": "integer",
@@ -64,6 +64,116 @@
             },
             "footer": {
               "type": "boolean"
+            }
+          }
+        },
+        "style": {
+          "enum": [
+            "panel",
+            "box",
+            "plain"
+          ],
+          "description": "panel: shaded rows with a coloured left edge (default). box: box lines. plain: no panel."
+        },
+        "pill": {
+          "enum": [
+            "filled",
+            "text",
+            "brackets"
+          ],
+          "description": "How the status label looks."
+        },
+        "bar": {
+          "enum": [
+            "slim",
+            "blocks",
+            "ascii"
+          ],
+          "description": "Progress bar characters."
+        },
+        "times": {
+          "type": "boolean",
+          "description": "false hides the time column."
+        },
+        "spacing": {
+          "type": "boolean",
+          "description": "false drops the blank rows between sections."
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Colours by role: a theme colour name or #rrggbb (panel and band also take none).",
+          "properties": {
+            "accent": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "success": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "error": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "warning": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "dim": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "muted": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "mdHeading": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "panel": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "band": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            },
+            "edge": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$"
+            }
+          }
+        },
+        "markers": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Task markers, one or two characters.",
+          "properties": {
+            "current": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2
+            },
+            "done": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2
+            },
+            "skipped": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2
+            },
+            "pending": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2
             }
           }
         }

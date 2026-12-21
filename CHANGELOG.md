@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `dashboard` look settings: `style` (`panel`, `box` for box lines, `plain`), `pill`, `bar`, `times`, `spacing`, `colors` (theme names or `#rrggbb`) and `markers`. See `docs/customising.md`. Display only; the request is unchanged.
+
 ## [0.39.0] — 2026-12-21
 
 Includes #275, #276 and #277.

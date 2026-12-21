@@ -47,3 +47,24 @@ export function parseExtra(layer: GoalSettingsLayer, key: string, value: unknown
 		(layer as Record<string, unknown>)[key] = out;
 	}
 }
+
+/** Colour roles of the dashboard: the text roles, the two backgrounds and the left edge. */
+export const LOOK_COLORS = ["accent", "success", "error", "warning", "dim", "muted", "text", "mdHeading", "panel", "band", "edge"];
+const LOOK_ENUMS: Record<string, string[]> = { style: ["panel", "box", "plain"], pill: ["filled", "text", "brackets"], bar: ["slim", "blocks", "ascii"] };
+const LOOK_MARKERS = ["current", "done", "skipped", "pending"];
+
+/** Parses the look keys of `dashboard`. Returns undefined for a key it does not handle. */
+export function parseLook(key: string, value: unknown, out: Record<string, unknown>, bad: (message: string) => void): true | undefined {
+	if (LOOK_ENUMS[key]) return LOOK_ENUMS[key]!.includes(value as string) ? out[key] = value : bad(`must be one of: ${LOOK_ENUMS[key]!.join(", ")}`), true;
+	if (key !== "colors" && key !== "markers") return undefined;
+	if (!value || typeof value !== "object" || Array.isArray(value)) return bad("must be an object"), true;
+	const names = key === "colors" ? LOOK_COLORS : LOOK_MARKERS;
+	const map: Record<string, string> = out[key] = {};
+	for (const [name, v] of Object.entries(value)) {
+		const ok = key === "colors" ? typeof v === "string" && /^(#[0-9a-fA-F]{6}|none|[A-Za-z][A-Za-z0-9]{0,23})$/.test(v) : typeof v === "string" && [...v].length >= 1 && [...v].length <= 2 && !/[\p{C}\s]/u.test(v);
+		if (!names.includes(name)) bad(`${name} is not one of: ${names.join(", ")}`);
+		else if (!ok) bad(`${name} must be ${key === "colors" ? "a theme colour name or #rrggbb" : "one or two characters"}`);
+		else map[name] = v as string;
+	}
+	return true;
+}

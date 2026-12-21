@@ -10,7 +10,7 @@
  */
 
 import { t } from "../i18n/index.ts";
-import { parseExtra } from "./extras.ts";
+import { parseExtra, parseLook } from "./extras.ts";
 import { asBool, asNonEmptyString } from "../goal-startup.ts";
 import { parseCommandsLayer } from "../goal-startup.ts";
 import { GOAL_KEY_ACTIONS, PAUSE_ORDERS, parseGoalKeybinding, type GoalCommands, type GoalKeybinding, type PauseOrder } from "../goal-controls.ts";
@@ -218,6 +218,20 @@ export interface GoalDashboardSettings {
 	hideCompleted?: boolean;
 	/** false switches that row off. */
 	rows?: Partial<Record<DashboardRowKey, boolean>>;
+	/** "panel" (default), "box" (box lines) or "plain" (no panel). `borders: false` means "plain". */
+	style?: "panel" | "box" | "plain";
+	/** The status label: "filled" (default), "text" or "brackets". */
+	pill?: "filled" | "text" | "brackets";
+	/** Progress bars: "slim" (default), "blocks" or "ascii". */
+	bar?: "slim" | "blocks" | "ascii";
+	/** false hides the time column. */
+	times?: boolean;
+	/** false drops the blank rows between sections. */
+	spacing?: boolean;
+	/** Colours by role: a theme colour name or #rrggbb. */
+	colors?: Partial<Record<string, string>>;
+	/** Task markers, one or two characters each. */
+	markers?: Partial<Record<"current" | "done" | "skipped" | "pending", string>>;
 }
 
 /** Extra text you add to what the goal extension says. Empty means nothing is added. */
@@ -408,7 +422,7 @@ function parseNetworkRecoveryLayer(record: Record<string, unknown>, fail: Fail):
 }
 
 
-const DASHBOARD_KEYS = new Set(["mode", "borders", "maxTaskRows", "hideCompleted", "rows"]);
+const DASHBOARD_KEYS = new Set(["mode", "borders", "maxTaskRows", "hideCompleted", "rows", "style", "pill", "bar", "times", "spacing", "colors", "markers"]);
 
 function parseDashboardLayer(record: Record<string, unknown>, fail: Fail): GoalDashboardSettings {
 	const out: Record<string, unknown> = {};
@@ -422,7 +436,7 @@ function parseDashboardLayer(record: Record<string, unknown>, fail: Fail): GoalD
 			if (rows === undefined || rows > DASHBOARD_MAX_TASK_ROWS) bad(`must be an integer from 0 to ${DASHBOARD_MAX_TASK_ROWS}`);
 			else out[key] = rows;
 		}
-		else if (key !== "rows") asBool(value) === undefined ? bad("must be true or false") : out[key] = asBool(value);
+		else if (key !== "rows") parseLook(key, value, out, bad) ?? (asBool(value) === undefined ? bad("must be true or false") : out[key] = asBool(value));
 		else if (!isPlainObject(value)) bad("must be an object");
 		else {
 			const rows: Record<string, boolean> = out.rows = {};
