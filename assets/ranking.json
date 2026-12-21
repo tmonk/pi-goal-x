@@ -249,6 +249,14 @@
       "rank": 24,
       "extensions": 3005,
       "downloads": 62571
+    },
+    {
+      "release": "v0.39.0",
+      "date": "2026-12-21",
+      "source": "https://pi.dev/packages?type=extension",
+      "rank": 24,
+      "extensions": 2992,
+      "downloads": 62571
     }
   ]
 }
