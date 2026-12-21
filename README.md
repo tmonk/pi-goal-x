@@ -126,7 +126,7 @@ Open `/goal-settings` to change these options. You can save defaults for all pro
 | Auditor disabled | Turn off independent completion review. |
 | Auditor provider, model, and thinking level | Choose which model reviews completed work and its reasoning effort. |
 
-## Examples
+## Examples of extensibility
 
 Small JavaScript modules and settings that change how pi-goal-x looks and reacts. Nothing is on by default, and none of it adds a command or changes the request, so the prompt cache is unaffected. Copy a file from [docs/examples](docs/examples/README.md) to `~/.pi/agent/` and point the global `module` setting at it. [Customising](docs/customising.md) has the full list.
 
