@@ -12,7 +12,7 @@ import type { GoalKeybindings } from "./settings/schema.ts";
 
 import { displayStatusLabel, truncateText } from "./goal-display.ts";
 import { t, tn } from "./i18n/index.ts";
-import type { GoalLedgerEvent, GoalLedgerEvent as LedgerEvent } from "./goal-ledger.ts";
+import type { GoalLedgerEvent } from "./goal-ledger.ts";
 import { latestAuditorResultForGoal, latestAuditForGoal, latestEventsForGoal } from "./goal-ledger.ts";
 import type { GoalRecord, GoalTask } from "./goal-record.ts";
 import { deriveGoalDashboardModel, formatCompactTokens, formatDashboardDuration } from "./widgets/goal-dashboard-model.ts";
@@ -309,4 +309,3 @@ function renderTaskTreeVerbose(tasks: GoalTask[], depth = 0, currentTaskId?: str
 }
 
 // Re-export for consumers that want the same event type.
-export type { LedgerEvent };

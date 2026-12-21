@@ -25,12 +25,10 @@ import { GoalRuntime } from "./goal-runtime.ts";
 import { GoalScheduler } from "./goal-scheduler.ts";
 import { GoalService } from "./goal-service.ts";
 import { GoalAuditMessages } from "./goal-session-safety.ts";
-import { GoalSessionState, type ActiveGoalAudit } from "./goal-session-state.ts";
+import { GoalSessionState } from "./goal-session-state.ts";
 import { installToolProfile } from "./goal-startup.ts";
 import { GoalView } from "./goal-view.ts";
 import { GoalWatch } from "./goal-watch.ts";
-
-export type { ActiveGoalAudit };
 
 /**
  * What tools, commands, events and widgets use to reach the session. It is a
