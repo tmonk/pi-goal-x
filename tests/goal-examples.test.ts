@@ -6,6 +6,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { runDecisionHooks } from "../extensions/goal-hooks.ts";
+import { parseSettingsLayer } from "../extensions/settings/schema.ts";
+import { listTemplates } from "../extensions/goal-templates.ts";
 import { startFixture } from "./support/extensibility-fixture.ts";
 
 const dir = path.resolve(import.meta.dirname, "../docs/examples");
@@ -142,4 +144,69 @@ test("protect-paths, changelog-required, checkpoint-refs and audit-needs-tests w
 	assert.ok(audit.onAuditResult({ verdict: "approved", report: "Looks fine." }).block);
 	assert.equal(audit.onAuditResult({ verdict: "approved", report: "I ran the tests." }), undefined);
 	assert.equal(audit.onAuditResult({ verdict: "rejected", report: "no" }), undefined);
+});
+
+const markdownFiles = fs.readdirSync(dir).filter(name => name.endsWith(".md") && name !== "README.md");
+const blocks = (text: string, lang: string) => [...text.matchAll(new RegExp("```" + lang + "\\n([\\s\\S]*?)```", "g"))].map(match => match[1]!);
+
+test("every example is documented: a header with the settings line, and the README names its hooks", async () => {
+	const readme = fs.readFileSync(path.join(dir, "README.md"), "utf8");
+	for (const file of fs.readdirSync(dir).filter(name => name.endsWith(".mjs"))) {
+		const source = fs.readFileSync(path.join(dir, file), "utf8");
+		const header = source.split("\n").filter(line => line.startsWith("//"));
+		assert.ok(header.length >= 3, `${file} explains itself in a header comment`);
+		assert.ok(header.some(line => line.includes(`"module": "~/.pi/agent/${file}"`)), `${file} shows the module setting`);
+		const row = readme.split("\n").find(line => line.includes(`](${file})`))!;
+		for (const name of Object.keys(await load(file))) assert.ok(row.includes(`\`${name}\``), `README row for ${file} names ${name}`);
+	}
+});
+
+test("every settings block in the example docs is accepted by the real settings parser", () => {
+	let checked = 0;
+	for (const file of markdownFiles) {
+		for (const block of blocks(fs.readFileSync(path.join(dir, file), "utf8"), "json")) {
+			const { diagnostics } = parseSettingsLayer(JSON.parse(block), "global", file);
+			assert.deepEqual(diagnostics, [], `${file}: ${block.slice(0, 60)}`);
+			checked++;
+		}
+	}
+	assert.ok(checked >= 13, `checked ${checked} blocks`);
+});
+
+test("every module a doc names exists in this folder", () => {
+	for (const file of markdownFiles) {
+		for (const [, name] of fs.readFileSync(path.join(dir, file), "utf8").matchAll(/~\/\.pi\/agent\/([\w-]+\.mjs)/g)) assert.ok(fs.existsSync(path.join(dir, name!)), `${file} names ${name}`);
+	}
+});
+
+test("every task template in the docs is found by the real template reader, with its description", () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "goal-example-templates-"));
+	try {
+		const folder = path.join(root, ".pi", "goal-templates");
+		fs.mkdirSync(folder, { recursive: true });
+		const names: string[] = [];
+		for (const file of markdownFiles) {
+			const text = fs.readFileSync(path.join(dir, file), "utf8");
+			for (const [, name, body] of text.matchAll(/`([a-z0-9-]+)\.md`[^\n]*\n\n```markdown\n([\s\S]*?)```/g)) { fs.writeFileSync(path.join(folder, `${name}.md`), body!); names.push(name!); }
+		}
+		assert.deepEqual([...new Set(names)].sort(), ["bugfix", "dependency-update", "docs-pass", "release"]);
+		const found = listTemplates(root, { PI_CODING_AGENT_DIR: path.join(root, "agent") });
+		for (const name of new Set(names)) {
+			assert.ok(found.get(name)?.description, `${name} has a description`);
+			assert.ok(found.get(name)!.body.length > 40, `${name} has a body`);
+		}
+	} finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("protect-paths and audit-needs-tests decide through the real hook runner", async () => {
+	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "goal-example-run-"));
+	try {
+		const { execFileSync } = await import("node:child_process");
+		execFileSync("git", ["init", "-q"], { cwd });
+		fs.writeFileSync(path.join(cwd, "package-lock.json"), "{}");
+		const blocked = await runDecisionHooks([path.join(dir, "protect-paths.mjs")], "beforeComplete", GOAL, { cwd });
+		assert.match(blocked.block!, /package-lock\.json/);
+		const audit = await runDecisionHooks([path.join(dir, "audit-needs-tests.mjs")], "onAuditResult", { verdict: "approved", report: "fine", model: "m" }, { cwd });
+		assert.match(audit.block!, /tests/);
+	} finally { fs.rmSync(cwd, { recursive: true, force: true }); }
 });
