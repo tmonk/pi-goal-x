@@ -137,7 +137,7 @@ test("result cards: approval, changes-required, error (§15.4)", () => {
 	assert.equal(approved.label, "APPROVED");
 	assert.deepEqual(approved.lines, ["Objective satisfied.", "Verification requirements satisfied.", "Required tasks and evidence accepted."]);
 	const approvedText = renderAuditResultCard(approved, theme, 100).join("\n");
-	assert.match(approvedText, /Audit result ─ APPROVED/);
+	assert.match(approvedText, /Audit result · APPROVED/);
 
 	const rejected = deriveAuditResultCard("disapproved", [
 		"Audit report:",
@@ -179,11 +179,11 @@ test("the normal dashboard returns after the audit result card clears", () => {
 		getSettings: () => ({}),
 	});
 	const cardText = component.render(100).join("\n");
-	assert.match(cardText, /Audit result ─ CHANGES REQUIRED/);
+	assert.match(cardText, /Audit result · CHANGES REQUIRED/);
 	assert.match(cardText, /✗ Tests were not run/);
 	// The goal stays open: clearing the card restores the normal dashboard.
 	auditResult = null;
 	const normal = component.render(100).join("\n");
-	assert.match(normal, /pi-goal-x ─ Fix the parser/);
+	assert.match(normal, /pi-goal-x · Fix the parser/);
 	assert.doesNotMatch(normal, /Audit result/);
 });

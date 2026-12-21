@@ -73,27 +73,24 @@ function base(): Parameters<typeof buildGoalStatusText>[0] {
 
 test("standard mode renders the compact dashboard from the shared model (§13.1)", () => {
 	const text = buildGoalStatusText(base());
-	assert.match(text, /╭─ pi-goal-x ─ Add CSV export to reports/);
-	assert.match(text, /goal: running \[12m47s 18\.2K\] \(\+2 open\)/);
+	assert.match(text, /▌ pi-goal-x · Add CSV export to reports/);
+	assert.match(text, /\[RUNNING\] +12m47s · 18\.2K +\(\+2 open\)/);
 	// The top-level task list is part of the compact dashboard now (step-11).
-	assert.match(text, /├─ Tasks /);
-	assert.match(text, /✓ t1  Review reports page and data source/);
+	assert.match(text, /✓ t1 +Review reports page and data source/);
 	// The five-task list overflows the medium-status width (78 cols).
 	assert.match(text, /… \+1 more task/);
-	assert.match(text, /Tasks · ✓3 done · 2 open/);
-	assert.match(text, /Current  t3 · Add the download button/);
-	assert.match(text, /· Sub 2\/3 \[.*\]/, "subtask bar sits beside the task bar in the compact header");
-	assert.match(text, /Verify   Run npm test with zero failures/);
-	assert.match(text, /File     \.pi\/goals\/active_goal_g1\.md/);
+	assert.match(text, /3 of 5/);
+	assert.match(text, /▸ t3 +Add the download button ▸ 2\/3/);
+	assert.match(text, /Verify +Run npm test with zero failures/);
 });
 
 test("standard mode adds current-task details, activity, and the last audit", () => {
 	const text = buildGoalStatusText(base());
 	// Current-task details block (§13.1 item 2).
-	assert.match(text, /├─ Current task /);
+	assert.match(text, /▌ Current task/);
 	assert.match(text, /Contract: The button downloads a CSV using the active filters/);
 	// Recent activity (§13.1 item 3) — ledger-derived, task titles preferred.
-	assert.match(text, /├─ Recent activity /);
+	assert.match(text, /▌ Recent activity/);
 	assert.match(text, /Started “Add error handling”\./);
 	assert.match(text, /Completed “Implement filtered CSV export”\. — Done/);
 	// Last audit result (§13.1 item 4).

@@ -201,45 +201,33 @@ test("palette: neutral-gray chrome, colour-coded content (§5)", () => {
 	renderExpandedDashboard(model, colorTheme, 100);
 	const byColor = (c: string) => captured.filter(([col]) => col === c).map(([, v]) => v);
 	const muted = byColor("muted");
-	// The chrome is ONE neutral-gray tone (muted, #808080 — no blue tinge):
-	// corners, top/bottom dashes, left/right edges and interior rules all
-	// share it. The blue-gray mdLink token is banned from the dashboard.
-	assert.equal(byColor("mdLink").length, 0, "no blue-tinged mdLink anywhere — chrome is neutral gray");
+	// The blue-tinged mdLink token and the dark borderMuted token stay banned.
+	assert.equal(byColor("mdLink").length, 0, "no blue-tinged mdLink anywhere");
 	assert.equal(byColor("borderMuted").length, 0, "the dark borderMuted token is not used");
-	assert.ok(muted.some((v) => /^─+$/.test(v)), "top/bottom frame dashes are neutral gray");
-	assert.ok(muted.includes("│"), "vertical edges are neutral gray");
-	for (const glyph of ["╭", "╮", "├", "┤", "╰", "╯"]) {
-		assert.ok(muted.includes(glyph), `${glyph} corner is neutral gray`);
+	// The left edge carries the state colour; there are no box lines at all.
+	assert.ok(byColor("success").includes("▌"), "a running goal has a green edge");
+	for (const glyph of ["╭", "╮", "├", "┤", "╰", "╯", "│"]) {
+		assert.equal(captured.some(([, value]) => value.includes(glyph)), false, `${glyph} is not drawn any more`);
 	}
-	assert.ok(muted.some((v) => v.startsWith("─ Tasks")), "section-rule label is part of the frame tone");
-	// Frame lines are one tone: the gray must appear on BOTH the left and the
-	// right of every frame line (regression: it used to read muted on one
-	// side and mdLink on the other).
-	assert.ok(muted.some((v) => v === "─"), "header leading dash is frame-colored (LHS)");
-	assert.ok(muted.some((v) => v.includes("Ctrl+Shift+T: expand tasks")), "footer hint is part of the frame tone");
-	assert.ok(muted.some((v) => v.includes("12m47s")), "header usage meta is part of the frame tone");
-	assert.ok(muted.some((v) => v.includes("Add CSV export to reports")), "header title is part of the frame tone");
-	// Task markers are colour-coded pastel: pending amber, complete green, skipped gray.
-	assert.ok(byColor("mdHeading").includes("·"), "pending marker is pastel amber");
-	assert.ok(byColor("success").includes("✓"), "complete marker is muted green");
+	assert.ok(muted.some((v) => v.includes("Add CSV export to reports")), "the title is quiet gray");
+	assert.ok(byColor("dim").some((v) => v.includes("Ctrl+Shift+T: expand tasks")), "footer hints are dim");
+	assert.ok(muted.some((v) => v.includes("12m47s")), "usage is quiet gray");
+	// Task markers: pending dim, complete green, skipped gray; finished rows fade.
+	assert.ok(byColor("dim").includes("·"), "pending marker is dim");
+	assert.ok(byColor("success").includes("✓"), "complete marker is green");
 	assert.ok(muted.includes("~"), "skipped marker is gray");
-	// Task ids share the marker color; titles stay pastel amber; the current
-	// task is fully accent (marker, id, title).
-	assert.ok(byColor("success").some((v) => v.includes("t1") || v.includes("t2")), "completed ids are muted green");
-	assert.ok(byColor("mdHeading").some((v) => v.includes("Review reports page")), "task titles are pastel amber");
-	assert.ok(byColor("accent").some((v) => v.includes("t3")), "current task id stays accent (teal)");
-	assert.ok(byColor("accent").some((v) => v.includes("Add the download button")), "current task title is accent too");
-	// The compact header brand is teal; the progress bar is fully muted —
-	// neutral-gray fill with dim empty cells, matching the muted percentage.
-	assert.ok(byColor("accent").some((v) => v.includes("pi-goal-x")), "brand is accent");
-	assert.ok(muted.some((v) => /^█+$/.test(v)), "progress bar fill is neutral gray");
-	assert.ok(byColor("dim").some((v) => /^░+$/.test(v)), "progress bar empty cells are dim");
-	// No accent progress numbers remain: the tasks counts, the header bar
-	// fraction and the current task's subtask fraction are all neutral gray.
-	assert.ok(muted.some((v) => /✓\d+ done · \d+ open/.test(v)), "task counts live in the muted header row");
-	assert.ok(muted.some((v) => /^\d+\/\d+$/.test(v)), "subtask fraction is neutral gray");
+	assert.ok(byColor("dim").some((v) => v.includes("t1")), "finished task ids fade");
+	assert.ok(byColor("dim").some((v) => v.includes("Review reports page")), "finished task titles fade");
+	assert.ok(muted.some((v) => v.includes("Add documentation")), "pending task titles are quiet gray");
+	assert.ok(byColor("text").some((v) => v.includes("t3")), "the current task id is bright");
+	assert.ok(byColor("text").some((v) => v.includes("Add the download button")), "the current task title is bright");
+	assert.ok(byColor("accent").includes("▸"), "the current marker is accent");
+	assert.ok(byColor("text").some((v) => v.includes("pi-goal-x")), "the brand is bright");
+	assert.ok(byColor("success").some((v) => /^━+$/.test(v)), "progress bar fill is green");
+	assert.ok(byColor("dim").some((v) => /^━+$/.test(v)), "progress bar empty cells are dim");
+	assert.ok(muted.some((v) => /^\d+ of \d+$/.test(v)), "the task count is neutral gray");
 	assert.ok(muted.some((v) => /^ ▸ \d+\/\d+$/.test(v)), "per-row subtask marker is neutral gray");
-	assert.equal(byColor("accent").some((v) => /^\d+\/\d+/.test(v)), false, "no accent progress fractions remain");
+	assert.equal(byColor("accent").some((v) => /^\d+\/\d+/.test(v)), false, "no accent progress fractions");
 	// No blinding #ffff00-style warning anywhere.
 	assert.equal(byColor("warning").length, 0, "the bright warning color is not used in the dashboard");
 });
@@ -259,22 +247,21 @@ test("compact: top-level task list is shown by default with '+N more' overflow",
 	assert.ok(model);
 	// Medium (80): four rows + overflow for the fifth.
 	const medium = renderCompactDashboard(model, theme, 80).join("\n");
-	assert.match(medium, /├─ Tasks /);
-	assert.match(medium, /✓ t1  Review reports page and data source/);
+	assert.match(medium, /▌ ✓ t1 +Review reports page and data source/);
 	assert.match(medium, /… \+1 more task/);
 	// Wide (100): all five top-level rows fit, no overflow.
 	const wide = renderCompactDashboard(model, theme, 100).join("\n");
-	assert.match(wide, /~ t5  Add and run tests/);
+	assert.match(wide, /~ t5 +Add and run tests/);
 	assert.doesNotMatch(wide, /\+[0-9]+ more task/);
 	// Minimal (40): only the first two rows fit, the rest overflow.
 	const minimal = renderCompactDashboard(model, theme, 40).join("\n");
 	assert.match(minimal, /\+3 more tasks/);
-	assert.match(minimal, /✓ t1  /);
+	assert.match(minimal, /✓ t1 /);
 	// No tasks → no task section at all.
 	const emptyModel = modelFor(record());
 	assert.ok(emptyModel);
 	const empty = renderCompactDashboard(emptyModel, theme, 100).join("\n");
-	assert.equal(empty.includes("├─ Tasks"), false);
+	assert.equal(/ of \d+/.test(empty), false, "no task count without tasks");
 });
 
 test("compact: the auditor indicator is a bottom-right border dot, green on / gray off (§auditor-toggle)", () => {
@@ -284,21 +271,21 @@ test("compact: the auditor indicator is a bottom-right border dot, green on / gr
 	// the border footer as a single dot before the corner.
 	const wide = renderCompactDashboard(model, theme, 100).join("\n");
 	assert.doesNotMatch(wide, /Auditor  on/, "no standalone auditor content line");
-	assert.doesNotMatch(wide, /│ Auditor/, "no Auditor label row");
-	assert.match(wide, /toggle auditor ● ─╯/, "dot + right-aligned note sit at the bottom-right border");
+	assert.doesNotMatch(wide, /▌ Auditor/, "no Auditor label row");
+	assert.match(wide, /toggle auditor ● *$/, "dot + right-aligned note end the last row");
 	// Wide/medium right-align a note explaining that Ctrl+Shift+A turns the
 	// auditor on and off; it sits directly left of the dot at the right edge.
 	// Narrow/minimal keep just the dot.
 	assert.match(wide, /Ctrl\+Shift\+A: toggle auditor/, "wide footer carries the toggle note");
 	assert.match(wide, /Ctrl\+Shift\+A: toggle auditor ●/, "note sits directly left of the border dot");
-	assert.match(wide, /expand tasks─+ Ctrl\+Shift\+A: toggle auditor/, "note is right-aligned: only fill between hint and note");
-	assert.doesNotMatch(wide, /· Ctrl\+Shift\+A/, "chord is no longer glued to the left hint");
-	assert.match(renderCompactDashboard(model, theme, 80).join("\n"), /Ctrl\+Shift\+A: toggle auditor ●/, "medium footer carries the right-aligned note + dot");
+	assert.match(wide, /expand tasks · Ctrl\+Shift\+A: toggle auditor ●/, "the note follows the expand hint");
+	const medium = renderCompactDashboard(model, theme, 80).join("\n");
+	assert.match(medium, /● *$/, "medium footer keeps the dot at the right edge");
 	for (const width of [60, 40]) {
 		const out = renderCompactDashboard(model, theme, width).join("\n");
 		assert.doesNotMatch(out, /Ctrl\+Shift\+A/, "narrow/minimal keep the dot without the note");
 		assert.doesNotMatch(out, /toggle auditor/, "no toggle note in narrow/minimal");
-		assert.match(out, /─ ● ─╯/, "the border dot survives every layout");
+		assert.match(out, /● *$/, "the dot ends the last row in every layout");
 	}
 
 	// Green when the auditor is on, gray (muted) when off — assert the actual
@@ -373,30 +360,27 @@ test("expanded: rows + scrollOffset window the tree with indicators; full tree b
 	assert.match(full, /Task number 30/);
 });
 
-test("compact: running with tasks at 100 shows status, header counts + bar, current, contract, file", () => {
+test("compact: running with tasks at 100 shows status, current task, bar and count, contract", () => {
 	const model = modelFor(withTasks(fiveTaskTree(), { currentTaskId: "t3", verificationContract: "Run npm test with zero failures." }));
 	assert.ok(model);
 	const lines = renderCompactDashboard(model, theme, 100);
 	const text = lines.join("\n");
-	assert.match(lines[0]!, /^╭─ pi-goal-x ─ Add CSV export to reports/);
-	assert.doesNotMatch(lines[0]!, /12m47s/, "usage moved from the header into the status line");
-	assert.match(lines[1]!, /goal: running \[12m47s 18\.2K\] \(\+2 open\)/);
-	// Header row: counts first (skipped counted as done → ✓3), task bar, then
-	// the current task's subtask bar beside it (`· Sub 2/3`); the standalone
-	// compact progress lines are gone.
-	assert.match(text, /├─ Tasks · ✓3 done · 2 open ─+ \[.*\] · Sub 2\/3 \[.*\] ┤/);
-	assert.doesNotMatch(text, /Tasks  \[.*\] \d\/\d · \d+%/, "standalone compact progress line is gone");
-	assert.doesNotMatch(text, /Subtasks \[.*\] 2\/3 · 67%/, "standalone compact subtask line is gone from compact");
-	assert.match(text, /✓ t1  Review reports page and data source/);
-	assert.match(text, /▸ t3  Add the download button ☑ ▸ 2\/3/);
-	assert.match(text, /· t4  Add documentation/);
-	assert.match(text, /~ t5  Add and run tests/);
-	assert.doesNotMatch(text, /· t4  Add documentation ▸/, "leaf tasks show no subtask marker");
+	assert.match(lines[0]!, /^▌ pi-goal-x · Add CSV export to reports/);
+	assert.doesNotMatch(lines[0]!, /12m47s/, "usage sits in the status row, not the title");
+	assert.match(text, /\[GOAL RUNNING\]|\[RUNNING\]  12m47s · 18\.2K  \(\+2 open\)/);
+	// The bar and count close the panel: skipped counts as done, and the
+	// current task's subtask count sits beside it. No separate Tasks header.
+	assert.match(lines.at(-1) ?? "", /3 of 5/);
+	assert.doesNotMatch(text, /Tasks · /, "the old Tasks header row is gone");
+	assert.match(text, /▌ ✓ t1 +Review reports page and data source/);
+	assert.match(text, /▌ ▸ t3 +Add the download button ▸ 2\/3/);
+	assert.match(text, /▌ · t4 +Add documentation/);
+	assert.match(text, /▌ ~ t5 +Add and run tests/);
+	assert.doesNotMatch(text, /· t4 +Add documentation ▸/, "leaf tasks show no subtask marker");
 	assert.doesNotMatch(text, /\+[0-9]+ more task/, "all five top-level tasks fit at 100 cols");
-	assert.match(text, /Current  t3 · Add the download button/);
-	assert.match(text, /· Sub 2\/3 \[.*\]/, "subtask bar sits beside the task bar in the header");
-	assert.match(text, /Verify   Run npm test with zero failures/);
-	assert.match(text, /File     \.pi\/goals\/active_goal_g1\.md/);
+	assert.doesNotMatch(text, /Current /, "no separate Current row: the highlighted row is the current task");
+	assert.match(text, /Verify  Run npm test with zero failures/);
+	assert.doesNotMatch(text, /File /, "the goal file path lives in the expanded view");
 	assert.match(lines.at(-1) ?? "", /Ctrl\+Shift\+T: expand tasks/);
 });
 
@@ -405,9 +389,9 @@ test("compact: minimal mode at 40 keeps the essential summary", () => {
 	assert.ok(model);
 	const lines = renderCompactDashboard(model, theme, 40);
 	const text = lines.join("\n");
-	assert.match(text, /goal: running/);
-	assert.match(text, /Tasks · ✓3 done · 2 open/);
-	assert.match(text, /▸ Add the download button/);
+	assert.match(text, /RUNNING/);
+	assert.match(text, /3\/5/);
+	assert.match(text, /▸ t3 +Add the download button/);
 	assert.doesNotMatch(text, /Other goals/);
 	assert.doesNotMatch(text, /File/);
 });
@@ -417,17 +401,17 @@ test("compact: blocked state surfaces blocker and suggested action", () => {
 	assert.ok(model);
 	const lines = renderCompactDashboard(model, theme, 100);
 	const text = lines.join("\n");
-	assert.match(text, /goal: blocked/);
-	assert.match(text, /Blocker  Build fails/);
-	assert.match(text, /Action   Run npm test/);
+	assert.match(text, /BLOCKED/);
+	assert.match(text, /▌ Build fails/);
+	assert.match(text, /▌ Run npm test/);
 });
 
 test("compact: paused state shows who paused and the reason", () => {
 	const model = modelFor(record({ status: "paused", stopReason: "agent", pauseReason: "Waiting for input" }));
 	assert.ok(model);
 	const text = renderCompactDashboard(model, theme, 100).join("\n");
-	assert.match(text, /goal: paused \(agent\)/);
-	assert.match(text, /Reason   Waiting for input/);
+	assert.match(text, /PAUSED \(AGENT\)/);
+	assert.match(text, /▌ Waiting for input/);
 });
 
 test("compact: budget-limited state shows the budget summary", () => {
@@ -435,7 +419,7 @@ test("compact: budget-limited state shows the budget summary", () => {
 	assert.ok(model);
 	const text = renderCompactDashboard(model, theme, 100).join("\n");
 	assert.match(text, /⛽ Budget 18\.2K \/ 20K · 91%/);
-	assert.match(text, /goal: budget limited/);
+	assert.match(text, /BUDGET LIMITED/);
 });
 
 test("compact: complete state shows the §4.7 message", () => {
@@ -447,7 +431,7 @@ test("compact: complete state shows the §4.7 message", () => {
 	assert.ok(model);
 	const text = renderCompactDashboard(model, theme, 100).join("\n");
 	assert.match(text, /All required work is complete/);
-	assert.match(text, /✓5 done · 0 open/);
+	assert.match(text, /5 of 5/);
 });
 
 // ---------------------------------------------------------------------------
@@ -461,20 +445,20 @@ test("expanded: full dashboard at 100 shows sections and complete task tree", ()
 	assert.ok(model);
 	const lines = renderExpandedDashboard(model, theme, 100);
 	const text = lines.join("\n");
-	assert.match(lines[1]!, /goal: running \[12m47s 18\.2K\] \(\+2 open\)/);
-	assert.match(text, /├─ Progress /);
+	assert.match(text, /RUNNING\]? +12m47s · 18\.2K +\(\+2 open\)/);
+	assert.match(text, /▌ Progress/);
 	assert.match(text, /3\/5 tasks · 60%/);
-	assert.match(text, /├─ Tasks /);
-	assert.match(text, /✓ t1  Review reports page and data source/);
-	assert.match(text, /▸ t3  Add the download button/);
-	assert.match(text, /✓ t3\.1  Add loading state/);
-	assert.match(text, /· t4  Add documentation/);
-	assert.match(text, /├─ Current task /);
-	assert.match(text, /Subtasks \[.*\] 2\/3 · 67%/);
+	assert.match(text, /▌ Tasks/);
+	assert.match(text, /✓ t1 +Review reports page and data source/);
+	assert.match(text, /▸ t3 +Add the download button/);
+	assert.match(text, /✓ {3}t3\.1 +Add loading state/);
+	assert.match(text, /· t4 +Add documentation/);
+	assert.match(text, /▌ Current task/);
+	assert.match(text, /Subtasks .* 2\/3 · 67%/);
 	assert.match(text, /Contract: The button downloads a CSV using the active filters/);
-	assert.match(text, /├─ Verification /);
+	assert.match(text, /▌ Verification/);
 	assert.match(text, /Run npm test with zero failures/);
-	assert.match(text, /├─ Recent activity /);
+	assert.match(text, /▌ Recent activity/);
 	assert.match(text, /Started “Add error handling”/);
 	assert.match(lines.at(-1) ?? "", /Esc\/Ctrl\+Shift\+T: collapse/);
 });
@@ -490,8 +474,8 @@ test("expanded: current nested subtask shows its depth in the tree", () => {
 	const model = modelFor(withTasks(fiveTaskTree(), { currentTaskId: "t3.3" }));
 	assert.ok(model);
 	const text = renderExpandedDashboard(model, theme, 100).join("\n");
-	assert.match(text, /▸ t3\.3  Add error handling/);
-	assert.match(text, /t3\.3 · Add error handling/);
+	assert.match(text, /▸ t3\.3 +Add error handling/);
+	assert.match(text, /▌ Current task/);
 });
 
 test("expanded: no task sections when tasks are disabled (§9.5)", () => {

@@ -30,7 +30,7 @@ test("every box row is exactly the box width, however long the content", () => {
 test("a box never goes narrower than the minimum width", () => {
 	const box = new Box(plain, 3);
 	assert.equal(box.width, MIN_BOX_WIDTH);
-	assert.equal(box.inner, MIN_BOX_WIDTH - 2);
+	assert.equal(box.inner, MIN_BOX_WIDTH - 3);
 });
 
 test("fit only adds an ellipsis when it cuts", () => {

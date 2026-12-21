@@ -78,24 +78,24 @@ describe("dashboard settings", () => {
 	it("rows can be switched off one by one", () => {
 		const full = renderCompactDashboard(model(), theme, 100).join("\n");
 		assert.match(full, /Verify/);
-		assert.match(full, /File/);
 		const lean = renderCompactDashboard(model(), theme, 100, { dashboard: { rows: { verify: false, file: false, footer: false } } }).join("\n");
 		assert.doesNotMatch(lean, /Verify|File|Ctrl\+Shift/);
-		assert.match(lean, /Current/);
+		assert.match(lean, /▸ t3/);
 	});
 
 	it("maxTaskRows limits the list and 0 keeps only the counts", () => {
 		const two = renderCompactDashboard(model(), theme, 100, { dashboard: { maxTaskRows: 2 } }).join("\n");
-		assert.equal((two.match(/^│ [✓▸·~] /gm) ?? []).length, 2);
+		assert.equal((two.match(/^▌ [✓▸·~] /gm) ?? []).length, 3, "two list rows plus the current task, which is outside the window");
 		const none = renderCompactDashboard(model(), theme, 100, { dashboard: { maxTaskRows: 0 } }).join("\n");
-		assert.match(none, /Tasks · ✓2 done · 3 open/);
-		assert.doesNotMatch(none, /│ [✓▸·~] |more task|scroll/);
+		assert.match(none, /2 of 5/);
+		assert.equal((none.match(/^▌ [✓▸·~] /gm) ?? []).length, 1, "only the current task stays");
+		assert.doesNotMatch(none, /more task|scroll/);
 	});
 
 	it("hideCompleted drops finished tasks from the list but not from the count", () => {
 		const out = renderCompactDashboard(model(), theme, 100, { dashboard: { hideCompleted: true } }).join("\n");
-		assert.match(out, /✓2 done/);
-		assert.doesNotMatch(out, /│ ✓ t1/);
+		assert.match(out, /2 of 5/);
+		assert.doesNotMatch(out, /▌ ✓ t1/);
 		assert.match(out, /▸ t3/);
 	});
 });

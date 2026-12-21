@@ -6,7 +6,7 @@ Nothing on this page adds a command or a tool, and nothing changes the request u
 
 | I want to... | Use |
 | --- | --- |
-| Shrink the dashboard or drop borders | `dashboard` |
+| Shrink the dashboard or drop the panel | `dashboard` |
 | Change any wording | `texts` |
 | Give the agent, auditor or draft extra rules | `instructions` |
 | Draw my own dashboard, or react to events | `module` |
@@ -36,10 +36,10 @@ Nothing on this page adds a command or a tool, and nothing changes the request u
 ```
 
 - `mode`: `"full"` (default) or `"line"`, one row like `goal: running 3/10 ▸ t4 · 33m 22.8K`. Expanding the dashboard still shows the full view.
-- `borders`: `false` draws the same rows without box lines.
+- `borders`: `false` draws the same rows as plain text, without the shaded panel and its coloured left edge.
 - `maxTaskRows`: rows in the compact task list, 0 to 100. `0` keeps the `Tasks · ✓3 done · 7 open` row and drops the list. Unset sizes the list by terminal width.
 - `hideCompleted`: finished and skipped tasks leave the list. They still count in `✓N done`, and the current task stays.
-- `rows`: set any of `status`, `budget`, `scheduling`, `tasks`, `current`, `verify`, `stop` (blocker or pause reason), `file`, `footer` to `false` to hide it. The expanded dashboard follows `borders` and `rows` too.
+- `rows`: set any of `status`, `budget`, `scheduling`, `tasks`, `current`, `verify`, `stop` (blocker or pause reason), `file` (expanded view only), `footer` to `false` to hide it. The expanded dashboard follows `borders` and `rows` too.
 
 ## Your own wording
 
