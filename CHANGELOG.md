@@ -4,6 +4,22 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-21
+
+Includes #275, #276 and #277.
+
+### Changed
+
+- The dashboard is now a calm shaded panel with per-task times, replacing the earlier bordered layout.
+
+### Fixed
+
+- Tests: the fake provider in the print-mode e2e tests now closes connections, which fixes a flaky `Connection error: other side closed`.
+
+### Docs
+
+- README: examples with images.
+
 ### Changed
 
 - The dashboard is now a calm shaded panel with a status-coloured left edge instead of a box. The status is a pill, the task list has a time column (`12s`, `4m05s`, `1h02m`), the progress bar is slim, and the footer shrinks its hints to fit. It adapts at every width. The audit card uses the same panel.
