@@ -67,7 +67,7 @@ Each is up to 4,000 characters, may not contain `[PI GOAL` or `<approved/>`-styl
 
 ## Your own module
 
-For anything the settings cannot do, write a small JavaScript file and point the **global** setting `module` at it. A project file cannot set it, because it runs code and a cloned repository must not be able to run its own. Relative paths start from `~/.pi/agent/`. More are in [examples](examples/README.md).
+For anything the settings cannot do, write a small JavaScript file and point the **global** setting `module` at it. A project file cannot set it, because it runs code and a cloned repository must not be able to run its own. Relative paths start from `~/.pi/agent/`. More are in [examples](examples/README.md), including [whole setups for real situations](examples/real-world-setups.md).
 
 ```js
 export function dashboard(model, { width, theme, expanded, fit }) { return ["one or more lines"]; }
