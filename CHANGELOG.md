@@ -4,6 +4,14 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.38.1] — 2026-12-21
+
+Includes #272.
+
+### Added
+
+- Docs: four more example modules (`protect-paths`, `changelog-required`, `checkpoint-refs`, `audit-needs-tests`) and `docs/examples/real-world-setups.md` with whole setups and task templates. Every example is now tested.
+
 ## [0.38.0] — 2026-12-21
 
 Includes #269 and #270.
