@@ -122,17 +122,19 @@ async function load(entry: Entry): Promise<void> {
 }
 
 /** Run `onEvent` for each event in every module; a failure is recorded, never raised. */
-export function sendEventToUserModule(setting: UserModuleSetting, events: readonly unknown[], goal?: () => unknown): void {
+export function sendEventToUserModule(setting: UserModuleSetting, events: readonly unknown[], goal?: () => unknown): Promise<unknown> {
+	const running: Promise<unknown>[] = [];
 	for (const mod of getUserModules(setting)) {
 		if (!mod.onEvent) continue;
 		const context = mod.onEvent.length > 1 ? { goal: goal?.() } : undefined;
 		for (const event of events) {
 			try {
 				// Each call gets its own copy, so a module cannot change what other listeners see.
-				void Promise.resolve(mod.onEvent(structuredClone(event), context && structuredClone(context))).catch(error => reportUserModuleError("onEvent", error));
+				running.push(Promise.resolve(mod.onEvent(structuredClone(event), context && structuredClone(context))).catch(error => reportUserModuleError("onEvent", error)));
 			} catch (error) {
 				reportUserModuleError("onEvent", error);
 			}
 		}
 	}
+	return Promise.all(running);
 }

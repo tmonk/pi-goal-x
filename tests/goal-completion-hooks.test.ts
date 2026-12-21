@@ -22,6 +22,20 @@ test("verify list: runs in order, the first failure rejects without an audit", a
 	} finally { f.cleanup(); }
 });
 
+test("verify list: cancelling the tool call stops the command", async () => {
+	const f = await startFixture({ global: { verify: [`node -e "setTimeout(() => {}, 60000)"`] } });
+	try {
+		const stop = new AbortController();
+		setTimeout(() => stop.abort(), 200);
+		const started = Date.now();
+		const result = await (f.h.tools.get("update_goal")!.execute as any)("c1", { status: "complete" }, stop.signal, undefined, f.h.ctx);
+		assert.match(result.content[0].text, /Verify command cancelled/);
+		assert.ok(Date.now() - started < 20_000, "it does not wait for the command to end");
+		assert.equal(f.auditorCalls.length, 0);
+		assert.equal(activeGoalFiles(f.cwd).length, 1);
+	} finally { f.cleanup(); }
+});
+
 test("verify list: when all pass, the auditor is told", async () => {
 	const f = await startFixture({ global: { verify: [PASS, `node -e "console.log('ten checks')"`] } });
 	try {

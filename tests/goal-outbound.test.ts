@@ -182,3 +182,31 @@ test("nothing is sent when nothing is set, and the ledger listener starts it for
 		assert.match(fs.readFileSync(log, "utf8"), /goal_resumed/);
 	} finally { f.cleanup(); }
 });
+
+test("events still reach the sinks after the session context has gone stale", async () => {
+	const log = "late.jsonl";
+	const f = await startFixture({ global: { sinks: { jsonl: log } } });
+	const cwd = f.cwd;
+	try {
+		const goalId = f.h.core.state.goal!.id;
+		// What pi does to a context after shutdown or reload, as in a one-shot `pi -p` run.
+		Object.defineProperty(f.h.ctx, "cwd", { configurable: true, get() { throw new Error("This extension ctx is stale after session replacement or reload."); } });
+		f.h.core.goalService.appendEvents({ cwd }, [{ type: "goal_resumed", goalId, reason: "test", at: new Date().toISOString() }] as any, { immediate: true });
+		await until(() => fs.existsSync(path.join(f.agent, log)));
+	} finally {
+		Object.defineProperty(f.h.ctx, "cwd", { configurable: true, writable: true, value: cwd });
+		f.cleanup();
+	}
+});
+
+test("shutdown waits for a webhook that is still being sent", async () => {
+	let received = false;
+	const server = http.createServer((request, response) => { request.resume(); setTimeout(() => { received = true; response.end(); }, 200); });
+	await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
+	const f = await startFixture({ global: { sinks: { webhook: `http://127.0.0.1:${(server.address() as { port: number }).port}/` } } });
+	try {
+		f.h.core.goalService.appendEvents(f.h.ctx, [{ type: "goal_resumed", goalId: f.h.core.state.goal!.id, reason: "test", at: new Date().toISOString() }] as any, { immediate: true });
+		await f.h.handlers.get("session_shutdown")?.({ reason: "quit" }, f.h.ctx);
+		assert.ok(received, "the webhook had arrived when shutdown returned");
+	} finally { server.closeAllConnections(); server.close(); f.cleanup(); }
+});

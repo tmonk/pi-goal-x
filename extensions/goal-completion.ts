@@ -90,7 +90,7 @@ function chargeAuditTokens(core: GoalCompletionCore, ctx: ExtensionContext, targ
 }
 
 /** Capture one audit owner; every outcome and callback belongs to that owner. */
-export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: ExtensionContext, completionSummary?: string): Promise<AgentToolResult<unknown>> {
+export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: ExtensionContext, completionSummary?: string, signal?: AbortSignal): Promise<AgentToolResult<unknown>> {
 	const flushError = core.goalService.flushForAudit(ctx);
 	if (flushError) return {content: [{type: "text", text: flushError}], details: goalDetails(core.state.goal)};
 	core.reconcileFocusedGoalFromDisk(ctx);
@@ -121,7 +121,8 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	const checks: Array<{command: string; ok: boolean; exitCode: number | null; timedOut: boolean; output: string}> = [];
 	const check = async (command: string): Promise<AgentToolResult<unknown> | undefined> => {
 		ctx.ui.notify(`Running verify command: ${command}`, "info");
-		const result = await runVerifyCommand(ctx.cwd, command);
+		const result = await runVerifyCommand(ctx.cwd, command, undefined, signal);
+		if (signal?.aborted) return {content: [{type: "text", text: "Verify command cancelled. The goal remains active."}], details: goalDetails(core.state.goal)};
 		checks.push({command, ok: result.ok, exitCode: result.exitCode, timedOut: result.timedOut, output: result.output});
 		if (!result.ok) {
 			const how = result.timedOut ? "timed out" : `exited with code ${result.exitCode}`;

@@ -440,6 +440,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	}
 
 	let stopLedgerEvents: (() => void) | undefined;
+	let sending: Promise<typeof import("./goal-outbound.ts")> | undefined;
 	async function startSession(event: {reason?: string}, ctx: ExtensionContext): Promise<void> {
 		teardown(ctx);
 		// Only a reload keeps the retained blocks: it is the same conversation, and the
@@ -457,12 +458,13 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			configureLocale(startSettings.locale);
 			setTextOverrides(startSettings.texts);
 			// Module, hooks and sinks load only when one is set.
-			const outbound = (events: readonly GoalLedgerEvent[], fresh = false) => { void import("./goal-outbound.ts").then(m => m.deliver(core as unknown as GoalCore, ctx, events, fresh), () => {}); };
+			const at = goalStorageContext(ctx);
+			const outbound = (events: readonly GoalLedgerEvent[], fresh = false) => { void (sending = import("./goal-outbound.ts")).then(m => m.send(core as never, ctx, events, fresh, at), () => {}); };
 			if (startSettings.module) outbound([], true);
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
 				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event: Object.freeze(structuredClone(event)) }); } catch { /* The bus is best effort. */ } }
-				const now = loadGoalSettings(ctx.cwd);
+				const now = loadGoalSettings(at.cwd);
 				if (now.module || now.hooks || now.sinks) outbound(events);
 			});
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
@@ -719,5 +721,6 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			}
 		}
 		teardown(ctx);
+		if (sending) await (await sending).flushOutbound();
 	});
 }

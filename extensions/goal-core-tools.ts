@@ -136,7 +136,7 @@ function compactGoalLines(core: CoreToolsCore, ctx: ExtensionContext, view: Goal
 export function registerCoreTools(
 	core: CoreToolsCore,
 	deps: {
-		runGoalCompletionFlow: (core: GoalCompletionCore, ctx: ExtensionContext, completionSummary?: string) => Promise<AgentToolResult<unknown>>;
+		runGoalCompletionFlow: (core: GoalCompletionCore, ctx: ExtensionContext, completionSummary?: string, signal?: AbortSignal) => Promise<AgentToolResult<unknown>>;
 	},
 ): void {
 	const { pi } = core;
@@ -219,7 +219,7 @@ export function registerCoreTools(
 	// blocked and paused → agent-initiated states that stop continuation.
 	pi.registerTool(defineTool({
 		...UPDATE_GOAL_TOOL,
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const planned = planUpdateGoal(params);
 			if (!planned.ok) return {isError: true, content: [{type: "text", text: planned.message}], details: {}, terminate: false};
 			core.goalService.flushTurn(ctx);
@@ -228,7 +228,7 @@ export function registerCoreTools(
 				case "continuation": return core.scheduler.declare(ctx, plan.continuation);
 				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions);
 				case "paused": return runGoalAgentPauseFlow(core, ctx, plan.reason, plan.suggestedAction);
-				case "complete": return deps.runGoalCompletionFlow(core, ctx, plan.completionSummary);
+				case "complete": return deps.runGoalCompletionFlow(core, ctx, plan.completionSummary, signal);
 			}
 		},
 	}));
