@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.38.0] — 2026-12-21
+
+Includes #269 and #270.
+
 ### Added
 
 - Extensibility (see `docs/customising.md` and `docs/examples/`). Nothing changes unless you set it, nothing adds a command or a tool, and the request and the tool definitions stay the same.
