@@ -65,6 +65,11 @@ describe("drawing with a look", () => {
 		assert.equal(lookTheme(theme, { maxTaskRows: 3 }), theme);
 		assert.equal(lookOf(theme).style, "panel");
 	});
+	it("the wrapped theme is kept while the settings object is the same", () => {
+		const dash: GoalDashboardSettings = { style: "box" };
+		assert.equal(lookTheme(theme, dash), lookTheme(theme, dash));
+		assert.notEqual(lookTheme(theme, dash), lookTheme(theme, { style: "box" }));
+	});
 	it("borders: false is the plain style", () => {
 		assert.doesNotMatch(plain(draw({ borders: false })), /▌/);
 		assert.equal(lookOf(lookTheme(theme, { borders: false })).style, "plain");

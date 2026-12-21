@@ -30,8 +30,18 @@ const paint = (layer: 38 | 48, hex: string, value: string): string => {
 	return `\x1b[${layer};2;${n >> 16};${(n >> 8) & 255};${n & 255}m${value}\x1b[${layer + 1}m`;
 };
 
-/** The theme to draw with: the same one when no look is set, a wrapper otherwise. */
+const wrappers = new WeakMap<object, { dash: GoalDashboardSettings; wrapped: Theme }>();
+
+/** The theme to draw with: the same one when no look is set, a wrapper otherwise (kept while the settings object is the same). */
 export function lookTheme(theme: Theme, dash: GoalDashboardSettings = {}): Theme {
+	const kept = wrappers.get(theme);
+	if (kept?.dash === dash) return kept.wrapped;
+	const wrapped = build(theme, dash);
+	if (wrapped !== theme) wrappers.set(theme, { dash, wrapped });
+	return wrapped;
+}
+
+function build(theme: Theme, dash: GoalDashboardSettings): Theme {
 	const { style, pill, bar, times, spacing, colors, markers } = dash;
 	if (!style && !pill && !bar && times === undefined && spacing === undefined && !colors && !markers && dash.borders !== false) return theme;
 	const colour = colors ?? {};
