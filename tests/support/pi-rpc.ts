@@ -51,7 +51,7 @@ export async function startPi(t: TestContext, options: RpcOptions = {}) {
 				res.end(JSON.stringify({error: {type: "server_error", message: "Upstream request failed: Endpoint is unavailable."}}));
 				return;
 			}
-			res.writeHead(200, {"content-type": "text/event-stream"});
+			res.writeHead(200, {"content-type": "text/event-stream", connection: "close"});
 			if (call && "text" in call) {
 				chunk({role: "assistant", content: call.text});
 				chunk({}, "stop");
