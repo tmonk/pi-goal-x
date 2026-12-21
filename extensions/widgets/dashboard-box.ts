@@ -6,6 +6,7 @@
 
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { lookOf } from "./dashboard-look.ts";
 import { truncateToWidth, wrapTextWithAnsi } from "./text-cache.ts";
 
 // mdLink is deliberately excluded: the chrome must stay neutral gray, not
@@ -61,7 +62,10 @@ export function progressBar(theme: Theme, pct: number, barWidth: number): string
 	// A bar never reads as empty once work has started, or as full before it is done.
 	if (pct > 0 && filled === 0) filled = 1;
 	if (pct < 100 && filled === safeBar) filled = safeBar - 1;
-	return `${theme.fg("success", "━".repeat(filled))}${theme.fg("dim", "━".repeat(safeBar - filled))}`;
+	const style = lookOf(theme).bar;
+	const [on, off] = style === "blocks" ? ["█", "░"] : style === "ascii" ? ["#", "-"] : ["━", "━"];
+	const bar = `${theme.fg("success", on.repeat(filled))}${theme.fg("dim", off.repeat(safeBar - filled))}`;
+	return style === "ascii" ? `[${bar}]` : bar;
 }
 
 // ── layout modes ────────────────────────────────────────────────────────────
@@ -112,9 +116,11 @@ function shade(theme: Theme, kind: PanelShade, value: string): string {
 	return (typeof theme.bg === "function" && theme.bg(SHADE_TOKEN[kind], value)) || value;
 }
 
-/** A solid label in the given colour, like a status pill (reverse video swaps the colour onto the background). */
+/** The status label. Filled by default (reverse video swaps the colour onto the background); plain themes get brackets. */
 export function pill(theme: Theme, color: RenderColor, label: string): string {
-	return typeof theme.inverse === "function" ? theme.inverse(theme.fg(color, ` ${label} `)) : theme.fg(color, `[${label}]`);
+	const style = lookOf(theme).pill;
+	if (style === "text") return theme.fg(color, theme.bold ? theme.bold(label) : label);
+	return style === "filled" && typeof theme.inverse === "function" ? theme.inverse(theme.fg(color, ` ${label} `)) : theme.fg(color, `[${label}]`);
 }
 
 /**
@@ -133,28 +139,48 @@ export class Box {
 	readonly theme: Theme;
 	/** false draws the same rows as plain text: no edge, no shading. */
 	readonly borders: boolean;
+	/** "panel" (the default), "box" for box lines, or "plain". */
+	readonly style: "panel" | "box" | "plain";
 	/** Colour of the left edge. */
 	readonly edge: RenderColor;
 
 	constructor(theme: Theme, width: number, borders = true, edge: RenderColor = "muted") {
 		this.theme = theme;
-		this.borders = borders;
+		this.style = borders ? lookOf(theme).style : "plain";
+		this.borders = this.style !== "plain";
 		this.edge = edge;
 		this.width = Math.max(MIN_BOX_WIDTH, width);
-		this.inner = borders ? this.width - 3 : this.width;
+		this.inner = this.style === "box" ? this.width - 4 : this.borders ? this.width - 3 : this.width;
+	}
+
+	private edgeColor(value: string): string {
+		return this.theme.fg(lookOf(this.theme).edge ? "edge" as RenderColor : this.edge, value);
+	}
+
+	/** The top and bottom lines of the box style; nothing in the other styles. */
+	top(): string[] {
+		return this.style === "box" ? [this.edgeColor(`╭${"─".repeat(this.width - 2)}╮`)] : [];
+	}
+
+	bottom(): string[] {
+		return this.style === "box" ? [this.edgeColor(`╰${"─".repeat(this.width - 2)}╯`)] : [];
 	}
 
 	/** One shaded row: edge, a space, the content cut and padded to the inner width, a space. */
 	row(content: string, kind: PanelShade = "panel"): string {
 		const text = fit(content, this.inner);
 		const pad = " ".repeat(Math.max(0, this.inner - visibleWidth(text)));
-		const edge = shade(this.theme, kind, this.theme.fg(this.edge, "▌"));
+		if (this.style === "box") {
+			const side = this.edgeColor("│");
+			return `${side}${kind === "band" ? shade(this.theme, kind, ` ${text}${pad} `) : ` ${text}${pad} `}${side}`;
+		}
+		const edge = shade(this.theme, kind, this.edgeColor("▌"));
 		return `${edge}${shade(this.theme, kind, ` ${text}${pad} `)}`;
 	}
 
 	/** An empty shaded row, for breathing room. */
 	blank(): string {
-		return this.borders ? this.row("") : "";
+		return this.borders && lookOf(this.theme).spacing ? this.row("") : "";
 	}
 
 	/** Left text and right text on one row; the right text survives and the left is cut first. */

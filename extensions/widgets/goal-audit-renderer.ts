@@ -57,7 +57,7 @@ export function renderAuditorDashboard(
 
 	const interruptKey = opts.interruptKey ?? "escape";
 	if (model.active && bindingKeys(interruptKey).length) lines.push(box.blank(), box.footer(t("{key}: stop audit", { key: formatGoalKeybinding(interruptKey) })));
-	return lines;
+	return [...box.top(), ...lines, ...box.bottom()];
 }
 
 /** Audit result card: APPROVED, or CHANGES REQUIRED / ERROR with the findings. */
@@ -67,7 +67,9 @@ export function renderAuditResultCard(card: AuditResultCard, theme: Theme, width
 	const box = new Box(theme, width, true, color);
 	const symbol = approved ? "✓" : "✗";
 	return [
+		...box.top(),
 		box.header(`${theme.fg("text", t("Audit result"))} ${dim(theme, "·")} ${theme.fg(color, card.label)}`),
 		...card.lines.map((line) => box.line(`${theme.fg(color, symbol)} ${fit(line, box.inner - 4)}`)),
+		...box.bottom(),
 	];
 }
