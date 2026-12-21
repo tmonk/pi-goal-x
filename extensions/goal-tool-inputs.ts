@@ -1,5 +1,3 @@
-import {dropBlankStatus, dropKey} from "./goal-tool-defs.ts";
-export {dropBlankStatus, dropKey};
 import type {GoalContinuation} from "./goal-scheduler-state.ts";
 
 export interface TaskProgressInput {

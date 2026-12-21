@@ -285,11 +285,9 @@ export {
 	clampScrollOffset,
 	compactTaskViewportRows,
 	deriveTaskListViewport,
-	expandedTaskViewportRows,
 	latestCompletedNodeIndex,
 	maxScrollOffset,
 	taskViewportPageSize,
-	type TaskListViewport,
 } from "./task-viewport.ts";
 
 function findTask(tasks: readonly GoalTask[], id: string): GoalTask | undefined {
@@ -307,14 +305,12 @@ function findTask(tasks: readonly GoalTask[], id: string): GoalTask | undefined 
 // Activity (re-exported from the durable-ledger mapping, §12)
 // ---------------------------------------------------------------------------
 
-export { deriveGoalActivity };
-export type { GoalActivityItem, GoalActivityKind } from "../goal-activity.ts";
 
 // ---------------------------------------------------------------------------
 // Formatting helpers (dashboard-format.ts)
 // ---------------------------------------------------------------------------
 
-export { formatAuditElapsed, formatBudget, formatCompactTokens, formatDashboardDuration } from "./dashboard-format.ts";
+export { formatBudget, formatCompactTokens, formatDashboardDuration } from "./dashboard-format.ts";
 
 // ---------------------------------------------------------------------------
 // Whole-model derivation
