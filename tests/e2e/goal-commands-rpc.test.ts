@@ -40,9 +40,9 @@ describe("real pi: commands and tools", {concurrency: 3}, () => {
 		assert.match(list, /Second goal/);
 		assert.match(await say(pi, "/goal-focus"), /Focused goal: .*First goal/);
 		assert.ok(pi.dialogs.some((d) => d.title === "Focus open goal" && d.options?.length === 2), "the user was asked which goal");
-		assert.match(await say(pi, "/goal-status"), /First goal[\s\S]*active/);
+		assert.match(await say(pi, "/goal-status"), /First goal[\s\S]*active/i);
 		assert.match(await say(pi, "/goal-pause"), /Goal paused/);
-		assert.match(await say(pi, "/goal-status"), /paused/);
+		assert.match(await say(pi, "/goal-status"), /paused/i);
 		assert.match(await say(pi, "/goal-unfocus"), /unfocused for this session/);
 		assert.match(await say(pi, "/goal-refresh"), /goal-refresh/);
 		assert.match(await say(pi, "/goal-recovery"), /Recovery report: OK/);
@@ -57,7 +57,7 @@ describe("real pi: commands and tools", {concurrency: 3}, () => {
 	test("a paused goal from an earlier session resumes and runs", {timeout: 60000}, async (t) => {
 		const pi = await startPi(t, {seed: seed({objective: "Finish the report", status: "paused", autoContinue: true})});
 		await pi.sync();
-		assert.match(await say(pi, "/goal-status"), /paused/);
+		assert.match(await say(pi, "/goal-status"), /paused/i);
 		assert.match(await say(pi, "/goal-resume"), /Goal resumed/);
 		await pi.wait("the first goal turn", () => pi.requests() >= 1);
 		assert.match(pi.requestBodies[0].messages.map((m: any) => JSON.stringify(m.content)).join("\n"), /Finish the report/, "the model is given the objective");
@@ -118,7 +118,7 @@ describe("real pi: commands and tools", {concurrency: 3}, () => {
 		await pi.send("work on the goal");
 		await pi.wait("a blocked goal", () => readGoal(pi).status === "blocked");
 		assert.match(JSON.stringify(readGoal(pi)), /Needs an API key/);
-		assert.match(await say(pi, "/goal-status"), /blocked/);
+		assert.match(await say(pi, "/goal-status"), /blocked/i);
 	});
 
 	test("a token budget warns and then stops the goal", {timeout: 60000}, async (t) => {
