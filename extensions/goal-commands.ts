@@ -476,15 +476,21 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		await startGoalDrafting(core, ctx, "tweak", trimmed, currentGoal);
 	}
 
+	/** Draft a goal, using a task template when the text names one (#name) or the person picks one. */
+	async function startFromTemplate(mode: "goal" | "sisyphus", rawArgs: string, ctx: ExtensionContext): Promise<void> {
+		const picked = await (await import("./goal-templates.ts")).chooseTemplate(ctx, rawArgs);
+		if (picked) await startGoalDrafting(core, ctx, mode, picked.topic, undefined, picked.template);
+	}
+
 	// /goal and /sisyphus are the guided default. -direct commands are the explicit bypass.
 	define("goal", {
 		handler: async (rawArgs, ctx) => {
-			await startGoalDrafting(core, ctx, "goal", rawArgs);
+			await startFromTemplate("goal", rawArgs, ctx);
 		},
 	});
 	define("sisyphus", {
 		handler: async (rawArgs, ctx) => {
-			await startGoalDrafting(core, ctx, "sisyphus", rawArgs);
+			await startFromTemplate("sisyphus", rawArgs, ctx);
 		},
 	});
 	define("goal-cancel", {
