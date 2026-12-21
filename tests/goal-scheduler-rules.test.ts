@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import { newGoalScheduler, type GoalSchedulerState } from "../extensions/goal-scheduler-state.ts";
 import {
-	claimDispatch, declareWait, dispatchKind, goalContentKey, idleDelay, isRepairReady, markImplicitReady, nextIdlePacing, releaseToIdle, waitHold,
+	claimDispatch, declareWait, dispatchKind, goalContentKey, idleDelay, isRepairReady, markImplicitReady, nextIdlePacing, quietDelay, releaseToIdle, waitHold,
 } from "../extensions/goal-scheduler-rules.ts";
 import { WakeTimer } from "../extensions/goal-wake-timer.ts";
 import { createGoal } from "../extensions/goal-record.ts";
@@ -222,5 +222,49 @@ describe("wake timer", () => {
 		timer.cancel();
 		await new Promise(resolve => setTimeout(resolve, 30));
 		assert.equal(fired, false);
+	});
+});
+
+describe("quietDelay", () => {
+	const at = (h: number, m = 0, day = 15) => new Date(2026, 5, day, h, m, 0, 0);
+	const minutes = (ms: number) => Math.round(ms / 60_000);
+
+	it("is 0 with no rule or outside the window", () => {
+		assert.equal(quietDelay(undefined, at(23)), 0);
+		assert.equal(quietDelay("", at(23)), 0);
+		assert.equal(quietDelay("09:00-17:00", at(8, 59)), 0);
+		assert.equal(quietDelay("09:00-17:00", at(17, 0)), 0, "the end is outside the window");
+		assert.equal(quietDelay("22:00-07:00", at(12)), 0);
+		assert.equal(quietDelay("22:00-07:00", at(7, 0)), 0);
+		assert.equal(quietDelay("22:00-07:00", at(21, 59)), 0);
+	});
+
+	it("counts down to the end of a same-day window", () => {
+		assert.equal(minutes(quietDelay("09:00-17:00", at(9, 0))), 480);
+		assert.equal(minutes(quietDelay("09:00-17:00", at(16, 30))), 30);
+	});
+
+	it("handles a window that crosses midnight, from either side", () => {
+		assert.equal(minutes(quietDelay("22:00-07:00", at(22, 0))), 9 * 60);
+		assert.equal(minutes(quietDelay("22:00-07:00", at(23, 30))), 7 * 60 + 30);
+		assert.equal(minutes(quietDelay("22:00-07:00", at(0, 0, 16))), 7 * 60);
+		assert.equal(minutes(quietDelay("22:00-07:00", at(6, 59))), 1);
+	});
+
+	it("ends on the wall clock time across a month and year end", () => {
+		assert.equal(minutes(quietDelay("22:00-07:00", new Date(2026, 11, 31, 23, 0))), 8 * 60);
+		assert.equal(new Date(Date.now() + quietDelay("22:00-07:00", new Date())).getTime() > Date.now() || quietDelay("22:00-07:00", new Date()) === 0, true);
+	});
+
+	it("keeps the end at the right local time on days the clock changes", () => {
+		// Sweep every day of a year: whenever it is quiet, the delay must land exactly on 07:00 local time.
+		for (let day = 0; day < 366; day++) {
+			const now = new Date(2026, 0, 1 + day, 23, 30);
+			const end = new Date(now.getTime() + quietDelay("22:00-07:00", now));
+			assert.equal(`${end.getHours()}:${end.getMinutes()}`, "7:0", `day ${day}`);
+			const early = new Date(2026, 0, 1 + day, 3, 0);
+			const earlyEnd = new Date(early.getTime() + quietDelay("22:00-07:00", early));
+			assert.equal(`${earlyEnd.getHours()}:${earlyEnd.getMinutes()}`, "7:0", `early, day ${day}`);
+		}
 	});
 });

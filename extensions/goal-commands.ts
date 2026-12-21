@@ -358,7 +358,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			checkpointSessionFile: sessionFileOf(ctx),
 			// Settings and their provenance are shown only in verbose mode.
 			cacheLine: verbose ? [core.state.cacheStats.line(), sharedLiveRetention().restartNote(), sharedRequestTrace().note()].filter(Boolean).join("\n") || undefined : undefined,
-			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
+			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), ...(await (await import("./goal-extensibility-status.ts")).extensibilityStatusLines(ctx.cwd)), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
 		});
 		ctx.ui.notify(text, "info");
 		core.updateUI(ctx);

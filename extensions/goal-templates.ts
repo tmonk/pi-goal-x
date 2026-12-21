@@ -55,8 +55,9 @@ export async function chooseTemplate(ctx: ExtensionContext, topic: string): Prom
 	if (topic.trim() || !ctx.hasUI) return { topic };
 	const none = t("No template");
 	const label = (item: GoalTemplate) => `#${item.name}${item.description ? ` — ${item.description}` : ""}`;
-	const picked = await ctx.ui.select(t("Start from a template?"), [none, ...[...templates.values()].map(label)]);
+	const sorted = [...templates.values()].sort((a, b) => a.name.localeCompare(b.name));
+	const picked = await ctx.ui.select(t("Start from a template?"), [none, ...sorted.map(label)]);
 	if (!picked) return undefined;
-	const chosen = [...templates.values()].find(item => label(item) === picked);
+	const chosen = sorted.find(item => label(item) === picked);
 	return { topic, ...(chosen ? { template: chosen.body } : {}) };
 }

@@ -18,8 +18,8 @@ import type { GoalRecord, GoalTask } from "./goal-record.ts";
 import type { GoalCore } from "./goal-state.ts";
 
 export const HOOK_LIMIT = 4;
-export const HOOK_TIMEOUT_MS = 30_000;
-export const WEBHOOK_TIMEOUT_MS = 5_000;
+/** Milliseconds a shell hook and a webhook get. Tests shorten them. */
+export const limits = { hookMs: 30_000, webhookMs: 5_000 };
 
 const status = { running: 0, dropped: 0, problems: {} as Record<string, string> };
 
@@ -43,7 +43,7 @@ function runHook(command: string, cwd: string, event: GoalLedgerEvent): void {
 		status.running--;
 		if (error) problem(`hooks.${event.type}`, error);
 	};
-	const timer = setTimeout(() => { killProcessGroup(child); finish(`${command} took longer than ${HOOK_TIMEOUT_MS / 1000}s`); }, HOOK_TIMEOUT_MS);
+	const timer = setTimeout(() => { killProcessGroup(child); finish(`${command} took longer than ${limits.hookMs / 1000}s`); }, limits.hookMs);
 	timer.unref?.();
 	child.stderr?.on("data", chunk => { stderr = (stderr + chunk).slice(-300); });
 	child.stdin?.on("error", () => {});
@@ -78,6 +78,7 @@ function writeNote(folder: string, cwd: string, ctx: ExtensionContext, event: Go
 /** Send a batch of goal events to everything that is set. Never throws. */
 export async function deliver(core: GoalCore, ctx: ExtensionContext, events: readonly GoalLedgerEvent[], fresh = false): Promise<void> {
 	const settings = loadGoalSettings(ctx.cwd);
+	if (fresh) { status.dropped = 0; status.problems = {}; }
 	if (settings.module) {
 		const module = await import("./goal-user-module.ts");
 		if (fresh) module.resetUserModule();
@@ -102,7 +103,7 @@ export async function deliver(core: GoalCore, ctx: ExtensionContext, events: rea
 		} catch (error) { problem("sinks.jsonl", error); }
 	}
 	if (webhook && events.length) {
-		fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ v: 1, project: ctx.cwd, events }), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) })
+		fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ v: 1, project: ctx.cwd, events }), signal: AbortSignal.timeout(limits.webhookMs) })
 			.then(response => { if (!response.ok) problem("sinks.webhook", `HTTP ${response.status}`); }, error => problem("sinks.webhook", error));
 	}
 	if (markdown) for (const event of events) try { writeNote(markdown, ctx.cwd, ctx, event); } catch (error) { problem("sinks.markdown", error); }

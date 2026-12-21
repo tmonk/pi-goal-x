@@ -1,6 +1,6 @@
 // Your own module for pi-goal-x. Point the global setting `module` at this file:
 //
-//   { "module": "~/.pi/agent/goal-module.mjs" }
+//   { "module": "~/.pi/agent/minimal-dashboard.mjs" }
 //
 // Both exports are optional. See docs/customising.md.
 

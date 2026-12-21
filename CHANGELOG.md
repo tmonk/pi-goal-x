@@ -4,6 +4,18 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Extensibility (see `docs/customising.md` and `docs/examples/`). Nothing changes unless you set it, nothing adds a command or a tool, and the request and the tool definitions stay the same.
+  - Module hooks that decide: `beforeComplete` (block, add a note, or approve without a model audit), `beforeTaskStart`, and `onAuditResult` (can only make a verdict stricter). `onEvent` also gets the goal. `module` can be a list of up to 8 files.
+  - `verify` setting: commands that must pass before a completion is audited. A project list runs after you trust it.
+  - `hooks` setting (global file only): a shell command per goal event.
+  - `profiles` and `profile` settings, switched with `/goal-settings profile <name>` or the new row in `/goal-settings`.
+  - `schedule` setting: `quietHours` holds a goal instead of pausing it, and `pauseAtBudgetPercent` pauses a goal at a share of its token budget.
+  - `sinks` setting (global file only): one log file for every project, a webhook, and a markdown note per finished goal.
+  - Task templates: `/goal #name ...` drafts with a markdown file from `.pi/goal-templates/` or `~/.pi/agent/goal-templates/`.
+  - `docs/examples/` has working recipes; `goal-module.mjs` is now `minimal-dashboard.mjs`.
+
 ## [0.37.1] — 2026-12-19
 
 Includes #267.

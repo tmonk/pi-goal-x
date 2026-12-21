@@ -150,3 +150,36 @@ for (const config of modelConfigs()) {
 test("the classification covers the providers outside Pi that replay history", () => {
 	assert.equal(EXTERNAL_PROVIDER_RULES["claude-bridge"], "continuation");
 });
+
+// ── the extensibility settings never touch the request ──────────────────────
+
+import { startFixture } from "./support/extensibility-fixture.ts";
+
+const EVERY_EXTENSIBILITY_SETTING = (module: string, log: string) => ({
+	module: [module], hooks: { goal_paused: "true", task_complete: "true" }, sinks: { jsonl: log },
+	verify: ["node -e \"process.exit(0)\""], schedule: { quietHours: "01:00-01:30", pauseAtBudgetPercent: 95 },
+	profiles: { quick: { maxGoalMinutes: 30, draftStyle: "propose" as const, verify: ["node -e \"process.exit(0)\""] } }, profile: "quick",
+});
+
+test("every extensibility setting on: the request and the tool definitions are exactly the plain ones", async () => {
+	const base: any[] = [{ role: "user", content: "history", timestamp: 1 }];
+	const requests = async (f: Awaited<ReturnType<typeof startFixture>>) => {
+		const out: unknown[] = [];
+		for (let i = 0; i < 3; i++) out.push(await (f.h.handlers.get("context_with_system") as any)({ messages: base }, f.h.ctx));
+		return JSON.stringify(out);
+	};
+	const toolsOf = (f: Awaited<ReturnType<typeof startFixture>>) => JSON.stringify([...f.h.tools.values()].map((tool: any) => [tool.name, tool.description, tool.parameters, tool.promptSnippet, tool.promptGuidelines]));
+	const plain = await startFixture({ tasks: true });
+	let plainRequests: string; let plainTools: string; let goalId: string;
+	try { plainRequests = await requests(plain); plainTools = toolsOf(plain); goalId = plain.h.core.state.goal!.id; } finally { plain.cleanup(); }
+	assert.match(plainRequests, /Extensibility test/, "the request carries the goal, so the comparison means something");
+	const loud = await startFixture({ tasks: true });
+	try {
+		const module = loud.file("all.mjs", `export function beforeComplete() {}\nexport function beforeTaskStart() {}\nexport function onAuditResult() {}\nexport function onEvent() {}`);
+		loud.settings("global", EVERY_EXTENSIBILITY_SETTING(module, path.join(loud.agent, "log.jsonl")));
+		await loud.h.handlers.get("session_start")?.({ reason: "reload" }, loud.h.ctx);
+		const norm = (text: string, id: string) => text.split(id).join("GOAL").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "TIME");
+		assert.equal(norm(await requests(loud), loud.h.core.state.goal!.id), norm(plainRequests, goalId), "the request is the same");
+		assert.equal(toolsOf(loud), plainTools, "the tool definitions are the same");
+	} finally { loud.cleanup(); }
+});

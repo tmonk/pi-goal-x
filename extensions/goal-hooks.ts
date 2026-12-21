@@ -23,7 +23,6 @@ const clean = (value: unknown): string => typeof value === "string" ? value.repl
 function withTimeout<T>(work: Promise<T>, ms: number, stop: AbortController): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(() => { stop.abort(); reject(new Error(`took longer than ${ms / 1000}s`)); }, ms);
-		timer.unref?.();
 		work.then(resolve, reject).finally(() => clearTimeout(timer));
 	});
 }

@@ -101,8 +101,275 @@
       }
     },
     "module": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Path to your own JavaScript module, or a list of up to 8. Global settings file only."
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal_created": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_focused": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_unfocused": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_paused": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_resumed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_tweaked": {
+          "type": "string",
+          "minLength": 1
+        },
+        "auditor_toggled": {
+          "type": "string",
+          "minLength": 1
+        },
+        "completion_requested": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audit_started": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audit_result": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audit_skipped": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_completed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_archived": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_archive_failed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_aborted": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_list_set": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_complete": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_skipped": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_reopened": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_started": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_budget_changed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_budget_limited": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_budget_warning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_cache_warning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_stalled": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal_blocked": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oracle_started": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oracle_result": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oracle_failed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oracle_followup_attempted": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "A shell command per goal event name. It gets the event as JSON on standard input. Global settings file only."
+    },
+    "verify": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "description": "Commands that must pass before a completion is audited, run in order. A project list runs only after you trust it."
+    },
+    "profiles": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": {
+        "pattern": "^[a-z0-9-]{1,32}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "$ref": "#/properties/provider"
+          },
+          "model": {
+            "$ref": "#/properties/model"
+          },
+          "thinkingLevel": {
+            "$ref": "#/properties/thinkingLevel"
+          },
+          "disabled": {
+            "$ref": "#/properties/disabled"
+          },
+          "auditorTimeoutMinutes": {
+            "$ref": "#/properties/auditorTimeoutMinutes"
+          },
+          "auditorMaxToolCalls": {
+            "$ref": "#/properties/auditorMaxToolCalls"
+          },
+          "auditorProjectResources": {
+            "$ref": "#/properties/auditorProjectResources"
+          },
+          "oracle": {
+            "$ref": "#/properties/oracle"
+          },
+          "maxIdleTurns": {
+            "$ref": "#/properties/maxIdleTurns"
+          },
+          "maxGoalMinutes": {
+            "$ref": "#/properties/maxGoalMinutes"
+          },
+          "maxAutonomousRuns": {
+            "$ref": "#/properties/maxAutonomousRuns"
+          },
+          "stallTimeoutMinutes": {
+            "$ref": "#/properties/stallTimeoutMinutes"
+          },
+          "schedule": {
+            "$ref": "#/properties/schedule"
+          },
+          "instructions": {
+            "$ref": "#/properties/instructions"
+          },
+          "verify": {
+            "$ref": "#/properties/verify"
+          },
+          "dashboard": {
+            "$ref": "#/properties/dashboard"
+          },
+          "draftStyle": {
+            "$ref": "#/properties/draftStyle"
+          },
+          "idleContinuationBackoff": {
+            "$ref": "#/properties/idleContinuationBackoff"
+          },
+          "strictExecutionContract": {
+            "$ref": "#/properties/strictExecutionContract"
+          },
+          "objectiveMaxChars": {
+            "$ref": "#/properties/objectiveMaxChars"
+          }
+        },
+        "description": "Settings that sit above the project and global settings while this profile is active."
+      },
+      "description": "Named groups of settings. Switch with /goal-settings profile <name>."
+    },
+    "profile": {
       "type": "string",
-      "description": "Path to your own JavaScript module. Global settings file only."
+      "description": "The profile in use."
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "quietHours": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "No automatic continuation between these local times, such as 22:00-07:00. The goal is held, not paused."
+        },
+        "pauseAtBudgetPercent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99,
+          "description": "Pause a goal with a token budget when this share of it is used."
+        }
+      }
+    },
+    "sinks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jsonl": {
+          "type": "string",
+          "description": "One log file for every project."
+        },
+        "webhook": {
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "description": "Each batch of events is POSTed here."
+        },
+        "markdown": {
+          "type": "string",
+          "description": "A folder that gets a note for every finished goal."
+        }
+      },
+      "description": "Where to send every goal event. Global settings file only."
     },
     "disableTasks": {
       "type": "boolean",

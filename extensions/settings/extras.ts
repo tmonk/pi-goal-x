@@ -15,7 +15,7 @@ export function parseExtra(layer: GoalSettingsLayer, key: string, value: unknown
 	if (scope !== "global" && ["module", "hooks", "sinks"].includes(key)) return bad(`${key} runs code or sends data, so it is only read from the global settings file`);
 	if (key === "module") {
 		const list = [value].flat();
-		if (list.length > 8 || !list.every(f => text(f))) return bad("module must be a file path or a list of up to 8");
+		if (!int(list.length, 1, 8) || !list.every(f => text(f))) return bad("module must be a file path or a list of up to 8");
 		layer.module = Array.isArray(value) ? value.map(f => f.trim()) : (value as string).trim();
 	} else if (key === "verify") {
 		if (!Array.isArray(value) || !int(value.length, 1, 10) || !value.every(c => text(c, 500) && !/[\r\n]/.test(c))) return bad("verify must be 1 to 10 commands, each on one line");

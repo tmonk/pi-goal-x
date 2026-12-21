@@ -1125,3 +1125,69 @@ test("goal time limit: an automatic turn is not queued once the goal has used it
 	assert.equal(h.core.state.goal?.status, "paused");
 	assert.match(h.core.state.goal?.pauseReason ?? "", /time limit of 30 minutes/);
 });
+
+/** A window around the mocked "now", so the test does not depend on the time zone. */
+function quietAround(hoursAfter = 2): { rule: string; endsInMs: number } {
+	const now = new Date();
+	const pad = (n: number) => String(n).padStart(2, "0");
+	const from = new Date(now.getTime() - 3_600_000);
+	const to = new Date(now.getTime() + hoursAfter * 3_600_000);
+	return { rule: `${pad(from.getHours())}:${pad(from.getMinutes())}-${pad(to.getHours())}:${pad(to.getMinutes())}`, endsInMs: hoursAfter * 3_600_000 - now.getSeconds() * 1000 - now.getMilliseconds() };
+}
+
+test("quiet hours hold the goal, which stays active, and it carries on when the window ends", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 5, 15, 12, 0, 0) });
+	const { rule, endsInMs } = quietAround();
+	writeProjectSettings(h.cwd, { schedule: { quietHours: rule } });
+	h.begin();
+	const before = JSON.stringify(h.core.state.goal);
+	h.core.scheduler.settled(h.ctx);
+	t.mock.timers.tick(1);
+	assert.equal(h.sent.length, 0, "nothing goes out while it is quiet");
+	assert.equal(h.core.state.goal?.status, "active", "held, not paused");
+	t.mock.timers.tick(endsInMs - 1000);
+	assert.equal(h.sent.length, 0, "still quiet");
+	t.mock.timers.tick(2000);
+	assert.equal(h.sent.length, 1, "carries on after the window");
+	assert.equal(h.core.state.goal?.status, "active");
+	assert.ok(before.length > 0);
+});
+
+test("a claimed dispatch that lands inside quiet hours is deferred, not spent", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 5, 15, 12, 0, 0) });
+	h.begin(); h.core.scheduler.settled(h.ctx);
+	const used = h.core.state.goal?.scheduler?.used;
+	const { rule } = quietAround();
+	writeProjectSettings(h.cwd, { schedule: { quietHours: rule } });
+	t.mock.timers.tick(1);
+	assert.equal(h.sent.length, 0, "nothing sent inside the window");
+	assert.equal(h.core.state.goal?.scheduler?.used, used, "the allowance is not spent");
+	assert.equal(h.core.state.goal?.status, "active");
+});
+
+test("pauseAtBudgetPercent pauses with a reason once that share of the token budget is used", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	writeProjectSettings(h.cwd, { schedule: { pauseAtBudgetPercent: 90 } });
+	h.begin();
+	h.core.goalService.apply(h.ctx, { mutate: g => ({ ...g, tokenBudget: 1000, usage: { ...g.usage, tokensUsed: 899 } }) });
+	h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	assert.equal(h.core.state.goal?.status, "active", "899 of 1000 is under 90%");
+	h.admit();
+	h.core.goalService.apply(h.ctx, { mutate: g => ({ ...g, usage: { ...g.usage, tokensUsed: 900 } }) });
+	h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	assert.equal(h.core.state.goal?.status, "paused");
+	assert.match(h.core.state.goal?.pauseReason ?? "", /90% of its token budget \(pauseAtBudgetPercent\)/);
+});
+
+test("pauseAtBudgetPercent does nothing for a goal with no token budget", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	writeProjectSettings(h.cwd, { schedule: { pauseAtBudgetPercent: 1 } });
+	h.begin();
+	h.core.goalService.apply(h.ctx, { mutate: g => ({ ...g, usage: { ...g.usage, tokensUsed: 5_000_000 } }) });
+	h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	assert.equal(h.core.state.goal?.status, "active");
+});
