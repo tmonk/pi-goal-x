@@ -4,6 +4,14 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.39.3] — 2026-12-21
+
+Includes #284.
+
+### Fixed
+
+- The `dashboard` look settings (`style`, `pill`, `bar`, `times`, `spacing`, `colors`, `markers`) were read from the settings files but dropped when they were resolved, so they had no effect. They now apply. `colors` and `markers` merge key by key across global, project and profile settings. Reported by @gr00v1n (#283).
+
 ## [0.39.2] — 2026-12-21
 
 ### Changed
