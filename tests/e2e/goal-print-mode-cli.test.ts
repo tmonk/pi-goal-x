@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {mkdirSync, readdirSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import test, {describe} from "node:test";
@@ -19,7 +19,7 @@ const PI = path.join(root, "node_modules", ".bin", "pi");
 const EXTENSION = path.join(root, "extensions", "goal.ts");
 
 /** Runs real `pi` against a fake provider. Request n answers with `toolCalls[n - 1]`, and every request after the list gets a plain "AFTER" reply. */
-async function runPi(t: import("node:test").TestContext, args: string[], options: {rpcUser?: boolean; toolCalls?: Array<{name: string; args: object}>; seed?: (projectDir: string) => void; prompt?: string}) {
+async function runPi(t: import("node:test").TestContext, args: string[], options: {rpcUser?: boolean; toolCalls?: Array<{name: string; args: object}>; seed?: (projectDir: string) => void; prompt?: string; settings?: object}) {
 	let requests = 0;
 	const server = http.createServer((req, res) => {
 		req.resume();
@@ -48,6 +48,7 @@ async function runPi(t: import("node:test").TestContext, args: string[], options
 	mkdirSync(projectDir, {recursive: true});
 	options.seed?.(projectDir);
 	if (options.seed) writeFileSync(path.join(agentDir, "pi-goal-x-settings.json"), JSON.stringify({autoSelectSingleGoal: true}));
+	if (options.settings) writeFileSync(path.join(agentDir, "pi-goal-x-settings.json"), JSON.stringify(options.settings));
 	writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({defaultProvider: "fixture", defaultModel: "fixture", retry: {enabled: false}}));
 	writeFileSync(path.join(agentDir, "models.json"), JSON.stringify({providers: {fixture: {baseUrl: `http://127.0.0.1:${(server.address() as {port: number}).port}/v1`, api: "openai-completions", apiKey: "dummy", compat: {supportsDeveloperRole: false, supportsReasoningEffort: false}, models: [{id: "fixture", name: "Fixture"}]}}}));
 	const child = spawn(PI, [...args, "-e", EXTENSION, "-ne", "--no-session", ...(options.rpcUser ? [] : [options.prompt ?? "Reply AFTER."])], {cwd: projectDir, env: {...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1"}, stdio: [options.rpcUser ? "pipe" : "ignore", "pipe", "pipe"]});
@@ -140,6 +141,15 @@ describe("real pi: print and json modes", {concurrency: 4}, () => {
 		assert.equal(run.requests(), 2, `${mode}: the draft turn ran and the model replied after the proposal`);
 		const goals = path.join(run.projectDir, ".pi", "goals");
 		assert.ok(readdirSync(goals).some((name) => name.startsWith("active_goal_")), `${mode}: the confirmed goal was saved`);
+	});
+
+	// Hooks and sinks deliver in the background, and a one-shot run ends right after.
+	test("pi -p: hooks and sinks get the event before the process exits", {timeout: 40000}, async (t) => {
+		const settings = {hooks: {goal_created: "echo created > hook.txt"}, sinks: {jsonl: "events.jsonl"}};
+		const run = await runPi(t, ["-p"], {settings, toolCalls: [{name: "create_goal", args: {objective: "Say AFTER"}}]});
+		assert.equal(run.code, 0, run.stderr);
+		assert.match(readFileSync(path.join(run.projectDir, "..", "agent", "events.jsonl"), "utf8"), /goal_created/);
+		assert.ok(existsSync(path.join(run.projectDir, "hook.txt")), "the hook ran");
 	});
 
 	// The same draft in a live `pi --mode rpc` with a pretend user who answers the dialogs.

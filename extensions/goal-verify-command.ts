@@ -109,6 +109,7 @@ export function runVerifyCommand(cwd: string, command: string, timeoutMs = VERIF
 		const stop = () => killProcessGroup(child);
 		const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
 		signal?.addEventListener("abort", stop, { once: true });
+		if (signal?.aborted) stop();
 		const finish = (exitCode: number | null) => {
 			clearTimeout(timer);
 			signal?.removeEventListener("abort", stop);

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { goalStorageContext } from "./storage/goal-root.ts";
+import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
 import { parseGoalFile } from "./storage/goal-files.ts";
 import { goalRuntimeEvents, latestSettledAuditorResultForGoal, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { userModuleFile } from "./goal-user-module.ts";
@@ -20,6 +20,28 @@ import type { GoalCore } from "./goal-state.ts";
 export const HOOK_LIMIT = 4;
 /** Milliseconds a shell hook and a webhook get. Tests shorten them. */
 export const limits = { hookMs: 30_000, webhookMs: 5_000 };
+
+/** Deliveries, webhooks and async onEvent calls still going. */
+const pending = new Set<Promise<unknown>>();
+function track(work: Promise<unknown>): void {
+	pending.add(work);
+	void work.finally(() => pending.delete(work));
+}
+
+/** At shutdown: give what is still being sent a little time, so the process does not exit under it. */
+export async function flushOutbound(ms = limits.webhookMs): Promise<void> {
+	let timer: NodeJS.Timeout | undefined;
+	let late = false;
+	const timeout = new Promise<void>(done => { timer = setTimeout(() => { late = true; done(); }, ms); });
+	// A delivery adds its webhook and onEvent calls while it runs, so look again until none are left.
+	while (pending.size && !late) await Promise.race([Promise.allSettled([...pending]), timeout]);
+	clearTimeout(timer);
+}
+
+/** `deliver` in the background. A failure never reaches the session. */
+export function send(...args: Parameters<typeof deliver>): void {
+	track(deliver(...args).catch(() => {}));
+}
 
 const status = { running: 0, dropped: 0, problems: {} as Record<string, string> };
 
@@ -60,11 +82,11 @@ function taskLines(tasks: GoalTask[] | undefined, depth = 0): string[] {
 }
 
 /** A markdown note for a finished goal, written once to `<folder>/<date>-<goal id>.md`. */
-function writeNote(folder: string, cwd: string, ctx: ExtensionContext, event: GoalLedgerEvent): void {
+function writeNote(folder: string, at: GoalStorageContext, event: GoalLedgerEvent): void {
 	if ((event.type !== "goal_completed" && event.type !== "goal_aborted") || !event.archivePath) return;
-	const goal: GoalRecord | null = parseGoalFile(path.resolve(cwd, event.archivePath));
+	const goal: GoalRecord | null = parseGoalFile(path.resolve(at.cwd, event.archivePath));
 	if (!goal) return;
-	const audit = latestSettledAuditorResultForGoal(goalRuntimeEvents(goalStorageContext(ctx), goal.id), goal.id);
+	const audit = latestSettledAuditorResultForGoal(goalRuntimeEvents(at, goal.id), goal.id);
 	const lines = [`# ${goal.objective.split("\n")[0]}`, "", `Goal ${goal.id}, ${event.type === "goal_completed" ? "completed" : `aborted (${(event as { reason?: string }).reason ?? "no reason"})`} ${event.at}.`,
 		`Used ${goal.usage.tokensUsed} tokens in ${Math.round(goal.usage.activeSeconds / 60)} minutes.`, "", "## Objective", "", goal.objective];
 	if (goal.taskList?.tasks.length) lines.push("", "## Tasks", "", ...taskLines(goal.taskList.tasks));
@@ -75,9 +97,9 @@ function writeNote(folder: string, cwd: string, ctx: ExtensionContext, event: Go
 	fs.renameSync(`${file}.tmp`, file);
 }
 
-/** Send a batch of goal events to everything that is set. Never throws. */
-export async function deliver(core: GoalCore, ctx: ExtensionContext, events: readonly GoalLedgerEvent[], fresh = false): Promise<void> {
-	const settings = loadGoalSettings(ctx.cwd);
+/** Send a batch of goal events to everything that is set. `at` is read while the context is live: it may be stale by now. */
+export async function deliver(core: GoalCore, ctx: ExtensionContext, events: readonly GoalLedgerEvent[], fresh = false, at: GoalStorageContext = goalStorageContext(ctx)): Promise<void> {
+	const settings = loadGoalSettings(at.cwd);
 	if (fresh) { status.dropped = 0; status.problems = {}; }
 	if (settings.module) {
 		const module = await import("./goal-user-module.ts");
@@ -86,25 +108,25 @@ export async function deliver(core: GoalCore, ctx: ExtensionContext, events: rea
 		await module.loadingUserModules(settings.module);
 		// The goal model comes from the host RPC snapshot, built only for a module whose onEvent asks for a second argument.
 		const rpc = module.getUserModules(settings.module).some(mod => (mod.onEvent?.length ?? 0) > 1) ? await import("./goal-rpc.ts") : undefined;
-		module.sendEventToUserModule(settings.module, events, () => { try { return rpc?.buildGoalRpcSnapshot(core, ctx).goal; } catch { return undefined; } });
+		track(module.sendEventToUserModule(settings.module, events, () => { try { return rpc?.buildGoalRpcSnapshot(core, ctx).goal; } catch { return undefined; } }));
 	}
 	for (const event of events) {
 		const command = settings.hooks?.[event.type];
 		if (!command) continue;
 		if (status.running >= HOOK_LIMIT) status.dropped++;
-		else try { runHook(command, ctx.cwd, event); } catch (error) { problem(`hooks.${event.type}`, error); }
+		else try { runHook(command, at.cwd, event); } catch (error) { problem(`hooks.${event.type}`, error); }
 	}
 	const { jsonl, webhook, markdown } = settings.sinks ?? {};
 	if (jsonl && events.length) {
 		try {
 			const file = userModuleFile(jsonl);
 			fs.mkdirSync(path.dirname(file), { recursive: true });
-			fs.appendFileSync(file, events.map(event => `${JSON.stringify({ v: 1, project: ctx.cwd, event })}\n`).join(""));
+			fs.appendFileSync(file, events.map(event => `${JSON.stringify({ v: 1, project: at.cwd, event })}\n`).join(""));
 		} catch (error) { problem("sinks.jsonl", error); }
 	}
 	if (webhook && events.length) {
-		fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ v: 1, project: ctx.cwd, events }), signal: AbortSignal.timeout(limits.webhookMs) })
-			.then(response => { if (!response.ok) problem("sinks.webhook", `HTTP ${response.status}`); }, error => problem("sinks.webhook", error));
+		track(fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ v: 1, project: at.cwd, events }), signal: AbortSignal.timeout(limits.webhookMs) })
+			.then(response => { if (!response.ok) problem("sinks.webhook", `HTTP ${response.status}`); }, error => problem("sinks.webhook", error)));
 	}
-	if (markdown) for (const event of events) try { writeNote(markdown, ctx.cwd, ctx, event); } catch (error) { problem("sinks.markdown", error); }
+	if (markdown) for (const event of events) try { writeNote(markdown, at, event); } catch (error) { problem("sinks.markdown", error); }
 }

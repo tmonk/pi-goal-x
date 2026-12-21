@@ -156,7 +156,7 @@ export function onAuditResult(result, { goal, cwd }) {   // result: { verdict, r
 { "verify": ["npm test", "npm run lint"] }
 ```
 
-When the agent asks to complete a goal, these run in order, after the goal's own verify command. The first failure rejects the completion with its output, and no audit is spent. When all pass, the auditor is told which commands passed and sees the end of their output. They are skipped when `disableContracts` is on.
+When the agent asks to complete a goal, these run in order, after the goal's own verify command. The first failure rejects the completion with its output, and no audit is spent. When all pass, the auditor is told which commands passed and sees the end of their output. They are skipped when `disableContracts` is on. Press Escape to cancel a command that is running.
 
 From the global file they always run. From a project file they run only after you trust that exact list for that folder: confirm a draft or a tweak or use `/goal-direct` in that project, or pick the `verify` row in `/goal-settings`. Until then they are skipped and you are told.
 
@@ -200,7 +200,7 @@ The keys are the [ledger event names](../extensions/goal-ledger-events.ts). The 
 - `webhook`: each batch of events is POSTed as JSON (`{ "v": 1, "project": "/path", "events": [...] }`). Five seconds, no retries, never waited on.
 - `markdown`: when a goal completes or is aborted, a `<date>-<goal id>.md` note with the objective, tasks and evidence, the audit report and the usage.
 
-A sink that cannot write is skipped, and `/goal-status verbose` shows the problem.
+A sink that cannot write is skipped, and `/goal-status verbose` shows the problem. When the session ends, pi waits up to five seconds for a webhook or `onEvent` call that is still going.
 
 ## Task templates
 

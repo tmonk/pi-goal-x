@@ -4,6 +4,14 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.39.4] — 2026-12-21
+
+### Fixed
+
+- A one-shot `pi -p` run with `hooks` or `sinks` set crashed with "This extension ctx is stale" and exit code 1. Events now use the project folder read at session start.
+- Events still being sent when pi exits were lost. Shutdown now waits for them, up to five seconds for a slow webhook or `onEvent`.
+- Escape did not stop a running verify command, so you had to wait for it to end (up to five minutes each). It does now, and the goal stays active.
+
 ## [0.39.3] — 2026-12-21
 
 Includes #284.
