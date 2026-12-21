@@ -91,7 +91,15 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		const resolved = resolve(`dashboard.${key}`, layer => layer.dashboard?.[key], undefined as GoalDashboardSettings[K]);
 		if (resolved !== undefined) dashboard[key] = resolved;
 	};
-	for (const key of ["mode", "borders", "maxTaskRows", "hideCompleted"] as const) dashboardLeaf(key);
+	for (const key of ["mode", "borders", "maxTaskRows", "hideCompleted", "style", "pill", "bar", "times", "spacing"] as const) dashboardLeaf(key);
+	// colors and markers merge key by key, like rows.
+	for (const group of ["colors", "markers"] as const) {
+		const names = new Set([global.layer, project.layer, profileLayer].flatMap(layer => Object.keys(layer.dashboard?.[group] ?? {})));
+		for (const name of names) {
+			const resolved = resolve(`dashboard.${group}.${name}`, layer => (layer.dashboard?.[group] as Record<string, string | undefined> | undefined)?.[name], undefined as string | undefined);
+			if (resolved !== undefined) ((dashboard[group] ??= {}) as Record<string, string>)[name] = resolved;
+		}
+	}
 	for (const row of DASHBOARD_ROW_KEYS) {
 		const resolved = resolve(`dashboard.rows.${row}`, layer => layer.dashboard?.rows?.[row], undefined as boolean | undefined);
 		if (resolved !== undefined) (dashboard.rows ??= {})[row] = resolved;
