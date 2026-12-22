@@ -1,6 +1,6 @@
 import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
 import { commandHint, commandInstructions } from "./goal-controls.ts";
-import { FIVE_GOAL_TOOLS, registerGoalRpc } from "./goal-startup.ts";
+import { FIVE_GOAL_TOOLS, listenForGoalRpc } from "./goal-startup.ts";
 import { cacheGoalHistory } from "./goal-prompt-cache.ts";
 import type { AgentSettledEvent, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -75,7 +75,7 @@ export type GoalEventsCore = GoalContextCore &
 	GoalToolProfile &
 	GoalToolLoader &
 	GoalUiRefresh &
-	HostSlice<"on" | "appendEntry" | "sendMessage"> &
+	HostSlice<"on" | "appendEntry" | "sendMessage" | "events"> &
 	StateSlice<"assignFocusedGoalId" | "cacheStats" | "goalWorkToolCalledThisTurn" | "hasExplicitSessionFocus" | "invalidate"> &
 	FocusSlice<"appendEntry" | "load" | "setFocus"> &
 	ServiceSlice<"appendEvents" | "apply" | "beginTurn" | "endSession" | "endTurn" | "flushTurn" | "persist"> &
@@ -474,7 +474,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
 			session = owner;
 			core.sessionOwner = owner;
-			core.rpcUnsubscribe = registerGoalRpc(core as unknown as GoalCore); // the one core every module shares
+			core.rpcUnsubscribe = listenForGoalRpc(pi.events, async raw => (await import("./goal-rpc.ts")).handleGoalRpcRequest(core as unknown as GoalCore, raw)); // the one core every module shares
 			contexts.set(ctx, owner);
 			invalidateGoalSettingsCache();
 			invalidateGoalPoolCache();
