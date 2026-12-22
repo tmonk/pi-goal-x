@@ -2,7 +2,7 @@
 // the card, and the call goes on with the answer.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -153,6 +153,28 @@ it("shows the goal to the page and runs its controls without the model", { timeo
 	await press("resume");
 	// Resuming starts a run of its own.
 	await until_(async () => /"status": "active"/.test(await goalFile()));
+});
+
+it("still wakes a waiting goal after a server restart with its page open", { timeout: 60_000 }, async () => {
+	await mkdir(join(folder, ".pi"), { recursive: true });
+	await writeFile(join(folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ strictExecutionContract: true }));
+	const deadline = new Date(Date.now() + 12_000).toISOString();
+	const session = await sessionWith([
+		callAnswer("create_goal", { objective: "Wait for the build." }),
+		callAnswer("update_goal", { continuation: { kind: "wait", reason: "The build.", deadline } }),
+		"Woke.",
+		"Spare.",
+		"Spare.",
+	]);
+	await send(session, "Make this a goal.");
+	await until_(async () => /"phase": "waiting"/.test(await goalFile()));
+	t = await t.restart(context);
+	await asOwner(async (ctx) => {
+		const goal = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+		await until(goal.snapshot, (now) => (now as Snapshot)?.goal !== undefined, within("the goal", ctx));
+	});
+	assert.ok(Date.now() < Date.parse(deadline), "the restart outlasted the wait");
+	await until_(async () => !/"phase": "waiting"/.test(await goalFile()));
 });
 
 /** The pi extension, at work in the same folder. */

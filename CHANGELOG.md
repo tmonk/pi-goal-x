@@ -19,6 +19,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- A verify command on its own line, outside the `Verification contract:` line, now runs. Before, it was silently skipped.
 - With shell hooks or a sink set, `/goal-resume` could end pi with "Cannot access 'pending' before initialization".
 
 ## [0.39.6] — 2026-12-22

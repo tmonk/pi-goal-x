@@ -34,11 +34,12 @@ export function extractVerificationContract(objective: string): { objective: str
 		}
 	}
 
-	// A verify command written inline ("... Verify command: `npm test`") has no contract line of its own. Keep it as the contract so it still runs.
-	const inline = contract ? undefined : /verify command:\s*`[^`\n]+`/i.exec(objective)?.[0];
+	// A verify command written elsewhere ("... Verify command: `npm test`", inline or on its own line) joins the contract, so it still runs.
+	const command = /verify command:\s*`[^`\n]+`/i.exec(objective)?.[0];
+	if (command && !/verify command:\s*`[^`\n]+`/i.test(contract ?? "")) contract = contract ? `${contract} ${command}` : command;
 	return {
 		objective: filtered.join("\n"),
-		verificationContract: contract || inline || undefined,
+		verificationContract: contract || undefined,
 	};
 }
 
