@@ -5,7 +5,7 @@
 // A session's worker holds only the models its conversations chose. For an auditor's or Oracle's model of its own, an
 // empty conversation that chose it is registered and archived at once; the audit's own conversation stays as it is, as
 // Roam would give a registered one other tools.
-import { BACKGROUND_CONTEXT, withTicks } from "@earendil-works/pi-roam/v1";
+import { type BACKGROUND_CONTEXT, withTicks } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
