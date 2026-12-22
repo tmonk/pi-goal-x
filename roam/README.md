@@ -24,6 +24,7 @@ What works today:
 - Waits (with `strictExecutionContract`). The wait is a stored sleep, so it outlasts a server restart.
 - A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off. The Goal view is also in the "+" menu of the side tabs.
 - Drafting: **Draft it together**, **Draft in steps** (Sisyphus) and **Draft the change** work like `/goal`, `/sisyphus` and `/goal-tweak`. The agent asks what it needs on cards and creates the goal once you confirm.
+- ⌘K: open, pause and resume the goal, or draft or start one from what you type.
 
 Not there yet: typed `/goal` commands, hooks, sinks and the settings screen.
 
