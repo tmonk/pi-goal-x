@@ -154,6 +154,8 @@ export function validateAdvice(value: unknown): OracleAdvice | { error: string }
 	for (const alt of raw.alternatives as Array<Record<string, unknown>>) {
 		if (typeof alt.title !== "string" || typeof alt.rationale !== "string") return { error: "alternative title/rationale required" };
 		if (!Array.isArray(alt.steps) || alt.steps.length < 1 || alt.steps.some((s) => typeof s !== "string")) return { error: "steps must be non-empty strings" };
+		// Some models send a sentence where a list belongs.
+		alt.expectedEvidence = [alt.expectedEvidence ?? []].flat();
 	}
 	if (typeof raw.recommendedIndex !== "number" || raw.recommendedIndex < 0 || raw.recommendedIndex >= (raw.alternatives as unknown[]).length) {
 		return { error: "recommendedIndex out of range" };

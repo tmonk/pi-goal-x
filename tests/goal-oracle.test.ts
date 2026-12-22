@@ -7,7 +7,7 @@
  * journeys (actionable-advice and needs-human) via scripted fake sessions.
  */
 
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -16,6 +16,7 @@ import {
 	buildBlockerFingerprint,
 	resolveOracleModel,
 	type OracleAdvice,
+	validateAdvice,
 } from "../extensions/goal-oracle.ts";
 import { runBlockerOracle } from "../extensions/goal-oracle-run.ts";
 import { createGoal } from "../extensions/goal-record.ts";
@@ -300,3 +301,13 @@ function writeLedger(dir: string, events: unknown[]): void {
 	fs.mkdirSync(path.join(dir, ".pi", "goals"), { recursive: true });
 	fs.writeFileSync(path.join(dir, ".pi", "goals", "goal_events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
 }
+
+test("advice with a sentence where the evidence list belongs is still usable", () => {
+	const alt = { title: "a", rationale: "b", steps: ["c"] };
+	const cases: [unknown, string[]][] = [["one sign", ["one sign"]], [["x", "y"], ["x", "y"]], [undefined, []]];
+	for (const [sent, got] of cases) {
+		const advice = validateAdvice({ diagnosis: "d", alternatives: [{ ...alt, expectedEvidence: sent }], recommendedIndex: 0, disposition: "actionable" });
+		assert.ok(!("error" in advice));
+		assert.deepEqual(advice.alternatives[0]!.expectedEvidence, got);
+	}
+});

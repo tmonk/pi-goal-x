@@ -19,6 +19,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- A blocked report no longer fails when the Oracle sends its expected evidence as a sentence instead of a list.
 - A verify command on its own line, outside the `Verification contract:` line, now runs. Before, it was silently skipped.
 - Pausing a goal now stops a running audit. Before, it kept calling the model and could still record a verdict.
 - With shell hooks or a sink set, `/goal-resume` could end pi with "Cannot access 'pending' before initialization".
