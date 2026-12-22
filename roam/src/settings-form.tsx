@@ -35,7 +35,7 @@ function Row({ field, scope, press }: { field: SettingField; scope: Scope; press
 		<Stack align="stretch" gap="xSmall" style={{ alignSelf: "stretch" }}>
 			<Stack align="center" direction="row" gap="auto" style={{ alignSelf: "stretch" }}>
 				<Text style={{ minWidth: 0, overflowWrap: "anywhere" }}>{field.label}</Text>
-				<Stack align="center" direction="row" gap="small">
+				<Stack align="center" direction="row" gap="small" style={{ flexShrink: 0 }}>
 					{field.set[scope] && !off && <Button density="compact" hierarchy="tertiary" onClick={reset}>Reset</Button>}
 					<Control field={field} off={off} write={write} />
 				</Stack>
@@ -98,7 +98,7 @@ function Control({ field, off, write }: { field: SettingField; off: boolean; wri
 			disabled={off}
 			key={field.value}
 			placeholder={field.kind === "model" ? "provider/model" : "Default"}
-			style={{ width: field.kind === "model" ? 200 : 96 }}
+			style={{ width: field.kind === "model" ? 180 : 96 }}
 			onBlur={(event) => save(event.currentTarget.value)}
 			onKeyDown={(event) => event.key === "Enter" && save(event.currentTarget.value)}
 		/>
