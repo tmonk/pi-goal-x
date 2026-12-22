@@ -1,5 +1,5 @@
 {
-  "name": "pi-goal-x-roam",
+  "name": "@tmonk/pi-goal-x",
   "version": "0.1.0",
   "description": "Goals for a Pi Roam session's agent: it saves them, keeps them in view and keeps working until they are done.",
   "license": "MIT",

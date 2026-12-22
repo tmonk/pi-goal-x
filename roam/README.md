@@ -4,7 +4,7 @@ This plugin is being built and is not released yet. It runs the same goal logic 
 
 ## Install
 
-Once it is published: `pi-roam plugin install npm:pi-goal-x-roam`, or **Add plugin** on the Plugins page.
+Once it is published: `pi-roam plugin install npm:@tmonk/pi-goal-x`, or **Add plugin** on the Plugins page.
 
 From a clone, before then:
 
