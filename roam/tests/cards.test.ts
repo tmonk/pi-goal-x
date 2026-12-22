@@ -194,3 +194,23 @@ it("carries a goal from pi to Roam and back", { timeout: 60_000 }, async () => {
 	// And pi takes it back.
 	assert.equal(pi("work").goal.scheduler?.owner, "a-pi-session");
 });
+
+it("drafts a goal from the page and creates it once confirmed on the card", { timeout: 60_000 }, async () => {
+	const session = await sessionWith([
+		"Hello.",
+		callAnswer("propose_goal_draft", { objective: "Write a haiku about snow." }),
+		"Written.",
+		callAnswer("update_goal", { status: "paused", reason: "Enough." }),
+		"Spare.",
+	]);
+	await send(session, "Hello.");
+	await asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "command", params: { id: "goal", args: "a haiku about snow" } }, ctx));
+	// pi's questions for a page: the auditor first, then the draft itself.
+	await answerCard("Enabled — require independent approval");
+	// The draft outlasts a server restart while its second card waits.
+	await new Promise((done) => setTimeout(done, 1500));
+	await until_(async () => asOwner(async (ctx) => (await (await ctx.get(RequestInbox, {})).count({}, ctx)) === 1));
+	t = await t.restart(context);
+	await answerCard("1. Confirm — create this goal now (Recommended)");
+	await until_(async () => /Write a haiku about snow/.test(await goalFile()));
+});

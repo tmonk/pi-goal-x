@@ -8,6 +8,8 @@ import { DIALOGS } from "./contract.ts";
 export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_CONTEXT) {
 	let asked = 0;
 	let park: ToolPark | undefined;
+	/** Why a question could not be asked, for instance the server stopping: the call has to run again, not answer. */
+	let failed: { error: unknown } | undefined;
 	const ask = async (question: string, choices?: string[]): Promise<string | undefined> => {
 		const type = DIALOGS[asked++];
 		if (!type || park) return undefined;
@@ -24,11 +26,18 @@ export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_
 		// Ends this run of the tool; what it does with a dialog left open is thrown away.
 		throw new Error("waiting for an answer");
 	};
+	// The tools catch what a dialog throws and answer with a message, so keep it for the worker.
+	const tried = (question: string, choices?: string[]) =>
+		ask(question, choices).catch((error: unknown) => {
+			if (!park) failed = { error };
+			throw error;
+		});
 	return {
 		ui: {
-			select: (title: string, options: string[]) => ask(title, options),
-			input: (title: string) => ask(title),
+			select: (title: string, options: string[]) => tried(title, options),
+			input: (title: string) => tried(title),
 		},
 		parked: () => park,
+		failed: () => failed,
 	};
 }
