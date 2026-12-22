@@ -1,0 +1,3 @@
+- Checked first: `pi -p "/goal-direct …"` made no model request and exited 0.
+- First version treated every "print" context as one-shot and broke 14 SDK end-to-end tests ("Agent is already processing"). Fixed with the process title check.
+- Engine byte bound raised from 552,000 to 554,000.

@@ -1,8 +1,8 @@
 /**
  * Real `pi -p` runs (text and JSON output) against a fake OpenAI-compatible provider.
- * The first request answers with a `create_goal` call, every later one with "AFTER".
- * Print mode exits when the agent stops, so the model must get a second request in the
- * same run. Before #238 the run ended after create_goal with no output (#238).
+ * A request answers with its tool call from the list, or "AFTER". Print mode exits when
+ * the agent stops, so the model must get its next request in the same run (#238), and a
+ * run that works on a goal goes on until the goal ends (docs/agents.md).
  */
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -19,7 +19,7 @@ const PI = path.join(root, "node_modules", ".bin", "pi");
 const EXTENSION = path.join(root, "extensions", "goal.ts");
 
 /** Runs real `pi` against a fake provider. Request n answers with `toolCalls[n - 1]`, and every request after the list gets a plain "AFTER" reply. */
-async function runPi(t: import("node:test").TestContext, args: string[], options: {rpcUser?: boolean; toolCalls?: Array<{name: string; args: object}>; seed?: (projectDir: string) => void; prompt?: string; settings?: object}) {
+async function runPi(t: import("node:test").TestContext, args: string[], options: {rpcUser?: boolean; toolCalls?: ReadonlyArray<{name: string; args: object} | undefined>; seed?: (projectDir: string) => void; prompt?: string; settings?: object}) {
 	let requests = 0;
 	const server = http.createServer((req, res) => {
 		req.resume();
@@ -100,54 +100,84 @@ const withOpenGoal = (projectDir: string) => {
 };
 
 const MODES = [["text", ["-p"]], ["json", ["--mode", "json", "-p"]]] as const;
+const COMPLETE = {name: "update_goal", args: {status: "complete"}};
+const NO_AUDIT = {disabled: true, autoSelectSingleGoal: true};
+/** A model that only talks is paused after 4 automatic turns, which exits 4. */
+const PAUSED = 4;
 
 // Each test starts its own pi process, so they run side by side.
 describe("real pi: print and json modes", {concurrency: 4}, () => {
-	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: create_goal does not end the run`, {timeout: 40000}, async (t) => {
-		const run = await runPi(t, [...args], {toolCalls: [{name: "create_goal", args: {objective: "Say AFTER"}}]});
+	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: create_goal runs on until the goal is complete`, {timeout: 40000}, async (t) => {
+		const run = await runPi(t, [...args], {settings: NO_AUDIT, toolCalls: [{name: "create_goal", args: {objective: "Say AFTER"}}, undefined, COMPLETE]});
 		assert.equal(run.code, 0, run.stderr);
-		assert.equal(run.requests(), 2, `${mode}: the model is asked again after create_goal`);
-		assert.ok(run.stdout.includes("AFTER"), `${mode}: the reply is printed, got: ${run.stdout.slice(0, 300)}`);
+		assert.equal(run.requests(), 3, `${mode}: asked again after create_goal, then by the goal`);
+		assert.match(mode === "text" ? run.stdout : run.stderr, /Goal \S+: complete/);
+	});
+
+	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: /goal-direct runs the goal and reports how it ended`, {timeout: 40000}, async (t) => {
+		const run = await runPi(t, [...args], {prompt: "/goal-direct Say AFTER", settings: NO_AUDIT, toolCalls: [undefined, COMPLETE]});
+		assert.equal(run.code, 0, run.stderr);
+		assert.equal(run.requests(), 2, `${mode}: the goal ran to completion`);
+		assert.match(mode === "text" ? run.stdout : run.stderr, /Goal \S+: complete/);
+		if (mode === "json") {
+			const states = run.stdout.split("\n").filter(Boolean).map(line => JSON.parse(line)).filter(event => event.type === "entry_appended" && event.entry.customType === "pi-goal-state").map(event => `${event.entry.data.status}/${event.entry.data.next}`);
+			assert.deepEqual(states, ["active/turn", "complete/none"]);
+		}
+	});
+
+	test("pi -p: a goal that stops making progress exits 4 with the reason", {timeout: 40000}, async (t) => {
+		const run = await runPi(t, ["-p"], {prompt: "/goal-direct Say AFTER"});
+		assert.equal(run.code, PAUSED, run.stderr);
+		assert.equal(run.requests(), 4);
+		assert.match(run.stdout, /paused\. The agent made no tool call/);
+	});
+
+	test("pi -p: goal commands print their result", {timeout: 40000}, async (t) => {
+		const status = await runPi(t, ["-p"], {prompt: "/goal-status"});
+		assert.equal(status.code, 0, status.stderr);
+		assert.match(status.stdout, /No goal is set/);
+		const clear = await runPi(t, ["-p"], {prompt: "/goal-clear", seed: withOpenGoal});
+		assert.equal(clear.code, 1);
+		assert.match(clear.stdout, /interactive session to confirm clearing/);
+		assert.equal(clear.requests(), 0);
 	});
 
 	// A goal left over from an earlier session must not make a one-shot run ask questions or hang.
 	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: an open goal does not block a one-shot run`, {timeout: 40000}, async (t) => {
 		const run = await runPi(t, [...args], {seed: withOpenGoal});
-		assert.equal(run.code, 0, run.stderr);
+		assert.equal(run.code, PAUSED, run.stderr);
 		assert.ok(run.requests() >= 1, `${mode}: the model was asked`);
 		assert.ok(run.stdout.includes("AFTER"), `${mode}: the reply is printed, got: ${run.stdout.slice(0, 300)}`);
 	});
 
 	// Setting tasks ends the turn so the continuation can start. A one-shot run has none, so the model must go on.
 	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: set_goal_tasks does not end the run`, {timeout: 40000}, async (t) => {
-		const run = await runPi(t, [...args], {toolCalls: [{name: "set_goal_tasks", args: {tasks: [{id: "a", title: "First step"}]}}], seed: withOpenGoal});
+		const run = await runPi(t, [...args], {settings: NO_AUDIT, toolCalls: [{name: "set_goal_tasks", args: {tasks: [{id: "a", title: "First step"}]}}, COMPLETE], seed: withOpenGoal});
 		assert.equal(run.code, 0, run.stderr);
 		assert.equal(run.requests(), 2, `${mode}: the model is asked again after set_goal_tasks`);
-		assert.ok(run.stdout.includes("AFTER"), `${mode}: the reply is printed, got: ${run.stdout.slice(0, 300)}`);
 	});
 
-	// update_goal blocked/paused/ready tell the model to stop on purpose, so the run ends there. The test pins that.
-	for (const call of [{status: "blocked", reason: "Needs a key", attempted_actions: ["looked"]}, {status: "paused", reason: "Pausing"}, {continuation: {kind: "ready"}}]) test(`pi -p: update_goal ${JSON.stringify(call).slice(0, 30)} ends the run on purpose`, {timeout: 40000}, async (t) => {
+	// update_goal blocked and paused stop the run on purpose. The test pins that and the exit codes.
+	for (const [call, code] of [[{status: "blocked", reason: "Needs a key", attempted_actions: ["looked"]}, 3], [{status: "paused", reason: "Pausing"}, 4]] as const) test(`pi -p: update_goal ${call.status} ends the run with exit ${code}`, {timeout: 40000}, async (t) => {
 		const run = await runPi(t, ["-p"], {toolCalls: [{name: "update_goal", args: call}], seed: withOpenGoal});
-		assert.equal(run.code, 0, run.stderr);
+		assert.equal(run.code, code, run.stderr);
 		assert.equal(run.requests(), 1, "the tool result tells the model to stop");
 	});
 
-	// `/goal <topic>` drafts a goal. With no user to ask, the proposal confirms itself and the run waits for the draft to finish.
-	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: /goal drafts and creates a goal`, {timeout: 40000}, async (t) => {
-		const run = await runPi(t, [...args], {prompt: "/goal Say AFTER", toolCalls: [{name: "propose_goal_draft", args: {objective: "Say AFTER"}}]});
+	// `/goal <topic>` drafts a goal. With no user to ask, the proposal confirms itself and the run goes on with the goal.
+	for (const [mode, args] of MODES) test(`pi ${args.join(" ")}: /goal drafts, creates and finishes a goal`, {timeout: 40000}, async (t) => {
+		const run = await runPi(t, [...args], {prompt: "/goal Say AFTER", settings: NO_AUDIT, toolCalls: [{name: "propose_goal_draft", args: {objective: "Say AFTER"}}, COMPLETE]});
 		assert.equal(run.code, 0, run.stderr);
 		assert.ok(!run.stderr.includes("stale"), run.stderr);
-		assert.equal(run.requests(), 2, `${mode}: the draft turn ran and the model replied after the proposal`);
-		const goals = path.join(run.projectDir, ".pi", "goals");
-		assert.ok(readdirSync(goals).some((name) => name.startsWith("active_goal_")), `${mode}: the confirmed goal was saved`);
+		assert.equal(run.requests(), 2, `${mode}: the draft turn ran and the model finished the goal`);
+		assert.match(mode === "text" ? run.stdout : run.stderr, /Goal \S+: complete/);
 	});
 
 	// Hooks and sinks deliver in the background, and a one-shot run ends right after.
 	test("pi -p: hooks and sinks get the event before the process exits", {timeout: 40000}, async (t) => {
 		const settings = {hooks: {goal_created: "echo created > hook.txt"}, sinks: {jsonl: "events.jsonl"}};
 		const run = await runPi(t, ["-p"], {settings, toolCalls: [{name: "create_goal", args: {objective: "Say AFTER"}}]});
-		assert.equal(run.code, 0, run.stderr);
+		assert.equal(run.code, PAUSED, run.stderr);
 		assert.match(readFileSync(path.join(run.projectDir, "..", "agent", "events.jsonl"), "utf8"), /goal_created/);
 		assert.ok(existsSync(path.join(run.projectDir, "hook.txt")), "the hook ran");
 	});

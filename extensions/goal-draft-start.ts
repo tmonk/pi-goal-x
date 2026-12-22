@@ -46,10 +46,10 @@ function tweakDraftPrompt(topic: string, targetGoal: GoalRecord | undefined): st
 
 /**
  * `pi -p` exits as soon as the command returns, which would cut the draft turn off and leave the
- * extension holding a stale context. A one-shot run waits here until the draft turn has finished.
+ * extension holding a stale context. A one-shot run waits here until the turn has finished.
  * The message is sent without waiting, so first give the turn a moment to begin.
  */
-async function waitForDraftTurn(ctx: ExtensionContext): Promise<void> {
+export async function waitForTurn(ctx: ExtensionContext): Promise<void> {
 	if (!("waitForIdle" in ctx)) return;
 	for (let tick = 0; tick < 100 && ctx.isIdle(); tick++) await new Promise(resolve => setTimeout(resolve, 5));
 	await (ctx as ExtensionCommandContext).waitForIdle();
@@ -95,7 +95,7 @@ export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionCo
 	try {
 		await core.loadTools?.();
 		core.pi.sendUserMessage(prompt, { deliverAs: ctx.isIdle() ? "followUp" : "steer" });
-		if (!canContinueAfterTurn(ctx)) await waitForDraftTurn(ctx);
+		if (!canContinueAfterTurn(ctx)) await waitForTurn(ctx);
 	} catch (err) {
 		clearGoalDrafting(core, ctx);
 		ctx.ui.notify(t("Could not start {label}: {error}", { label: label.toLowerCase(), error: err instanceof Error ? err.message : String(err) }), "error");

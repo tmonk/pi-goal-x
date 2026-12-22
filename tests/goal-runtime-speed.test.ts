@@ -196,5 +196,6 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	// Raised again to 551,000 for the dashboard look settings (style, pill, bar, colours, markers): only their parser is read with
 	// the settings (it must run when the file is read); the code that draws with them loads with the widget.
 	// Raised to 552,000 so that shutdown can wait for hooks and sinks that are still sending.
-	assert.ok(bytes < 552_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 539 KiB)`);
+	// Raised to 554,000 for one-shot and RPC runs (specs/2026-12-22-agent-operators): a few call sites; goal-headless.ts itself loads only outside the terminal.
+	assert.ok(bytes < 554_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 541 KiB)`);
 });

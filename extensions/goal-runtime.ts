@@ -11,6 +11,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { GoalCheckpointDetailsV3, GoalRecord } from "./goal-record.ts";
 import { checkpointTriggerPrompt } from "./prompts/goal-prompts.ts";
+import { isOneShotRun } from "./goal-format.ts";
 import { POST_STOP_ALLOWED_TOOLS } from "./goal-startup.ts";
 import { networkErrorBackoffPlan, type NetworkErrorBackoffPlan, type NetworkErrorRecoveryPolicy } from "./network-error-backoff.ts";
 
@@ -98,6 +99,11 @@ export class GoalRuntime {
 			return;
 		}
 		this.continuationScheduledFor = goalId;
+		// `pi -p` exits once the run settles, before a timer can fire. A microtask is sent into the run that is settling.
+		if (delay === 0 && isOneShotRun(ctx)) {
+			queueMicrotask(() => { if (this.continuationScheduledFor === goalId) this.sendQueuedContinuation(ctx, goalId); });
+			return;
+		}
 		this.continuationTimer = setTimeout(() => this.sendQueuedContinuation(ctx, goalId), delay);
 		this.continuationTimer.unref?.();
 	}
