@@ -1,5 +1,6 @@
 import { t } from "./i18n/index.ts";
 import { truncateText } from "./goal-startup.ts";
+import type { GoalSummary } from "./goal-record.ts";
 
 interface GoalUsageLike {
 	tokensUsed: number;
@@ -86,4 +87,10 @@ export function footerStatus(goal: GoalDisplayRecordLike): string {
 	const usage = usageBits.length > 0 ? ` [${usageBits.join(" ")}]` : "";
 	const prefix = goal.sisyphus ? "goal✊" : "goal";
 	return `${prefix}: ${displayStatusLabel(goal)}${usage} - ${truncateText(goal.objective, 60)}`;
+}
+
+export function oneLineSummary(goal: GoalSummary | null): string {
+	if (!goal) return t("No goal is set.");
+	const tail = goal.usage.tokensUsed > 0 ? ` [${formatTokenValue(goal.usage.tokensUsed).split(" ")[0]}]` : "";
+	return `${displayStatusLabel(goal)}${tail} - ${truncateText(goal.objective)}`;
 }

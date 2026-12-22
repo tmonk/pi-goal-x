@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildGoalHistoryBlock, goalDetails, renderGoalResult } from "../extensions/goal-format.ts";
+import { buildGoalHistoryBlock, goalDetails } from "../extensions/goal-format.ts";
+import { renderGoalResult } from "../extensions/goal-render.ts";
 import { countOrderedSteps, sisyphusStepProgress } from "../extensions/goal-policy.ts";
 import { renderGoalWidgetLines } from "../extensions/widgets/goal-widget.ts";
 import { wrapTaskLine } from "../extensions/goal-task-confirmation.ts";
