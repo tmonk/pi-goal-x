@@ -7,11 +7,6 @@ export function needsRuntimeChecks(files) {
  return files.length === 0 || files.some(file => !/^(README\.md|CHANGELOG\.md|LICENSE|(?:docs|specs|assets)\/.*|pi-goal-x\.png)$/.test(file));
 }
 
-// The Pi Roam plugin shares extensions/ with the extension, so a change there can break it too.
-export function needsRoamTests(files) {
- return files===undefined || files.some(file => /^(src\/|extensions\/|tests\/roam\/|plugin\.json$|package\.json$|scripts\/(test-roam|ci-scope)\.mjs$|\.github\/)/.test(file));
-}
-
 // The walkthrough in the Pi CLI is the slow check. It runs on every push to main,
 // not on pull requests. A diff we cannot read runs it too.
 export function runsHeavyChecks(event, files) {
@@ -31,7 +26,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)) {
  const files=changedFiles(process.env.CI_BASE_SHA);
  const runtime=files===undefined || needsRuntimeChecks(files);
  const controls=runsHeavyChecks(process.env.GITHUB_EVENT_NAME,files);
- if(process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`runtime=${runtime}\ncontrols=${controls}\nroam=${needsRoamTests(files)}\n`);
+ if(process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`runtime=${runtime}\ncontrols=${controls}\n`);
  console.log(runtime?'Runtime checks required.':'Prose/assets only; runtime checks are unchanged.');
  if(runtime&&!controls) console.log('Pull request: the walkthrough runs on main.');
 }

@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {needsRuntimeChecks,needsRoamTests,runsHeavyChecks,changedFiles} from './ci-scope.mjs';
+import {needsRuntimeChecks,runsHeavyChecks,changedFiles} from './ci-scope.mjs';
 import {runChecks} from './ci-checks.mjs';
 import {affectedTests} from './affected-tests.mjs';
 
@@ -99,10 +99,4 @@ test('full-suite checks reject skipped tests and missing summaries',async()=>{
   assert.match(results[0].error,/skipped 2/);
   assert.match(results[1].error,/skip count/);
  }finally{rmSync(directory,{recursive:true,force:true});}
-});
-
-test('the Pi Roam tests run when the plugin or the code it shares changes', () => {
- assert.equal(needsRoamTests(['docs/pi-roam.md','tests/goal.test.ts']),false);
- for(const file of ['src/worker.ts','extensions/goal-record.ts','tests/roam/goal.test.ts','plugin.json','package.json','.github/workflows/ci.yml']) assert.equal(needsRoamTests([file]),true,file);
- assert.equal(needsRoamTests(undefined),true);
 });
