@@ -4,6 +4,7 @@ import { goalDetails, goalTextResult } from "./goal-format.ts";
 import { validateGoalAgentPause, validateGoalBlock } from "./goal-policy.ts";
 import { goalOracleState, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { nowIso } from "./goal-record.ts";
+import { agentPausedGoal, blockedGoal } from "./goal-transitions.ts";
 import type {
 	GoalDiskSync,
 	GoalFocusedGoalAccess,
@@ -68,13 +69,7 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		const result = core.goalService.apply(ctx, {
 			reconcile: false,
 			refreshFromDisk: true,
-			mutate: (g) => ({
-				...g,
-				status: "blocked" as const,
-				stopReason: "agent" as const,
-				pauseReason: reason,
-				updatedAt: nowIso(),
-			}),
+			mutate: (g) => blockedGoal(g, reason),
 			ledger: (written) => [{
 				type: "goal_blocked",
 				goalId: written.id,
@@ -217,15 +212,7 @@ export async function runGoalAgentPauseFlow(core: GoalUpdateFlowsCore, ctx: Exte
 	const result = core.goalService.apply(ctx, {
 		reconcile: false,
 		refreshFromDisk: true,
-		mutate: (g) => ({
-			...g,
-			status: "paused" as const,
-			autoContinue: false,
-			stopReason: "agent" as const,
-			pauseReason: trimmedReason,
-			pauseSuggestedAction: trimmedAction || undefined,
-			updatedAt: nowIso(),
-		}),
+		mutate: (g) => agentPausedGoal(g, trimmedReason, trimmedAction || undefined),
 		ledger: (written) => [{
 			type: "goal_paused" as const,
 			goalId: written.id,

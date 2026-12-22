@@ -5,6 +5,7 @@ import {auditorReportText, buildCompletionReport, buildTaskSummary, taskCompleti
 import { loadGoalSettings } from "./settings/resolve.ts";
 import type {GoalAuditorResult} from "./goal-auditor.ts";
 import {nowIso, type GoalRecord} from "./goal-record.ts";
+import {completedGoal} from "./goal-transitions.ts";
 import {latestEventsForGoal, latestSettledAuditorResultForGoal, goalRuntimeEvents, type GoalLedgerEvent} from "./goal-ledger.ts";
 import {mergeGoalPromptFromDisk} from "./storage/goal-files.ts";
 import {extractVerifyCommand, isVerifyCommandTrusted, runVerifyCommand, settingsVerify} from "./goal-verify-command.ts";
@@ -64,7 +65,7 @@ function commitCompletion(core: GoalCompletionCore, ctx: ExtensionContext, opts:
 	try {
 		result = core.goalService.apply(ctx, {
 			reconcile: false, focusToken: opts.focus,
-			mutate: current => ({...current, status: "complete", stopReason: "agent", updatedAt: nowIso()}),
+			mutate: completedGoal,
 			});
 	} catch (error) {result = {ok: false as const, message: error instanceof Error ? error.message : String(error)};}
 	if (!result.ok) return {
