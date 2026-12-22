@@ -14,6 +14,7 @@ All notable changes to pi-goal-x are documented here.
 - `pi -p` and `--mode json -p` now keep running until the goal stops, say how it ended and exit with a matching code. Before, `/goal-direct` created the goal and exited without doing any work.
 - Goal commands show their messages in `-p` and JSON runs.
 - In the terminal, "Clear goal?" starts on "Keep goal".
+- `/goal-resume` on a goal that another session is running now keeps its wait and the runs it has used. Resume again to drop the wait and renew.
 
 ## [0.39.6] — 2026-12-22
 

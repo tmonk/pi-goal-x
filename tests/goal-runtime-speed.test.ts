@@ -197,5 +197,7 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	// the settings (it must run when the file is read); the code that draws with them loads with the widget.
 	// Raised to 552,000 so that shutdown can wait for hooks and sinks that are still sending.
 	// Raised to 557,000 for the fixes to outside goal edits, torn ledger lines, provider errors in audits and stops during them.
-	assert.ok(bytes < 557_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 544 KiB)`);
+	// Raised to 559,000 so that a goal can move between pi and Pi Roam: taking one over keeps its wait, and a copy of
+	// another machine's folder reads that machine's own files.
+	assert.ok(bytes < 559_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 546 KiB)`);
 });

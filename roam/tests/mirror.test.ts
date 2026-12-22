@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+// @ts-ignore
+import * as built from "../dist/core.js";
+import { Machine } from "../src/machine.ts";
 import { Mirror } from "../src/mirror.ts";
 
 const put = async (root: string, path: string, text: string) => {
@@ -46,5 +49,36 @@ it("copies goal files both ways, and leaves a file the machine changed meanwhile
 	} finally {
 		await rm(machine, { recursive: true, force: true });
 		await rm(copy, { recursive: true, force: true });
+	}
+});
+
+const { isVerifyCommandTrusted, loadGoalSettings, trustVerifyCommand } = built as typeof import("../src/core.ts");
+
+it("reads a machine's own settings, trusted commands and goals root", async () => {
+	const root = await mkdtemp(join(tmpdir(), "machine-"));
+	const folder = join(root, "project");
+	const agent = join(root, "agent");
+	const before = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = agent;
+	try {
+		await put(agent, "pi-goal-x-settings.json", JSON.stringify({ maxAutonomousRuns: 7, goalsRoot: join(root, "elsewhere") }));
+		await put(root, "elsewhere/a.md", "one");
+		await mkdir(folder, { recursive: true });
+		const env = new NodeExecutionEnv({ cwd: folder });
+		const machine = await Machine.open(env, folder, join(root, "copy"), context);
+		await machine.pull(env, context);
+		assert.equal(loadGoalSettings(machine.dir).maxAutonomousRuns, 7);
+		assert.equal(await get(`${machine.dir}-goals`, "elsewhere/a.md"), "one");
+
+		// Trusted here counts for pi on the machine too, under the folder's own path.
+		trustVerifyCommand(machine.dir, "Verify command: `npm test`");
+		await put(`${machine.dir}-goals`, "elsewhere/a.md", "two");
+		assert.deepEqual(await machine.push(context), []);
+		assert.equal(await get(root, "elsewhere/a.md"), "two");
+		assert.equal(isVerifyCommandTrusted(folder, "npm test"), true);
+	} finally {
+		if (before === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = before;
+		for (const path of [root, join(root, "copy")]) await rm(path, { recursive: true, force: true });
 	}
 });

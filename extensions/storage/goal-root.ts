@@ -1,3 +1,4 @@
+import { otherMachines } from "../goal-startup.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -31,7 +32,8 @@ function configuredGoalRoot(ctx: GoalStorageContext): string {
 	const source = settings.provenance.get("goalsRoot")?.source;
 	const invalid = settings.diagnostics.find(d => d.settingPath === "goalsRoot" && source !== "environment" && (d.scope === "project" || source !== "project"));
 	if (invalid) throw new Error(`Invalid goalsRoot: ${invalid.message}`);
-	const configured = settings.value.goalsRoot;
+	const other = otherMachines.get(ctx.cwd);
+	const configured = other ? other.goalsRoot : settings.value.goalsRoot;
 	let root = path.resolve(ctx.cwd, ".pi/goals");
 	if (configured !== undefined) {
 		const expanded = configured === "~" ? os.homedir() : configured.startsWith("~/") ? path.join(os.homedir(), configured.slice(2)) : configured;

@@ -28,7 +28,7 @@ import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
-import { Mirror } from "./mirror.ts";
+import { Machine } from "./machine.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const {
@@ -87,7 +87,7 @@ function createSession() {
 	let sessionId = "";
 	let cwd = "";
 	/** The goal files of a session that works on another machine; undefined when it works on this one. */
-	let mirror: Mirror | undefined;
+	let machine: Machine | undefined;
 	/** Why the goal can't be read, after `ready` said no. */
 	let unready = NO_FOLDER;
 	/** The tool call under way, whose Stop also stops a verify command on another machine. */
@@ -178,9 +178,9 @@ function createSession() {
 
 	/** A verify command runs where the project is. */
 	const runVerify = async (cwd: string, command: string, timeoutMs?: number, signal?: AbortSignal) => {
-		if (!mirror) return runVerifyCommand(cwd, command, timeoutMs, signal);
+		if (!machine) return runVerifyCommand(cwd, command, timeoutMs, signal);
 		let tail = "";
-		const ran = await mirror.env.exec(command, { cwd: mirror.folder, timeout: (timeoutMs ?? 5 * 60_000) / 1000, onOutput: (text) => void (tail = (tail + text).slice(-2000)) }, calling ?? BACKGROUND_CONTEXT);
+		const ran = await machine.env.exec(command, { cwd: machine.folder, timeout: (timeoutMs ?? 5 * 60_000) / 1000, onOutput: (text) => void (tail = (tail + text).slice(-2000)) }, calling ?? BACKGROUND_CONTEXT);
 		const exitCode = ran.ok ? ran.value.exitCode : null;
 		const timedOut = !ran.ok && ran.error.code === "timeout";
 		return { ok: exitCode === 0, exitCode, timedOut, output: (ran.ok ? tail : `${tail}\n${ran.error.message}`).trim() };
@@ -250,13 +250,12 @@ function createSession() {
 		// The tests run everything a second time as if this computer were another machine.
 		if (env.id !== THIS_COMPUTER || process.env.PI_GOAL_X_TEST_COPY) {
 			const dir = join(tmpdir(), "pi-goal-x-machines", createHash("sha256").update(`${env.id}\n${location.folder}`).digest("hex").slice(0, 16));
-			if (mirror?.dir !== dir) mirror = new Mirror(env, location.folder, dir);
-			mirror.env = env;
-			await mirror.pull(context);
+			if (machine?.dir !== dir) machine = await Machine.open(env, location.folder, dir, context);
+			await machine.pull(env, context);
 			cwd = dir;
 			return true;
 		}
-		mirror = undefined;
+		machine = undefined;
 		cwd = location.folder;
 		return existsSync(cwd);
 	};
@@ -265,7 +264,7 @@ function createSession() {
 	const saved = async () => {
 		await writing;
 		// Also after a Stop, whose own context is already cancelled.
-		const kept = await mirror?.push(BACKGROUND_CONTEXT).catch((error: unknown) => {
+		const kept = await machine?.push(BACKGROUND_CONTEXT).catch((error: unknown) => {
 			reportError("pi-goal-x: writing the goal files to the session's machine", error, BACKGROUND_CONTEXT);
 			return ["(the machine could not be reached)"];
 		});

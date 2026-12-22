@@ -210,6 +210,20 @@ test("deadline expiration and another session cannot wake a sleeping goal", asyn
 	assert.match(h.core.state.goal?.pauseReason ?? "", /deadline/);
 });
 
+test("taking a waiting goal over keeps its wait and used runs; resuming one's own drops them", async t => {
+	const h = await fixture(t, 5);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin(); h.wait(); h.core.scheduler.settled(h.ctx);
+	const before = h.core.state.goal!.scheduler!;
+	const other = await fixture(t, 5, "other-owner", h.cwd);
+	other.core.scheduler.restore(other.ctx);
+	assert.equal(other.core.scheduler.resume(other.ctx), true);
+	const moved = other.core.state.goal!.scheduler!;
+	assert.deepEqual([moved.owner, moved.phase, moved.used, moved.wait], ["other-owner", "waiting", before.used, before.wait]);
+	assert.equal(other.core.scheduler.resume(other.ctx), true);
+	assert.deepEqual([other.core.state.goal!.scheduler!.wait, other.core.state.goal!.scheduler!.used], [undefined, 0]);
+});
+
 test("a later model turn invalidates a decision and user takeover cancels delivery", async t => {
 	const h = await fixture(t, 5);
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });

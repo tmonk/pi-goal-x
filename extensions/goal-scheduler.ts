@@ -188,7 +188,7 @@ export class GoalScheduler {
 		}));
 	}
 
-	/** Only explicit user resume resets spent allowance, including while already active/waiting. */
+	/** Only explicit user resume resets spent allowance. Taking a running goal over keeps its wait and runs used. */
 	resume(ctx: ExtensionContext): boolean {
 		this.idleStreak = 0;
 		invalidateGoalSettingsCache();
@@ -198,8 +198,12 @@ export class GoalScheduler {
 			this.core.runtime.clearContinuationState();
 			this.write(ctx, g => {
 				if (g.status === "complete" || budgetReached(g)) throw new Error("A completed or token-budget-limited goal cannot resume.");
-				return { ...g, status: "active", autoContinue: true, stopReason: undefined, pauseReason: undefined, pauseSuggestedAction: undefined,
-					scheduler: { ...newGoalScheduler(this.owner(ctx)), phase: "ready", decision: { kind: "ready", purpose: "kickoff" } } };
+				const me = this.owner(ctx), s = g.scheduler;
+				// "invalid" owns data that could not be read: that starts afresh.
+				const moved = g.status === "active" && s && s.owner !== me && s.owner !== "invalid" ? s : undefined;
+				const next: GoalSchedulerState = { ...newGoalScheduler(me), ...(moved && { used: moved.used, repairUsed: moved.repairUsed, idle: moved.idle }),
+					...(moved?.wait ? { phase: "waiting", wait: moved.wait, decision: { kind: "wait" } } : { phase: "ready", decision: { kind: "ready", purpose: "kickoff" } }) };
+				return { ...g, status: "active", autoContinue: true, stopReason: undefined, pauseReason: undefined, pauseSuggestedAction: undefined, scheduler: next };
 			});
 			this.core.interruption.resumed(ctx);
 			// A resume during host work waits for settlement; another model turn
