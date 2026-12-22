@@ -21,7 +21,7 @@ import * as built from "../dist/roam/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { goalPlugin } from "./plugin.ts";
 
-const { assistantTurnTokens, checkpointTriggerPrompt, createGoalCore, goalPrompt, loadGoalSettings, registerCoreTools, runGoalCompletionFlow } =
+const { assistantTurnTokens, checkpointTriggerPrompt, createGoalCore, goalPrompt, loadGoalSettings, registerCoreTools, registerTaskTools, runGoalCompletionFlow } =
 	built as typeof import("./core.ts");
 
 type Context = typeof BACKGROUND_CONTEXT;
@@ -119,6 +119,7 @@ function createSession() {
 
 	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never });
 	registerCoreTools(core, { runGoalCompletionFlow });
+	registerTaskTools(core);
 
 	/**
 	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has

@@ -4,6 +4,7 @@ export { AUDITOR_SYSTEM_PROMPT, buildGoalAuditorPrompt, parseAuditorDecision } f
 export { runGoalCompletionFlow } from "../extensions/goal-completion.ts";
 export { registerCoreTools } from "../extensions/goal-core-tools.ts";
 export { assistantTurnTokens } from "../extensions/goal-messages.ts";
+export { registerTaskTools } from "../extensions/goal-task-tools.ts";
 export { createGoalCore } from "../extensions/goal-state.ts";
 export { checkpointTriggerPrompt, goalPrompt } from "../extensions/prompts/goal-prompts.ts";
 export { loadGoalSettings } from "../extensions/settings/resolve.ts";
