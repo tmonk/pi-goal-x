@@ -16,13 +16,19 @@ import {
 	type Extension,
 	type HookApi,
 	type Message,
+	raiseAsAgents,
+	RequestSettled,
+	type ToolExecutionApi,
+	type ToolPark,
+	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 // Built by scripts/build-roam.mjs; it has no types of its own.
 // @ts-ignore
 import goalExtension from "../dist/roam/engine.js";
+import { DIALOGS } from "./contract.ts";
 import { fromPi, saidText, toPi } from "./host/messages.ts";
-import { createPiHost, type CustomEntry, type PiTool, type Sent } from "./host/pi.ts";
+import { createPiHost, type Ask, type CustomEntry, type PiTool, type Sent } from "./host/pi.ts";
 import { goalPlugin } from "./plugin.ts";
 
 type Context = typeof BACKGROUND_CONTEXT;
@@ -215,11 +221,32 @@ function createSession() {
 		replay: definition.name === "get_goal" ? ("safe" as const) : undefined,
 		// Offered to the model as a tool of its own, not only from code.
 		direct: true as const,
-		async execute(args: unknown, api: { conversationId: ConversationId; callId: string }, context: Context) {
+		async execute(args: unknown, api: ToolExecutionApi, context: Context) {
 			if (!main(api)) return { output: [{ type: "text" as const, text: "Goals belong to the session's main conversation." }], isError: true };
 			await ready(context);
-			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, host.context());
+			// A question that has no answer yet parks the call, and the extension's promise is left unsettled: once
+			// answered, the call runs again from the start and reads each answer from its request.
+			let park!: (park: ToolPark) => void;
+			const parked = new Promise<ToolPark>((resolve) => (park = resolve));
+			let asked = 0;
+			const ask: Ask = async (question, choices) => {
+				const type = DIALOGS[asked++];
+				if (!type) return undefined;
+				const invocation = withRequestInvocation({ conversationId: api.conversationId, callId: api.callId, taskId: api.taskId }, context);
+				const input = { question, ...(choices ? { choices } : {}) };
+				const receipt = await raiseAsAgents(type, { input, why: "The goal is waiting for you." }, invocation);
+				const settled = await api.readSignal(RequestSettled, receipt.request, context);
+				if (settled?.kind === "value") {
+					const { status, result } = settled.value;
+					return status === "resolved" ? (result as { text: string }).text : undefined;
+				}
+				if (receipt.status !== "open" && receipt.status !== "resolved") return undefined;
+				park({ kind: "sleep", signals: [RequestSettled.key(receipt.request)] });
+				return new Promise<never>(() => {});
+			};
+			const result = await Promise.race([definition.execute(api.callId, args, context.abortSignal, undefined, host.context(ask)), parked]);
 			await writing;
+			if ("kind" in result) return result;
 			return {
 				output: result.content as { type: "text"; text: string }[],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type RequestId, Request, RequestInbox, until } from "@earendil-works/pi-roam/v1";
+import { owner, TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID, type FauxResponseStep } from "@earendil-works/pi-roam/v1/worker";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -41,6 +41,29 @@ async function ask(words: string) {
 	}
 }
 
+/** The card the owner is asked to answer now: waits for it in their Inbox. */
+async function openRequest(): Promise<{ request: RequestId; question: string }> {
+	const client = await t.client(await owner(t, context), context);
+	return client.root(async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const watching = await inbox.revision.watch(ctx);
+		try {
+			for (;;) {
+				const revision = inbox.revision.value;
+				const [row] = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
+				if (row !== undefined) return { request: row.request, question: JSON.stringify(row) };
+				await until(inbox.revision, (now) => now !== revision, within("the card", ctx));
+			}
+		} finally {
+			await watching.stop();
+		}
+	}, context);
+}
+async function answer({ request }: { request: RequestId }, text: string) {
+	const client = await t.client(await owner(t, context), context);
+	await client.root(async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { text } }, ctx), context);
+}
+
 it("runs /goal-direct: the goal is created, continued, and the model can pause it", async () => {
 	script(say("Working."), call("update_goal", { status: "paused", reason: "Need a key." }));
 	await ask("/goal-direct Write a haiku.");
@@ -50,4 +73,14 @@ it("runs /goal-direct: the goal is created, continued, and the model can pause i
 	assert.equal(requests.length, 2);
 	const entries = await (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!.entries({ order: "ascending" }, 100, undefined, context);
 	assert.match(JSON.stringify(entries.items), /Goal paused by the agent: Need a key/);
+});
+
+it("shows a confirmation as a card, waits for the answer, and creates the goal once it is yes", async () => {
+	script(call("propose_goal_draft", { objective: "Write a haiku about rain.\n\nDone when the haiku is in the reply." }), say("Created."));
+	const asked = ask("/goal Write a haiku.");
+	const request = await openRequest();
+	console.log(request.question);
+	await answer(request, "Create");
+	await asked;
+	console.log(h.results().map((result) => `${result.tool} ${result.isError} ${result.text.slice(0, 300)}`).join("\n"), h.errors.map(String));
 });

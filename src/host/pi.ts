@@ -26,6 +26,8 @@ export type PiTool = {
 type Handler = (event: unknown, ctx: unknown) => unknown;
 type Command = { description?: string; handler(args: string, ctx: unknown): Promise<void> | void };
 
+export type Ask = (question: string, choices?: string[]) => Promise<string | undefined>;
+
 /** What the Roam side provides while it talks to the extension. */
 export type Wiring = {
 	cwd(): string;
@@ -102,13 +104,22 @@ export function createPiHost(session: { getSessionId(): string }, wiring: Wiring
 		custom: async () => undefined,
 	};
 
+	/** The dialogs of a context that can show them: `ask` resolves to the answer, or undefined when dismissed. */
+	const dialogs = (ask: Ask) => ({
+		...ui,
+		select: (title: string, choices: string[]) => ask(title, choices),
+		confirm: async (title: string, message?: string) => (await ask(message ? `${title}\n\n${message}` : title, ["Yes", "No"])) === "Yes",
+		input: (title: string) => ask(title),
+		editor: (title: string) => ask(title),
+	});
+
 	/** A context as pi hands it to a handler: new each time, over the session's one manager. */
-	const context = () => ({
+	const context = (ask?: Ask) => ({
 		cwd: wiring.cwd(),
 		// pi's RPC mode: a host that can ask, but draws nothing of the terminal's.
 		mode: "rpc",
 		hasUI: true,
-		ui,
+		ui: ask ? dialogs(ask) : ui,
 		sessionManager,
 		model: wiring.model(),
 		modelRegistry: { find: () => undefined, getAvailable: () => [] },

@@ -32,7 +32,7 @@ npm(plugin);
 // Type check the plugin against Pi Roam's own types. Shared files under extensions/ are left to `npm run check`,
 // which has Pi's types; here they are not installed.
 write(join(plugin, "tsconfig.json"), {
-	compilerOptions: { target: "es2024", module: "nodenext", strict: true, noEmit: true, allowImportingTsExtensions: true, skipLibCheck: true },
+	compilerOptions: { target: "es2024", module: "nodenext", strict: true, noEmit: true, jsx: "react-jsx", lib: ["es2024", "dom"], allowImportingTsExtensions: true, skipLibCheck: true },
 	include: ["src", "tests/roam"],
 });
 const tsc = spawnSync(join(root, "node_modules/.bin/tsc"), ["-p", "."], { cwd: plugin, encoding: "utf8" });
