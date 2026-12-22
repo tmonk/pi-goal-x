@@ -103,7 +103,7 @@ function appendLedgerLines(ctx: GoalLedgerContext, events: GoalLedgerEvent[]): G
 	extendLedgerCache(filePath, lines, events);
 	// Best-effort checkpoint maintenance: bounded cold starts depend on it, but
 	// the ledger append above is authoritative and never rolled back.
-	updateLedgerCheckpointAfterAppend(filePath, lines, events, ledgerCache.get(filePath));
+	updateLedgerCheckpointAfterAppend(filePath, lines, events, ledgerCache.get(filePath), () => readWholeLedger(filePath));
 	return { ok: true };
 }
 
@@ -179,6 +179,12 @@ function readGoalLedgerCold(filePath: string): GoalLedgerReadResult {
 	const result = {...parsed, revision: {}};
 	ledgerCache.set(filePath, { size: Buffer.byteLength(content, "utf8"), mtimeMs: 0, chars: content.length, ...result });
 	return result;
+}
+
+/** The ledger as it is on disk now, past any cache. */
+function readWholeLedger(filePath: string): { events: GoalLedgerEvent[]; size: number } {
+	const content = fs.readFileSync(filePath, "utf8");
+	return { events: parseLedgerLines(content).events, size: Buffer.byteLength(content, "utf8") };
 }
 
 /** Parse a JSONL ledger body into sanitized events + a malformed-line count. */

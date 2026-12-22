@@ -52,6 +52,7 @@
     "./tests/goal-layered-settings.test.ts",
     "./tests/goal-lazy-startup.test.ts",
     "./tests/goal-ledger-checkpoint.test.ts",
+    "./tests/goal-ledger-two-processes.test.ts",
     "./tests/goal-ledger.test.ts",
     "./tests/goal-leftover-state.test.ts",
     "./tests/goal-lifecycle-fuzz.test.ts",

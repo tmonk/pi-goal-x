@@ -108,6 +108,18 @@ export function buildCheckpointFromEvents(events: GoalLedgerEvent[], coveredByte
 	};
 }
 
+type ReadLedger = () => { events: GoalLedgerEvent[]; size: number };
+
+// A ledger of another size than the mirror has another pi process's events too.
+function saveCheckpoint(filePath: string, cp: LedgerCheckpoint, readAll: ReadLedger): void {
+	if (fs.statSync(filePath).size !== cp.coveredBytes) {
+		const full = readAll();
+		cp = buildCheckpointFromEvents(full.events, full.size);
+	}
+	checkpointCache.set(filePath, cp);
+	writeLedgerCheckpointAtomic(filePath, cp);
+}
+
 /**
  * Maintain the checkpoint after an in-process append (best-effort).
  *
@@ -121,15 +133,14 @@ export function updateLedgerCheckpointAfterAppend(
 	lines: string,
 	events: GoalLedgerEvent[],
 	warm: { events: GoalLedgerEvent[]; size: number } | undefined,
+	readAll: ReadLedger,
 ): void {
 	try {
 		let cp = checkpointCache.get(filePath);
 		if (cp === undefined) cp = readLedgerCheckpointFile(filePath);
 		if (!cp) {
 			if (!warm) return;
-			cp = buildCheckpointFromEvents(warm.events, warm.size);
-			checkpointCache.set(filePath, cp);
-			writeLedgerCheckpointAtomic(filePath, cp);
+			saveCheckpoint(filePath, buildCheckpointFromEvents(warm.events, warm.size), readAll);
 			return;
 		}
 		for (const event of events) { applyLedgerEvents(cp.acc, [event]); indexLedgerEvent(cp.runtimeIndex, event); }
@@ -144,7 +155,7 @@ export function updateLedgerCheckpointAfterAppend(
 		const last = lastCheckpointDiskWrite.get(filePath) ?? { appendsSinceWrite: 0, at: 0 };
 		const sinceWrite = cp.coveredEvents - last.appendsSinceWrite;
 		if (sinceWrite >= CHECKPOINT_WRITE_INTERVAL || Date.now() - last.at >= CHECKPOINT_WRITE_MIN_MS) {
-			writeLedgerCheckpointAtomic(filePath, cp);
+			saveCheckpoint(filePath, cp, readAll);
 		}
 	} catch {
 		// Best-effort only.
