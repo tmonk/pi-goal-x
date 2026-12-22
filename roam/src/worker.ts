@@ -11,10 +11,12 @@ import {
 	defineDoc,
 	defineExtension,
 	defineTask,
+	CompactionTask,
 	GenerationTask,
 	hook,
 	NodeExecutionEnv,
 	ROOT_CONVERSATION_ID,
+	ToolTask,
 	WorkerRuntime,
 	type ConversationId,
 	type Extension,
@@ -30,6 +32,7 @@ import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
 import { Machine } from "./machine.ts";
+import { runOracle } from "./oracle.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const {
@@ -43,7 +46,9 @@ const {
 	trustVerifyCommand,
 	onGoalLedgerEvents,
 	sendOutbound,
-	goalPrompt,
+	gateToolCall,
+	goalContextParts,
+	shouldArmPostCompactReminder,
 	loadGoalSettings,
 	registerCoreTools,
 	registerDraftingTools,
@@ -198,7 +203,7 @@ function createSession() {
 		return { ok: exitCode === 0, exitCode, timedOut, output: (ran.ok ? tail : `${tail}\n${ran.error.message}`).trim() };
 	};
 
-	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never, runVerify });
+	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never, runBlockerOracle: runOracle as never, runVerify });
 	registerCoreTools(core, { runGoalCompletionFlow });
 	registerTaskTools(core);
 	registerDraftingTools(core);
@@ -372,23 +377,38 @@ function createSession() {
 	};
 
 	const hooks = [
+		// The same calls pi refuses are refused here, and the work a call shows counts towards the goal's progress.
+		hook(ToolTask, {
+			beforeTool: async (call, api, context) => {
+				if (!main(api as never) || !(await ready(context))) return undefined;
+				const reason = gateToolCall(core as never, call.name, call.arguments, ctx() as never);
+				return reason === undefined ? undefined : { block: reason };
+			},
+		}),
+		hook(CompactionTask, {
+			beforeCompact: async (_compaction, api, context) => {
+				if (main(api as never) && (await ready(context)) && shouldArmPostCompactReminder(core.state.goal)) core.runtime.armPostCompactReminder();
+				return undefined;
+			},
+		}),
 		hook(GenerationTask, {
 			beforeRequest: async (request, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
 				const ran = running ? undefined : await typed(request.messages.at(-1) as never);
-				if (running) {
-					core.scheduler.turn(ctx() as never);
-					core.runtime.advanceTurn();
-					core.state.goalWorkToolCalledThisTurn = false;
-				} else begin();
+				if (running) core.scheduler.turn(ctx() as never);
+				else begin();
+				// As pi does at each turn: a stop belongs to the request it happened in.
+				core.runtime.advanceTurn();
+				core.state.goalWorkToolCalledThisTurn = false;
 				core.progress.begin();
 				if (ran) {
 					await saved();
 					return { messages: [...request.messages, { role: "user" as const, content: ran, timestamp: 0 }] };
 				}
-				const goal = active();
-				if (!goal) return undefined;
-				const text = goalPrompt(goal, loadGoalSettings(cwd));
+				// pi's own goal block, with its notes: an auditor's rejection, a stalled goal, what compaction dropped.
+				const parts = goalContextParts(core as never, ctx() as never);
+				if (!parts || parts.onlyIfSent) return undefined;
+				const text = [parts.state, parts.counters, parts.ephemeral].filter(Boolean).join("\n");
 				return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: 0 }] };
 			},
 			afterResponse: async (message, api, context) => {
@@ -438,9 +458,6 @@ function createSession() {
 			calling = context;
 			const dialogs = createDialogs(api, context);
 			const call = ctx({ api, context, harness: harness()! }, dialogs);
-			// As in pi: a run that only reads the goal did no work.
-			if (definition.name !== "get_goal") core.scheduler.noteTool();
-			if (!["get_goal", "update_goal", "update_goal_task"].includes(definition.name)) core.scheduler.recordWork();
 			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, call).catch((error: unknown) => {
 				if (!dialogs.parked()) throw error;
 				return undefined;

@@ -101,6 +101,62 @@ import type { GoalMutationOutcome } from "./goal-service.ts";
 import { t } from "./i18n/index.ts";
 import type { GoalCore } from "./goal-state.ts";
 
+/** Whether a tool call may run: the reason it may not, else undefined, and the work it shows is noted. pi and Pi Roam both use it. */
+export function gateToolCall(core: GoalEventsCore, toolName: string, input: unknown, ctx: ExtensionContext): string | undefined {
+	const stoppedGoalId = core.runtime.currentTurnStoppedGoalId();
+	if (core.scheduler.isDenied()) return `Stale goal dispatch; use ${commandHint("goal-resume", core.loadedCommands)}.`;
+	// Post-stop in-turn block: after update_goal / set_goal_tasks (or a user
+	// lifecycle command) fires in this turn, block all subsequent tool calls
+	// except read-only inspection.
+	if (stoppedGoalId !== null && core.runtime.isStaleCheckpointBlocked(toolName)) {
+		return `The goal was already stopped earlier in this turn (goalId=${stoppedGoalId}). ` +
+			`Do not call more tools; end the turn with a brief summary and yield to the user.`;
+	}
+	// Stale checkpoint guard: if the turn was triggered by a queued continuation
+	// for a goal that is no longer active/autoContinue, block work tools.
+	const checkpointGoalId = core.runtime.getCheckpointGoalId();
+	if (checkpointGoalId !== null && !core.isActionableContinuationGoal(checkpointGoalId) && core.runtime.isStaleCheckpointBlocked(toolName)) {
+		// Block the tool call with a stale-checkpoint message.
+		return `Cannot call ${toolName}: the goal checkpoint that triggered this turn is no longer active. ` +
+			`Goal ${checkpointGoalId} has been paused, cleared, or replaced. ` +
+			`End the turn with a brief summary and yield to the user.`;
+	}
+	// The goal tools stay advertised during a draft so the cached prompt does
+	// not change. Block them here instead, so nothing touches a goal before
+	// the user confirms the draft.
+	if (hasActiveDraft(core) && (FIVE_GOAL_TOOLS as readonly string[]).includes(toolName)) {
+		return commandInstructions("A goal draft is in progress. Finish it with propose_goal_draft, or ask the user to run /goal-cancel.", core.loadedCommands);
+	}
+	if (toolName !== "get_goal") core.scheduler.noteTool();
+	// Track Oracle work attempts; this does not authorize scheduling.
+	if (isMeaningfulProgressToolCall(toolName, input)) {
+		core.state.goalWorkToolCalledThisTurn = true;
+		// Goal mutations are measured by content changes at settlement. A
+		// ready declaration or an unchanged task update is only bookkeeping.
+		if (toolName !== "update_goal" && toolName !== "update_goal_task") core.scheduler.recordWork();
+		// Issue #26: record a meaningful work attempt against armed Oracle
+		// advice. get_goal / echo-only reads are excluded upstream by
+		// isMeaningfulProgressToolCall.
+		const focusedId = core.state.focusedGoalId;
+		if (focusedId && hasPendingOracleAdviceForFocusedGoal(focusedId)) {
+			const armed = consumeOracleFollowupMarker(focusedId);
+			if (armed) {
+				try {
+					core.goalService.appendEvents(ctx, [{
+						type: "oracle_followup_attempted",
+						goalId: armed.goalId,
+						fingerprint: armed.fingerprint,
+						adviceId: armed.adviceId,
+						firstToolName: toolName,
+						at: nowIso(),
+					}]);
+				} catch { /* best-effort ledger append */ }
+			}
+		}
+	}
+	return undefined;
+}
+
 /** Normalize checkpoints independently: deleting old markers shifts the cached prefix. */
 export function compactGoalCheckpointContext(
 	messages: readonly unknown[],
@@ -279,67 +335,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 
 	// #4 + C9 fix + Phase 5 C3: gate in-turn tool calls based on lifecycle state.
 	pi.on("tool_call", async (event, ctx) => {
-		const stoppedGoalId = core.runtime.currentTurnStoppedGoalId();
-		if (core.scheduler.isDenied()) return { block: true, reason: `Stale goal dispatch; use ${commandHint("goal-resume", core.loadedCommands)}.` };
-		// Post-stop in-turn block: after update_goal / set_goal_tasks (or a user
-		// lifecycle command) fires in this turn, block all subsequent tool calls
-		// except read-only inspection.
-		if (stoppedGoalId !== null && core.runtime.isStaleCheckpointBlocked(event.toolName)) {
-			return {
-				block: true,
-				reason: `The goal was already stopped earlier in this turn (goalId=${stoppedGoalId}). ` +
-					`Do not call more tools; end the turn with a brief summary and yield to the user.`,
-			};
-		}
-		// Stale checkpoint guard: if the turn was triggered by a queued continuation
-		// for a goal that is no longer active/autoContinue, block work tools.
-		const checkpointGoalId = core.runtime.getCheckpointGoalId();
-		if (checkpointGoalId !== null && !core.isActionableContinuationGoal(checkpointGoalId) && core.runtime.isStaleCheckpointBlocked(event.toolName)) {
-			// Block the tool call with a stale-checkpoint message.
-			return {
-				block: true,
-				reason: `Cannot call ${event.toolName}: the goal checkpoint that triggered this turn is no longer active. ` +
-					`Goal ${checkpointGoalId} has been paused, cleared, or replaced. ` +
-					`End the turn with a brief summary and yield to the user.`,
-			};
-		}
-		// The goal tools stay advertised during a draft so the cached prompt does
-		// not change. Block them here instead, so nothing touches a goal before
-		// the user confirms the draft.
-		if (hasActiveDraft(core) && (FIVE_GOAL_TOOLS as readonly string[]).includes(event.toolName)) {
-			return {
-				block: true,
-				reason: commandInstructions("A goal draft is in progress. Finish it with propose_goal_draft, or ask the user to run /goal-cancel.", core.loadedCommands),
-			};
-		}
-		if (event.toolName !== "get_goal") core.scheduler.noteTool();
-		// Track Oracle work attempts; this does not authorize scheduling.
-		if (isMeaningfulProgressToolCall(event.toolName, event.input)) {
-			core.state.goalWorkToolCalledThisTurn = true;
-			// Goal mutations are measured by content changes at settlement. A
-			// ready declaration or an unchanged task update is only bookkeeping.
-			if (event.toolName !== "update_goal" && event.toolName !== "update_goal_task") core.scheduler.recordWork();
-			// Issue #26: record a meaningful work attempt against armed Oracle
-			// advice. get_goal / echo-only reads are excluded upstream by
-			// isMeaningfulProgressToolCall.
-			const focusedId = core.state.focusedGoalId;
-			if (focusedId && hasPendingOracleAdviceForFocusedGoal(focusedId)) {
-				const armed = consumeOracleFollowupMarker(focusedId);
-				if (armed) {
-					try {
-						core.goalService.appendEvents(ctx, [{
-							type: "oracle_followup_attempted",
-							goalId: armed.goalId,
-							fingerprint: armed.fingerprint,
-							adviceId: armed.adviceId,
-							firstToolName: event.toolName,
-							at: nowIso(),
-						}]);
-					} catch { /* best-effort ledger append */ }
-				}
-			}
-		}
-		return;
+		const reason = gateToolCall(core, event.toolName, event.input, ctx);
+		return reason === undefined ? undefined : { block: true, reason };
 	});
 
 	pi.on("tool_execution_end", async (_event, ctx) => {
