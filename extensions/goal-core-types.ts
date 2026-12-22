@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
+import type { runBlockerOracle } from "./goal-oracle-run.ts";
 import type { GoalCommandId, GoalCommands } from "./goal-controls.ts";
 import type { GoalFocus } from "./goal-focus.ts";
 import type { GoalInterruption } from "./goal-interruption.ts";
@@ -97,8 +98,14 @@ export interface GoalAuditQueue {
 	auditMessages: GoalAuditMessages;
 }
 
+/** The child agents the host runs for the goal. pi's are wired in goal-engine.ts. */
+export interface GoalHostAgents {
+	runCompletionAuditor?: typeof runGoalCompletionAuditor;
+	runBlockerOracle?: typeof runBlockerOracle;
+}
+
 export interface GoalDependencies {
-	dependencies: { runCompletionAuditor?: typeof runGoalCompletionAuditor };
+	dependencies: GoalHostAgents;
 }
 
 // Slices of a service the core exposes.

@@ -10,7 +10,7 @@ import {createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager,
 const { default: goalExtension } = await import((await import("node:fs")).existsSync(new URL("../../extensions/goal-shell.ts", import.meta.url)) ? "../../extensions/goal-shell.ts" : "../../extensions/goal.ts");
 import {captureOne} from './capture-context.mjs';
 import {runGoalCompletionAuditor} from '../../extensions/goal-auditor.ts';
-import {runBlockerOracle} from '../../extensions/goal-oracle.ts';
+import {runBlockerOracle} from '../../extensions/goal-oracle-run.ts';
 
 const work=fs.mkdtempSync(path.join(os.tmpdir(),'goal-wire-check-'));
 // Exercise Responses caller compatibility resolution, not merely its converter.

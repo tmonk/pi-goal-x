@@ -19,9 +19,8 @@
 import { Type } from "typebox";
 import { createHash } from "node:crypto";
 
-import { defineTool, SessionManager, SettingsManager, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { assistantTurnTokens } from "./goal-messages.ts";
 import type { ResolvedGoalOracleSettings } from "./settings/schema.ts";
 import type { ArmedAdvice } from "./goal-oracle-marker.ts";
 import { type GoalRecord } from "./goal-record.ts";
@@ -85,9 +84,9 @@ export interface OracleConsultState {
 
 // ── structured advice + isolated session ────────────────────────────────────
 
-const ORACLE_SYSTEM_PROMPT = "You are a read-only blocker adviser. Inspect evidence and suggest concrete alternative paths. Never modify files or decide goal outcomes. Return advice through submit_goal_oracle_advice.";
+export const ORACLE_SYSTEM_PROMPT = "You are a read-only blocker adviser. Inspect evidence and suggest concrete alternative paths. Never modify files or decide goal outcomes. Return advice through submit_goal_oracle_advice.";
 
-const OracleAdviceSchema = Type.Object({
+export const OracleAdviceSchema = Type.Object({
 	diagnosis: Type.String({ maxLength: 2000 }),
 	alternatives: Type.Array(
 		Type.Object({
@@ -115,11 +114,11 @@ export type OracleAdvice = {
 	disposition: "actionable" | "needs_human" | "insufficient_context";
 };
 
-type OracleRunResult =
+export type OracleRunResult =
 	| { ok: true; advice: OracleAdvice; tokens: number }
 	| { ok: false; errorCode: "config" | "provider" | "aborted" | "invalid_output"; message: string; tokens?: number };
 
-function buildBlockerOraclePrompt(args: {
+export function buildBlockerOraclePrompt(args: {
 	goal: GoalRecord;
 	reason: string;
 	attemptedActions: string[];
@@ -145,7 +144,7 @@ function buildBlockerOraclePrompt(args: {
 }
 
 /** Validate untrusted submitted advice against the bounded schema semantics. */
-function validateAdvice(value: unknown): OracleAdvice | { error: string } {
+export function validateAdvice(value: unknown): OracleAdvice | { error: string } {
 	const raw = value as Record<string, unknown> | null;
 	if (!raw || typeof raw !== "object") return { error: "advice must be an object" };
 	if (typeof raw.diagnosis !== "string" || !raw.diagnosis.trim()) return { error: "diagnosis required" };
@@ -182,105 +181,6 @@ export function resolveOracleModel(
 	}
 	return { ok: true, model: found };
 }
-
-/**
- * Run ONE isolated read-only Oracle consultation. `createSession` is
- * injectable for tests (same seam as the completion auditor).
- */
-export async function runBlockerOracle(args: {
-	ctx: ExtensionContext;
-	goal: GoalRecord;
-	reason: string;
-	attemptedActions: string[];
-	settings: ResolvedGoalOracleSettings;
-	recentEvidence: string;
-	signal?: AbortSignal;
-	createSession?: (...args: unknown[]) => Promise<{ session: OracleSessionFactory }>;
-}): Promise<OracleRunResult> {
-	const model = resolveOracleModel(args.ctx, args.settings);
-	if (!model.ok) return { ok: false, errorCode: "config", message: model.message };
-
-	const submitted: { settled: boolean; advice?: OracleAdvice } = { settled: false };
-	const submitTool = defineTool({
-		name: "submit_goal_oracle_advice",
-		label: "Submit Oracle Advice",
-		description: "Submit your structured blocker advice. This is the ONLY way to return a result.",
-		promptSnippet: "Submit structured advice via submit_goal_oracle_advice.",
-		parameters: OracleAdviceSchema,
-		async execute(_toolCallId, params) {
-			const validated = validateAdvice(params);
-			if ("error" in validated) {
-				return { content: [{ type: "text", text: `Invalid advice: ${validated.error}` }], details: {} };
-			}
-			submitted.advice = validated;
-			submitted.settled = true;
-			return { content: [{ type: "text", text: "Advice recorded." }], details: {} };
-		},
-	});
-
-	let tokens = 0;
-	try {
-		// Loaded here, not at startup: the auditor code is only needed once something is consulted.
-		const { assistantError, childSessionResources, disposeChildSession, resolveAuditorSessionModelOptions } = await import("./goal-auditor.ts");
-		const createSession = args.createSession ?? (await import("@earendil-works/pi-coding-agent")).createAgentSession as unknown as (...sessionArgs: unknown[]) => Promise<{ session: OracleSessionFactory }>;
-		// Read-only tool profile: NO bash/write/edit is exposed to the Oracle.
-		const { session } = await createSession({
-			cwd: args.ctx.cwd,
-			model: model.model,
-			thinkingLevel: args.settings.thinkingLevel,
-			...resolveAuditorSessionModelOptions(args.ctx),
-			sessionManager: SessionManager.inMemory(args.ctx.cwd),
-			settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } }),
-			...await childSessionResources(args.ctx.cwd, args.settings.projectResources, ORACLE_SYSTEM_PROMPT),
-			tools: ["read", "grep", "find", "ls", "submit_goal_oracle_advice"],
-			customTools: [submitTool],
-		});
-
-		let providerError: string | undefined;
-		const unsubscribe = session.subscribe?.((event) => {
-			const raw = event as { type?: string; message?: unknown };
-			if (raw.type === "message_end") {
-				tokens += assistantTurnTokens(raw.message);
-				providerError = assistantError(raw.message, providerError);
-			}
-		});
-		const abort = () => session.abort();
-		args.signal?.addEventListener("abort", abort, { once: true });
-		try {
-			if (args.settings.projectResources) await session.bindExtensions?.({});
-			if (args.signal?.aborted) return { ok: false, errorCode: "aborted", message: "Oracle consultation aborted.", tokens };
-			await session.prompt(buildBlockerOraclePrompt({
-				goal: args.goal,
-				reason: args.reason,
-				attemptedActions: args.attemptedActions.slice(0, 8),
-				recentEvidence: args.recentEvidence,
-			}));
-		} finally {
-			args.signal?.removeEventListener("abort", abort);
-			unsubscribe?.();
-			await disposeChildSession(session);
-		}
-
-		if (args.signal?.aborted) return { ok: false, errorCode: "aborted", message: "Oracle consultation aborted.", tokens };
-		if (!submitted.settled || !submitted.advice) {
-			if (providerError) return { ok: false, errorCode: "provider", message: providerError, tokens };
-			return { ok: false, errorCode: "invalid_output", message: "Oracle returned no structured advice.", tokens };
-		}
-		return { ok: true, advice: submitted.advice, tokens };
-	} catch (error) {
-		if (args.signal?.aborted) return { ok: false, errorCode: "aborted", message: "Oracle consultation aborted.", tokens };
-		return { ok: false, errorCode: "provider", message: error instanceof Error ? error.message : String(error), tokens };
-	}
-}
-
-type OracleSessionFactory = {
-	prompt: (promptText: string) => Promise<void>;
-	abort: () => void;
-	dispose?: () => void;
-	extensionRunner?: { hasHandlers?: (event: string) => boolean; emit?: (event: never) => Promise<unknown> };
-	bindExtensions?: (bindings: Record<string, never>) => Promise<void>;
-	subscribe?: (listener: (event: unknown) => void) => () => void;
-};
 
 export { armOracleAdvice, consumeOracleFollowupMarker, hasPendingOracleAdviceForFocusedGoal } from "./goal-oracle-marker.ts";
 

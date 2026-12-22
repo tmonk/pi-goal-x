@@ -44,7 +44,11 @@ export function createGoalEngine(
 	}) as unknown as ExtensionAPI["on"];
 	standIn.registerTool = ((tool: { name: string; execute: Tool["execute"] }) => { tools.set(tool.name, tool); }) as unknown as ExtensionAPI["registerTool"];
 
-	const core = createGoalCore(standIn, dependencies);
+	// pi's child sessions. Each loads the first time it is asked for.
+	const core = createGoalCore(standIn, {
+		runCompletionAuditor: dependencies.runCompletionAuditor ?? (async args => (await import("./goal-auditor.ts")).runGoalCompletionAuditor(args)),
+		runBlockerOracle: async args => (await import("./goal-oracle-run.ts")).runBlockerOracle(args),
+	});
 	const problems = commandProblems(commands);
 	core.loadedCommands = problems.length ? undefined : commands;
 	core.controlWarnings = problems;

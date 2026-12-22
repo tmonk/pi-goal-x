@@ -15,9 +15,9 @@ import * as path from "node:path";
 import {
 	buildBlockerFingerprint,
 	resolveOracleModel,
-	runBlockerOracle,
 	type OracleAdvice,
 } from "../extensions/goal-oracle.ts";
+import { runBlockerOracle } from "../extensions/goal-oracle-run.ts";
 import { createGoal } from "../extensions/goal-record.ts";
 import { buildLedgerIndex } from "../extensions/goal-ledger-index.ts";
 import type { GoalLedgerEvent } from "../extensions/goal-ledger.ts";

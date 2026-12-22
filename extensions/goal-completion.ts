@@ -231,7 +231,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		if (previous?.verdict === "disapproved") warmContext = `${warmContext ?? ""}\nPrevious rejection (verify whether resolved): ${previous.report.slice(0, 600)}`;
 		let auditor: GoalAuditorResult;
 		try {
-			auditor = await (core.dependencies.runCompletionAuditor ?? (await import("./goal-auditor.ts")).runGoalCompletionAuditor)({ctx, goal: target, detailedSummary: detailedSummary(target), completionSummary: completionSummary?.trim() || undefined, settings, warmContext, signal: run.controller.signal, onProgress: progress => {
+			auditor = await core.dependencies.runCompletionAuditor!({ctx, goal: target, detailedSummary: detailedSummary(target), completionSummary: completionSummary?.trim() || undefined, settings, warmContext, signal: run.controller.signal, onProgress: progress => {
 				if (!current() || run.phase !== "running") return;
 				core.view.auditProgress = {...progress, elapsedMs: Date.now() - startedAt};
 				core.view.widgetRef.current?.invalidate();
