@@ -7,14 +7,15 @@ import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roa
 import { useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { useGoalCommands } from "./commands.tsx";
-import { type ActionAnswer, GoalRemote } from "./contract.ts";
+import { SettingsForm } from "./settings-form.tsx";
+import { type ActionAnswer, GoalRemote, type SettingField } from "./contract.ts";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */
-type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
+type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; form?: SettingField[]; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
 
 const TONE = {
 	running: "positive",
@@ -102,6 +103,7 @@ function Pane({ session }: { session: SessionId }) {
 	const [objective, setObjective] = useState("");
 	const [clearing, setClearing] = useState(false);
 	const [said, setSaid] = useState("");
+	const [configuring, setConfiguring] = useState(false);
 	if (hold.kind === "loading") return <Text>Loading…</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
@@ -129,6 +131,21 @@ function Pane({ session }: { session: SessionId }) {
 	};
 	const others = snapshot.openGoals.filter((item) => item.id !== goal?.id);
 	const stopped = goal && (goal.status.code === "paused" || goal.status.code === "blocked" || goal.status.code === "budget_limited");
+	const notices = (
+		<>
+			{said && <Text style={{ whiteSpace: "pre-wrap" }}>{said}</Text>}
+			<ErrorLine text={action.error} />
+		</>
+	);
+	if (configuring && snapshot.form) {
+		return (
+			<Stack gap="medium" style={{ overflowY: "auto", padding: 16 }}>
+				<Stack align="start">{button("Back to the goal", () => setConfiguring(false), "tertiary")}</Stack>
+				{notices}
+				<SettingsForm fields={snapshot.form} press={press} />
+			</Stack>
+		);
+	}
 	return (
 		<Stack gap="medium" style={{ overflowY: "auto", padding: 16 }}>
 			{drafting && (
@@ -227,8 +244,8 @@ function Pane({ session }: { session: SessionId }) {
 					))}
 				</Stack>
 			)}
-			{said && <Text style={{ whiteSpace: "pre-wrap" }}>{said}</Text>}
-			<ErrorLine text={action.error} />
+			{notices}
+			<Stack align="start">{button("Goal settings", () => (setSaid(""), setConfiguring(true)), "tertiary")}</Stack>
 		</Stack>
 	);
 }

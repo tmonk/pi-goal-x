@@ -17,3 +17,5 @@ Drafting from the Goal view: goals, Sisyphus goals and changes to a goal, confir
 Typed `/goal` commands work in the chat. Fixed: "Continue the draft" started a new draft instead.
 
 Shell hooks, sinks and your own module hear goal events. A module's decision hooks (such as `beforeComplete`) work.
+
+Goal settings in the Goal view, saved for this project or for all your projects.
