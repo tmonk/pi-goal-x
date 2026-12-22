@@ -7,13 +7,14 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 
 type Context = typeof BACKGROUND_CONTEXT;
 
-/** What the core reads in a project. Folders end with `/`. */
-const SHARED = [".pi/goals/", ".pi/goal-templates/", ".pi/pi-goal-x-settings.json"];
+/** What the core reads in a project and in the machine's agent folder. Folders end with `/`. */
+export const PROJECT_FILES = [".pi/goals/", ".pi/goal-templates/", ".pi/pi-goal-x-settings.json"];
+export const AGENT_FILES = ["pi-goal-x-settings.json", "pi-goal-x-trusted-verify.json", "goal-templates/"];
 /** Finished goals are written, never read back, and pile up. Locks belong to the computer that holds them. */
-const SKIPPED = new Set([".pi/goals/archived", ".pi/goals/.locks", ".pi/goals/.recovery-backup"]);
+const SKIPPED = new Set(["archived", ".locks", ".recovery-backup"]);
 
 /** pi's cache of the open goals. It is dropped after a change, so that pi reads the goal files again. */
-const POOL_CACHE = ".pi/.goals-pool-snapshot.json";
+export const PROJECT_CACHE = ".pi/.goals-pool-snapshot.json";
 
 /** A file as both sides last had it. `stamp` is the machine's size and time, to see a change there. */
 type Synced = { stamp: string; text: string };
@@ -26,18 +27,23 @@ export class Mirror {
 	env: ExecutionEnv;
 	readonly folder: string;
 	readonly dir: string;
+	private readonly shared: string[];
+	private readonly cache: string | undefined;
 
-	constructor(env: ExecutionEnv, folder: string, dir: string) {
+	/** `shared` and `cache` are paths under `folder`. */
+	constructor(env: ExecutionEnv, folder: string, dir: string, shared = PROJECT_FILES, cache: string | undefined = PROJECT_CACHE) {
 		this.env = env;
 		this.folder = folder;
 		this.dir = dir;
+		this.shared = shared;
+		this.cache = cache;
 	}
 
 	/** Brings over what changed on the machine. Throws when the machine can't be read. */
 	pull(context: Context): Promise<void> {
 		return this.inTurn(async () => {
 			const found = new Map<string, string>();
-			for (const path of SHARED) await this.list(path.replace(/\/$/, ""), path.endsWith("/"), found, context);
+			for (const path of this.shared) await this.list(path.replace(/\/$/, ""), path.endsWith("/"), found, context);
 			for (const [path, stamp] of found) {
 				if (this.synced.get(path)?.stamp === stamp) continue;
 				const text = await this.env.readTextFile(this.there(path), context);
@@ -60,7 +66,7 @@ export class Mirror {
 	push(context: Context): Promise<string[]> {
 		return this.inTurn(async () => {
 			const here = new Map<string, string>();
-			for (const path of SHARED) await this.read(path.replace(/\/$/, ""), here);
+			for (const path of this.shared) await this.read(path.replace(/\/$/, ""), here);
 			const kept: string[] = [];
 			const changed = [...new Set([...here.keys(), ...this.synced.keys()])].filter((path) => here.get(path) !== this.synced.get(path)?.text);
 			// New and changed files first, so a goal moved to the archive is never in neither place.
@@ -90,7 +96,7 @@ export class Mirror {
 				if (!renamed.ok) throw renamed.error;
 				this.synced.set(path, { stamp: (await this.stamp(path, context))!, text });
 			}
-			if (changed.length > kept.length) await this.env.remove(this.there(POOL_CACHE), { force: true }, context);
+			if (this.cache && changed.length > kept.length) await this.env.remove(this.there(this.cache), { force: true }, context);
 			return kept;
 		});
 	}
@@ -128,7 +134,7 @@ export class Mirror {
 		for (const entry of entries.value) {
 			const child = `${path}/${entry.name}`;
 			if (entry.kind === "file") found.set(child, `${entry.size}:${entry.mtimeMs}`);
-			else if (entry.kind === "directory" && !SKIPPED.has(child)) await this.list(child, true, found, context);
+			else if (entry.kind === "directory" && !SKIPPED.has(entry.name)) await this.list(child, true, found, context);
 		}
 	}
 
@@ -144,7 +150,7 @@ export class Mirror {
 			const child = `${path}/${entry.name}`;
 			// Finished goals are only written here, so they are copied over too. Locks are not.
 			if (entry.isFile()) here.set(child, await readFile(join(this.dir, child), "utf8"));
-			else if (entry.isDirectory() && child !== ".pi/goals/.locks") await this.read(child, here);
+			else if (entry.isDirectory() && entry.name !== ".locks") await this.read(child, here);
 		}
 	}
 

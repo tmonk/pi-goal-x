@@ -35,7 +35,7 @@ function readFolder(folder: string, into: Map<string, GoalTemplate>): void {
 /** Every template, by name. Project templates are read last, so they win. */
 export function listTemplates(cwd: string, env: NodeJS.ProcessEnv = process.env): Map<string, GoalTemplate> {
 	const found = new Map<string, GoalTemplate>();
-	readFolder(path.join(resolveAgentDir(env), "goal-templates"), found);
+	readFolder(path.join(resolveAgentDir(env, undefined, cwd), "goal-templates"), found);
 	readFolder(path.join(cwd, ".pi", "goal-templates"), found);
 	return found;
 }

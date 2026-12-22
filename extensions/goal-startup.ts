@@ -204,8 +204,13 @@ export function asBool(value: unknown): boolean | undefined {
 export const PI_GOAL_SETTINGS_FILE_ENV = "PI_GOAL_SETTINGS_FILE";
 const PI_GOAL_GLOBAL_SETTINGS_FILE_ENV = "PI_GOAL_GLOBAL_SETTINGS_FILE";
 
+/** Pi Roam's copies of folders on other machines: what each stands for, and where that machine's own files are. */
+export const otherMachines = new Map<string, { folder: string; agentDir: string; goalsRoot?: string }>();
+
 /** Resolve the pi agent dir honoring PI_CODING_AGENT_DIR (absolute or ~-relative to homeDir). */
-export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir()): string {
+export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir(), cwd = ""): string {
+	const other = otherMachines.get(cwd);
+	if (other) return other.agentDir;
 	const override = asNonEmptyString(env.PI_CODING_AGENT_DIR);
 	if (override) {
 		return path.isAbsolute(override) ? path.normalize(override) : path.resolve(homeDir, override);
@@ -217,12 +222,12 @@ export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env, homeDir: s
  * Global settings path: PI_GOAL_GLOBAL_SETTINGS_FILE if set (absolute or
  * relative to homeDir), else <agentDir>/pi-goal-x-settings.json.
  */
-export function goalGlobalSettingsPath(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir()): string {
-	const override = asNonEmptyString(env[PI_GOAL_GLOBAL_SETTINGS_FILE_ENV]);
+export function goalGlobalSettingsPath(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir(), cwd = ""): string {
+	const override = otherMachines.has(cwd) ? undefined : asNonEmptyString(env[PI_GOAL_GLOBAL_SETTINGS_FILE_ENV]);
 	if (override) {
 		return path.isAbsolute(override) ? path.normalize(override) : path.resolve(homeDir, override);
 	}
-	return path.join(resolveAgentDir(env, homeDir), "pi-goal-x-settings.json");
+	return path.join(resolveAgentDir(env, homeDir, cwd), "pi-goal-x-settings.json");
 }
 
 /**
@@ -308,7 +313,7 @@ export interface StartupSettings {
 }
 
 export function startupSettings(cwd: string, env: NodeJS.ProcessEnv = process.env): StartupSettings {
-	const global = readRawLayer(goalGlobalSettingsPath(env));
+	const global = readRawLayer(goalGlobalSettingsPath(env, undefined, cwd));
 	const project = readRawLayer(goalSettingsPath(cwd, env));
 	const layerCommands = (raw: Record<string, unknown>) => "commands" in raw ? parseCommandsLayer(raw.commands, () => {}) : undefined;
 	const globalCommands = layerCommands(global);

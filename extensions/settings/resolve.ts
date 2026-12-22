@@ -36,7 +36,7 @@ const resolutionEnvKeys = ["PI_GOAL_ROOT", "PI_GOAL_LOCALE", "PI_GOAL_DISABLE_TA
 const resolvedSettingsCache: Array<{global: SettingsLayerRead; project: SettingsLayerRead; environment: Array<string | undefined>; snapshot: SettingsSnapshot}> = [];
 
 function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): SettingsSnapshot {
-	const globalPath = goalGlobalSettingsPath(env);
+	const globalPath = goalGlobalSettingsPath(env, undefined, cwd);
 	const projectPath = goalSettingsPath(cwd, env);
 	const global = readSettingsLayer(globalPath, "global");
 	const project = readSettingsLayer(projectPath, "project");

@@ -11,4 +11,5 @@ export { buildGoalRpcSnapshot, runAction as runGoalAction } from "../../extensio
 export { createGoalCore } from "../../extensions/goal-state.ts";
 export { goalPrompt } from "../../extensions/prompts/goal-prompts.ts";
 export { loadGoalSettings } from "../../extensions/settings/resolve.ts";
-export { runVerifyCommand } from "../../extensions/goal-verify-command.ts";
+export { isVerifyCommandTrusted, runVerifyCommand, trustVerifyCommand } from "../../extensions/goal-verify-command.ts";
+export { otherMachines } from "../../extensions/goal-startup.ts";
