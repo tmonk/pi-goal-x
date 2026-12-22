@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { goalActivityEvents, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { GOAL_COMMANDS } from "./goal-controls.ts";
-import { changeGoalSetting } from "./goal-settings-menu.ts";
+import { changeGoalSetting } from "./settings/rows.ts";
 import { progressSpec } from "./goal-task-tools.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";

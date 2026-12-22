@@ -214,3 +214,15 @@ it("drafts a goal from the page and creates it once confirmed on the card", { ti
 	await answerCard("1. Confirm — create this goal now (Recommended)");
 	await until_(async () => /Write a haiku about snow/.test(await goalFile()));
 });
+
+it("changes a setting from the page", { timeout: 30_000 }, async () => {
+	const session = await sessionWith(["Hello."]);
+	await send(session, "Hello.");
+	const act = (name: string, params: Record<string, unknown>) => asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name, params }, ctx));
+	await act("settings.set", { scope: "project", path: ["maxIdleTurns"], value: 7 });
+	assert.match(await readFile(join(folder, ".pi/pi-goal-x-settings.json"), "utf8"), /"maxIdleTurns": 7/);
+	await act("settings.unset", { scope: "project", path: ["maxIdleTurns"] });
+	assert.doesNotMatch(await readFile(join(folder, ".pi/pi-goal-x-settings.json"), "utf8"), /maxIdleTurns/);
+	const refused = (await act("settings.set", { scope: "project", path: ["maxIdleTurns"], value: "many" })) as { error?: string };
+	assert.ok(refused.error);
+});

@@ -42,3 +42,20 @@ export const GoalRemote = goalPlugin.remote("goal", {
 
 /** What `action` answers: what went wrong, if anything, and what the command said. */
 export type ActionAnswer = { readonly error?: string; readonly notices: string[] };
+
+/** One row of the settings form. `paths` are what it writes in a settings file: two for a provider and a model. */
+export type SettingField = {
+	key: string;
+	label: string;
+	section: string;
+	kind: "boolean" | "number" | "choice" | "model" | "verify";
+	paths: string[][];
+	value: string;
+	/** Which files set it. */
+	set: { project: boolean; global: boolean };
+	choices?: string[];
+	help?: string;
+	/** An environment variable that overrides it, so it can't be changed here. */
+	env?: string;
+	trusted?: boolean;
+};

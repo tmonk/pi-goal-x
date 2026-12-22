@@ -29,7 +29,7 @@ What works today:
 
 Shell hooks, sinks and your own module work from the same global settings file as in pi. An edited module is read again after Pi Roam restarts, and `dashboard` has no effect here. For a session on another machine, its shell hooks run there; its sinks and module are not used.
 
-Not there yet: the settings screen.
+Goal settings, in the Goal view, change the project's or your own settings file, the same ones pi's `/goal-settings` changes.
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
 

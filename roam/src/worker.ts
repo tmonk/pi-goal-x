@@ -28,6 +28,7 @@ import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
+import { settingsFields } from "./settings.ts";
 import { Machine } from "./machine.ts";
 import { goalPlugin } from "./plugin.ts";
 
@@ -39,6 +40,7 @@ const {
 	createGoalCore,
 	goalCommandInvoker,
 	goalStorageContext,
+	trustVerifyCommand,
 	onGoalLedgerEvents,
 	sendOutbound,
 	goalPrompt,
@@ -469,7 +471,7 @@ function createSession() {
 		const shown = buildGoalRpcSnapshot(core as never, ctx() as never);
 		const kept = !shown.goal && !draft ? (savedDraft(ctx() as never, "goal") ?? savedDraft(ctx() as never, "sisyphus")) : undefined;
 		const unfinished = kept && { mode: kept.mode, topic: kept.originalTopic };
-		return JSON.parse(JSON.stringify({ ...shown, drafting, unfinished })) as JsonValue;
+		return JSON.parse(JSON.stringify({ ...shown, drafting, unfinished, form: settingsFields(cwd) })) as JsonValue;
 	};
 
 	/** A control pressed on the page. */
@@ -477,6 +479,12 @@ function createSession() {
 		const notices: string[] = [];
 		if (!(await ready(context))) return { error: unready, notices };
 		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };
+		if (name === "trust") {
+			trustVerifyCommand(cwd, undefined, (text) => void notices.push(text));
+			await saved();
+			changed();
+			return { notices };
+		}
 		// The page asked the person already.
 		const result = await press(name, params);
 		notices.push(...result.notices);
