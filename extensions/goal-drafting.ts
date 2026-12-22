@@ -1,4 +1,6 @@
+import { unlinkSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { goalStoragePath } from "./storage/goal-root.ts";
 import type { GoalDraftingFocus } from "./prompts/goal-draft-prompts.ts";
 import { nowIso } from "./goal-record.ts";
 import type { GoalDiskSync, GoalFocusedGoalAccess, HostSlice } from "./goal-core-types.ts";
@@ -11,8 +13,8 @@ const DRAFT_ENTRY_VERSION = 1;
 
 /**
  * Branch-local durable draft session, persisted through custom session entries
- * so an unconfirmed draft survives compaction and tree navigation. It is never
- * a project goal file or ledger event.
+ * so an unconfirmed draft survives compaction and tree navigation. A copy is
+ * kept in the project (storage/goal-draft-store.ts). It is never a goal file or ledger event.
  */
 interface GoalDraftSession {
 	version: 1;
@@ -76,7 +78,8 @@ export function clearGoalDrafting(core: DraftRecorder & object, ctx: ExtensionCo
 	activeDrafts.delete(core);
 	// Tombstone the durable entry: the last entry wins on rehydration.
 	draftSessionEntry(core, sessionOf(existing, nowIso()));
-	void ctx;
+	// The project copy goes too.
+	try { unlinkSync(goalStoragePath(ctx, `.pi/goals/drafts/draft-${existing.startedAt.replace(/\D/g, "")}.json`)); } catch {}
 }
 
 /**

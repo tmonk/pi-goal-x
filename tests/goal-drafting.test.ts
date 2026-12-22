@@ -7,6 +7,7 @@
  */
 
 import { createExtensionHarness } from "./support/extension-harness.ts";
+import * as fs from "node:fs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -1422,5 +1423,28 @@ test("a draft hides the unfocused reminder", async () => {
 		assert.match(await goalContext(h), /\[PI GOAL ON HOLD\]/, "the reminder is set aside during the draft");
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test("an unfinished draft is kept in the project and another session can continue it", async () => {
+	const cwd = tempDir("pi-goal-saved-draft-");
+	const drafts = path.join(cwd, ".pi", "goals", "drafts");
+	try {
+		const first = createHarness(cwd, { hasUI: true });
+		await first.sessionStart();
+		await first.commands.get("goal")!.handler("Carry me over", first.ctx);
+		assert.equal(fs.readdirSync(drafts).length, 1);
+
+		const second = createHarness(cwd, { hasUI: true });
+		await second.sessionStart();
+		second.selectResult("Continue it");
+		await second.commands.get("goal")!.handler("", second.ctx);
+		assert.equal((second.entries().filter((e: any) => e.customType === DRAFT_ENTRY).at(-1) as any).data.seed, "Carry me over");
+		assert.equal(fs.readdirSync(drafts).length, 1, "the same draft, not a copy");
+
+		await second.commands.get("goal-cancel")!.handler("", second.ctx);
+		assert.deepEqual(fs.readdirSync(drafts), []);
+	} finally {
+		removeDir(cwd);
 	}
 });

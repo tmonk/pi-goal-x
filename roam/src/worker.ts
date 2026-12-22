@@ -44,6 +44,7 @@ const {
 	registerDraftingTools,
 	registerTaskTools,
 	rehydrateDraft,
+	savedDraft,
 	runGoalAction,
 	runGoalCompletionFlow,
 	runVerifyCommand,
@@ -407,7 +408,10 @@ function createSession() {
 		if (!is) return null;
 		const draft = activeDraft(core);
 		const drafting = draft && { mode: draft.mode, topic: draft.originalTopic };
-		return JSON.parse(JSON.stringify({ ...buildGoalRpcSnapshot(core as never, ctx() as never), drafting })) as JsonValue;
+		const shown = buildGoalRpcSnapshot(core as never, ctx() as never);
+		const kept = !shown.goal && !draft ? (savedDraft(ctx() as never, "goal") ?? savedDraft(ctx() as never, "sisyphus")) : undefined;
+		const unfinished = kept && { mode: kept.mode, topic: kept.originalTopic };
+		return JSON.parse(JSON.stringify({ ...shown, drafting, unfinished })) as JsonValue;
 	};
 
 	/** A control pressed on the page. */

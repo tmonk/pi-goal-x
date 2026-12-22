@@ -20,6 +20,7 @@ import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings, effectiveSettingsReport } from "./settings/resolve.ts";
 import { invalidateGoalPoolCache, readActiveGoalPool, refreshActiveGoalPool } from "./storage/goal-files.ts";
 import { nowIso, type GoalMode, type GoalRecord } from "./goal-record.ts";
+import { savedDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, hasActiveDraft } from "./goal-drafting.ts";
 import { startGoalDrafting } from "./goal-draft-start.ts";
 import { formatCheckpointHealthReport, readSessionCheckpointHealth } from "./goal-session-health.ts";
@@ -469,7 +470,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			return;
 		}
 		const trimmed = replacement.trim();
-		if (!trimmed) {
+		if (!trimmed && !savedDraft(ctx, "tweak", currentGoal.id)) {
 			ctx.ui.notify(t("Describe the requested change: {command} <change>, for example remove the token budget", { command: uiCommandHint("goal-tweak", core.loadedCommands) }), "info");
 			return;
 		}

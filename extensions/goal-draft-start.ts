@@ -5,6 +5,7 @@ import { goalDraftingPrompt } from "./prompts/goal-draft-prompts.ts";
 import { formatGoalBudget } from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { nowIso, type GoalRecord } from "./goal-record.ts";
+import { keepDraft, savedDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type DraftRecorder, type GoalDraftMode } from "./goal-drafting.ts";
 import type { GoalClockReset, GoalDiskSync, GoalFocusedGoalAccess, GoalLoadedCommands, GoalModalAccess, GoalToolLoader, HostSlice } from "./goal-core-types.ts";
 import { t } from "./i18n/index.ts";
@@ -27,6 +28,16 @@ async function awaitDraftChoice(core: GoalModalAccess, ctx: ExtensionContext, la
 		if (!selected || selected === choices[0]!) return "resume";
 		if (selected === choices[2]) return "cancel";
 		return "replace";
+	} finally {
+		core.state.exitModal();
+	}
+}
+
+async function continueSavedDraft(core: GoalModalAccess, ctx: ExtensionContext, topic: string): Promise<boolean> {
+	const choices = [t("Continue it"), t("Start a new one")];
+	core.state.enterModal();
+	try {
+		return await ctx.ui.select(t("Unfinished draft: {topic}", { topic: topic.slice(0, 60) }), choices) === choices[0];
 	} finally {
 		core.state.exitModal();
 	}
@@ -56,7 +67,7 @@ export async function waitForTurn(ctx: ExtensionContext): Promise<void> {
 }
 
 export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionContext, mode: GoalDraftMode, topic: string, targetGoal?: GoalRecord, template?: string): Promise<void> {
-	const trimmed = topic.trim();
+	let trimmed = topic.trim();
 	const label = mode === "sisyphus" ? t("Sisyphus draft") : mode === "tweak" ? t("Goal tweak draft") : t("Goal draft");
 	// A second draft must never silently discard the first.
 	if (activeDraft(core)) {
@@ -79,10 +90,16 @@ export async function startGoalDrafting(core: GoalDraftingCore, ctx: ExtensionCo
 	// only the fallback when the goal has no per-goal value. Confirming a
 	// tweak must never silently re-enable or disable the auditor the user
 	// chose when the goal was created.
-	const auditorEnabled = mode === "tweak"
+	// Asked for no topic while the project keeps an unfinished draft, from this pi or another: offer it.
+	const saved = trimmed ? undefined : savedDraft(ctx, mode, targetGoal?.id);
+	const carried = saved && ctx.hasUI && await continueSavedDraft(core, ctx, saved.originalTopic) ? saved : undefined;
+	if (carried) trimmed = carried.originalTopic;
+	const auditorEnabled = carried ? carried.auditorEnabled : mode === "tweak"
 		? !(targetGoal?.skipAuditor ?? loadGoalSettings(ctx.cwd).disabled)
 		: !loadGoalSettings(ctx.cwd).disabled;
-	setActiveDraft(core, { mode, originalTopic: trimmed, targetGoalId: targetGoal?.id, startedAt: nowIso(), auditorEnabled });
+	const draft = { mode, originalTopic: trimmed, targetGoalId: targetGoal?.id, startedAt: carried?.startedAt ?? nowIso(), auditorEnabled };
+	setActiveDraft(core, draft);
+	keepDraft(ctx, draft);
 	core.clearContinuationState();
 	core.clearActiveAccounting();
 	ctx.ui.notify(trimmed

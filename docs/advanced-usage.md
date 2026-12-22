@@ -88,6 +88,8 @@ Audits have no limit by default. To stop a runaway audit, set `auditorTimeoutMin
 
 `draftStyle` controls how `/goal` and `/sisyphus` begin. `"ask"` (the default) lets the agent ask questions first. `"propose"` makes it draft at once and list its guesses on an `Assumptions:` line, which you can correct before confirming. Set it in a settings file.
 
+An unfinished draft is kept in `.pi/goals/drafts/`. Run `/goal` or `/sisyphus` with no topic to continue it from another session.
+
 ## Background producer integration
 
 Budget-controlled producers emit a scheduler signal instead of starting their own model turn:

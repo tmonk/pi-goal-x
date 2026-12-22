@@ -14,4 +14,5 @@ export { loadGoalSettings } from "../../extensions/settings/resolve.ts";
 export { isVerifyCommandTrusted, runVerifyCommand, trustVerifyCommand } from "../../extensions/goal-verify-command.ts";
 export { otherMachines } from "../../extensions/goal-startup.ts";
 export { activeDraft, rehydrateDraft } from "../../extensions/goal-drafting.ts";
+export { savedDraft } from "../../extensions/storage/goal-draft-store.ts";
 export { registerDraftingTools } from "../../extensions/goal-drafting-tools.ts";
