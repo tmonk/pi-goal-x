@@ -237,6 +237,19 @@ it("drafts a goal from the page and creates it once confirmed on the card", { ti
 	await until_(async () => /Write a haiku about snow/.test(await goalFile()));
 });
 
+it("closes the question card of a cancelled draft", { timeout: 60_000 }, async () => {
+	const session = await sessionWith(["Hello.", callAnswer("propose_goal_draft", { objective: "Write a haiku about snow." }), "Spare.", "Spare."]);
+	await send(session, "Hello.");
+	const press = (params: Record<string, unknown>) => asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "command", params }, ctx));
+	const cards = () => asOwner(async (ctx) => (await (await ctx.get(RequestInbox, {})).count({}, ctx)));
+	await press({ id: "goal", args: "a haiku about snow" });
+	await answerCard("Enabled — require independent approval");
+	await new Promise((done) => setTimeout(done, 1500));
+	await until_(async () => (await cards()) === 1);
+	await press({ id: "goal-cancel" });
+	await until_(async () => (await cards()) === 0);
+});
+
 it("changes a setting from the page", { timeout: 30_000 }, async () => {
 	const session = await sessionWith(["Hello."]);
 	await send(session, "Hello.");

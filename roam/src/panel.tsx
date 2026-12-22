@@ -110,10 +110,12 @@ function Pane({ session }: { session: SessionId }) {
 	const snapshot = hold.held.data.snapshot as Shown | null;
 	if (!snapshot) return <Text>Goals need a session that works in a folder.</Text>;
 	const send = hold.held.can.send;
-	const press = (name: string, params?: Record<string, unknown>) =>
+	// Presses that belong together go in one run: a second run while one is going is dropped.
+	const press = (name: string, ...all: (Record<string, unknown> | undefined)[]) =>
 		action.run(async (ctx) => {
-			const answer = (await send!.action({ name, params }, ctx)) as ActionAnswer;
-			setSaid([answer.error, ...answer.notices].filter(Boolean).join("\n"));
+			const answers: ActionAnswer[] = [];
+			for (const params of all.length ? all : [undefined]) answers.push((await send!.action({ name, params }, ctx)) as ActionAnswer);
+			setSaid(answers.flatMap((answer) => [answer.error, ...answer.notices]).filter(Boolean).join("\n"));
 		});
 	const button = (label: string, run: () => void, hierarchy: "primary" | "secondary" | "tertiary" = "secondary", semantic: "neutral" | "negative" = "neutral") => (
 		<Button density="compact" disabled={!send} hierarchy={hierarchy} pending={action.pending} semantic={semantic} onClick={run}>

@@ -151,6 +151,7 @@ export class GoalLifecycle {
 		const { session } = this.deps;
 		if (!session.goal || session.goal.status !== "active") return;
 		session.goal = { ...session.goal, autoContinue: false, pauseReason: undefined, pauseSuggestedAction: undefined };
+		session.activeAudit?.cancel("Audit stopped: the goal was paused.");
 		this.stop("paused", "user", ctx);
 		ctx.ui.notify(t("Goal paused."), "info");
 	}

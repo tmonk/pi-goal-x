@@ -445,6 +445,38 @@ test("an approved completion audit cannot complete or archive a goal after unfoc
 	}
 });
 
+test("pausing a goal stops its running audit", async () => {
+	const fixture = createFixture({}, { autoSelectSingleGoal: false });
+	let auditSignal: AbortSignal | undefined;
+	let auditStarted!: () => void;
+	const started = new Promise<void>((resolve) => { auditStarted = resolve; });
+	const harness = createHarness({
+		cwd: fixture.cwd,
+		idle: false,
+		runCompletionAuditor: (args: { signal?: AbortSignal }) => new Promise((resolve) => {
+			auditSignal = args.signal;
+			auditStarted();
+			args.signal?.addEventListener("abort", () => resolve({ approved: false, disapproved: true, output: "", error: "Auditor aborted." }));
+		}),
+		sessionEntries: [{ type: "custom", customType: "pi-goal-focus", data: goalFocusDetails(fixture.goal.id, "created") }],
+	});
+	try {
+		await harness.handlers.get("session_start")?.({ reason: "startup" }, harness.ctx);
+		const completion = harness.tools.get("update_goal").execute("complete-1", { status: "complete" }, undefined, undefined, harness.ctx);
+		await started;
+		await harness.commands.get("goal-pause")!.handler("", harness.ctx);
+		assert.equal(auditSignal?.aborted, true);
+		await completion;
+		const ledger = readFileSync(path.join(fixture.cwd, ".pi", "goals", "goal_events.jsonl"), "utf8");
+		const results = ledger.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.type === "audit_result");
+		assert.equal(results.length, 1);
+		assert.match(results[0].report, /paused/);
+		assert.equal(readdirSync(path.join(fixture.cwd, ".pi", "goals", "archived")).length, 0);
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test("an async task-list confirmation cannot mutate the goal after unfocus", async () => {
 	const fixture = createFixture();
 	const originalGoalFile = readFileSync(fixture.activePath);

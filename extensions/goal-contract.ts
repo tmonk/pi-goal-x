@@ -34,7 +34,7 @@ export function extractVerificationContract(objective: string): { objective: str
 		}
 	}
 
-	// A verify command written elsewhere ("... Verify command: `npm test`", inline or on its own line) joins the contract, so it still runs.
+	// A verify command outside the contract line joins it, so it still runs.
 	const command = /verify command:\s*`[^`\n]+`/i.exec(objective)?.[0];
 	if (command && !/verify command:\s*`[^`\n]+`/i.test(contract ?? "")) contract = contract ? `${contract} ${command}` : command;
 	return {
