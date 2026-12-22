@@ -4,6 +4,8 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+## [0.39.5] — 2026-12-22
+
 ### Fixed
 
 - With two pi sessions in one project, the event ledger's checkpoint could skip the other session's events for good, so later sessions did not see them.
