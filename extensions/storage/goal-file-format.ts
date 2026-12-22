@@ -92,13 +92,13 @@ function extractObjectiveFromBody(body: string): string | undefined {
 	const lines = body.replace(/^\s+/, "").split(/\r?\n/);
 	const start = lines.findIndex((line) => line.trim() === "# Goal Prompt");
 	if (start < 0) return body.trim() || undefined;
-	let end = lines.length;
-	for (let i = start + 1; i < lines.length; i++) {
-		if (lines[i]?.trim() === "## Progress") {
-			end = i;
-			break;
-		}
-	}
+	// The objective may have its own "## Progress" heading, so look from the end for the block pi-goal-x writes.
+	const headings = lines.flatMap((line, i) => (i > start && line.trim() === "## Progress" ? [i] : []));
+	const written = [...headings].reverse().find(i => {
+		const block = lines.slice(i + 1, i + 5).filter(line => line.trim());
+		return !!block[0]?.startsWith("- Status:") && !!block[1]?.startsWith("- Auto-continue:");
+	});
+	const end = written ?? headings[0] ?? lines.length;
 	return lines.slice(start + 1, end).join("\n").trim() || undefined;
 }
 
