@@ -466,6 +466,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
 				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event: Object.freeze(structuredClone(event)) }); } catch { /* The bus is best effort. */ } }
+				// A wait that times out changes the goal with no turn to report it after.
+				queueMicrotask(() => { try { core.headless?.report(ctx); } catch (error) { if (!isStaleExtensionContextError(error)) throw error; } });
 				const now = loadGoalSettings(at.cwd);
 				if (now.module || now.hooks || now.sinks) outbound(events);
 			});

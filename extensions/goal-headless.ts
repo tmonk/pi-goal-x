@@ -8,6 +8,7 @@
  *   Entries are never sent to the model.
  */
 import { writeSync } from "node:fs";
+import { stripVTControlCharacters } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { GoalRecord } from "./goal-record.ts";
 import { waitForTurn } from "./goal-draft-start.ts";
@@ -31,7 +32,9 @@ function runState(goal: GoalRecord): GoalRunState {
 }
 
 /** Real stdout for a `-p` run: Pi points `process.stdout` at stderr there. JSON keeps stdout for its events. */
-function print(ctx: ExtensionContext, text: string): void {
+function print(ctx: ExtensionContext, message: string): void {
+	// The status panel is drawn for a screen: drop its colours and padding.
+	const text = stripVTControlCharacters(message).replace(/[ \t]+$/gm, "");
 	try {
 		if (ctx.mode === "print") { writeSync(1, `${text}\n`); return; }
 	} catch { /* a full or closed pipe: fall back to stderr */ }
@@ -41,7 +44,9 @@ function print(ctx: ExtensionContext, text: string): void {
 export function createGoalHeadless(pi: Pick<ExtensionAPI, "appendEntry">, current: () => GoalRecord | null) {
 	/** The last goal seen. It outlives archiving, which takes a finished goal out of focus. */
 	let last: GoalRunState | undefined;
-	let worked = false;
+	/** The goal as this run found it. One that is left as it was does not decide the exit code. */
+	const found = current();
+	let turned = false;
 	let sent = "";
 
 	const see = (): void => {
@@ -49,14 +54,15 @@ export function createGoalHeadless(pi: Pick<ExtensionAPI, "appendEntry">, curren
 		if (goal) last = runState(goal);
 		else if (last && last.status !== "complete") last = { v: 1, goalId: last.goalId, status: "none", next: "none" };
 	};
-	/** A turn ran, so how the goal ends decides the exit code. */
+	/** A turn ran, or a command tried to start one. */
 	const ran = (): void => {
+		turned = true;
 		see();
-		if (last?.status === "active") worked = true;
 	};
-	/** Call only when nothing is running, so `next: "none"` really means the run is over. */
+	/** Says nothing while a turn is running, so `next: "none"` means the run is over. */
 	const report = (ctx: ExtensionContext): void => {
 		see();
+		if (!ctx.isIdle()) return;
 		if (ctx.mode === "print" || !last) return;
 		const key = JSON.stringify(last);
 		if (key === sent) return;
@@ -83,7 +89,8 @@ export function createGoalHeadless(pi: Pick<ExtensionAPI, "appendEntry">, curren
 		finish(ctx: ExtensionContext): void {
 			if (canContinueAfterTurn(ctx)) return;
 			see();
-			if (!worked || !last || last.status === "none") return;
+			if (!turned || !last || last.status === "none") return;
+			if (last.status !== "active" && found?.id === last.goalId && found.status === last.status) return;
 			const how = last.status === "active" ? (last.next === "wait" ? "waiting" : "still active") : last.status.replace("_", " ");
 			print(ctx, `Goal ${last.goalId}: ${how}${last.reason ? `. ${last.reason}` : ""}`);
 			process.exitCode = EXIT_CODES[last.status];

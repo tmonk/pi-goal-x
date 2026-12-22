@@ -132,6 +132,12 @@ describe("real pi: print and json modes", {concurrency: 4}, () => {
 		assert.match(run.stdout, /paused\. The agent made no tool call/);
 	});
 
+	test("pi -p: a token budget used up in the first turn exits 5", {timeout: 40000}, async (t) => {
+		const run = await runPi(t, ["-p"], {prompt: "/goal Say AFTER", settings: NO_AUDIT, toolCalls: [{name: "propose_goal_draft", args: {objective: "Say AFTER", token_budget: 1}}]});
+		assert.equal(run.code, 5, run.stderr);
+		assert.match(run.stdout, /Goal \S+: budget limited/);
+	});
+
 	test("pi -p: goal commands print their result", {timeout: 40000}, async (t) => {
 		const status = await runPi(t, ["-p"], {prompt: "/goal-status"});
 		assert.equal(status.code, 0, status.stderr);

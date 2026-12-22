@@ -1,3 +1,4 @@
 - Checked first: `pi -p "/goal-direct …"` made no model request and exited 0.
 - First version treated every "print" context as one-shot and broke 14 SDK end-to-end tests ("Agent is already processing"). Fixed with the process title check.
 - Engine byte bound raised from 552,000 to 554,000.
+- Live test with a real model found two bugs, both fixed: a budget used up in the first turn exited 0, and a timed-out wait over RPC sent no final state. Also stopped `/goal-unfocus` reporting mid-turn, and made `/goal-status` print plain text.

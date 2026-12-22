@@ -10,7 +10,8 @@ test("the run state is recorded once per change, and says whether another turn i
 	const entries: unknown[] = [];
 	let goal: GoalRecord | null = createGoal({ objective: "Ship it", autoContinue: true, sisyphus: false });
 	const headless = createGoalHeadless({ appendEntry: (_type, data) => { entries.push(data); } }, () => goal);
-	const ctx = { mode: "rpc" } as never;
+	let idle = true;
+	const ctx = { mode: "rpc", isIdle: () => idle } as never;
 	const scheduler = (phase: string) => ({ ...goal!.scheduler!, phase }) as GoalRecord["scheduler"];
 
 	goal = { ...goal, scheduler: { version: 1, owner: "s", generation: "g", used: 0, phase: "ready", repairUsed: false } as GoalRecord["scheduler"] };
@@ -21,6 +22,10 @@ test("the run state is recorded once per change, and says whether another turn i
 	goal = { ...goal, status: "blocked", pauseReason: "no key", scheduler: scheduler("idle") };
 	headless.report(ctx);
 	goal = null;
+	idle = false;
+	headless.report(ctx); // unfocused while a turn runs: the run is not over yet
+	assert.equal(entries.length, 3);
+	idle = true;
 	headless.report(ctx);
 
 	const id = (entries[0] as { goalId: string }).goalId;
