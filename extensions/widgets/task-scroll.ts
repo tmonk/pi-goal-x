@@ -34,29 +34,32 @@ export function scrollBy(key: ScrollKey, offset: number, length: number, rows: n
 export class TaskScroll {
 	compactOffset = 0;
 	expandedOffset = 0;
-	private lastGoalId: string | undefined;
-	private lastLatestCompletedAt: string | undefined;
+	/** Rows of the expanded window when the terminal is too short for the width's default. */
+	expandedRows: number | undefined;
+	private lastAnchor: string | undefined;
 
 	/**
-	 * Re-anchor rule: when the goal changes or a new task completes (the latest
-	 * completedAt moves), reset both viewports to the anchored defaults so the
-	 * most recently completed work stays visible. Between such events the
+	 * Re-anchor rule: when the goal, the current task or the latest completion
+	 * changes, or a window changes size, reset both viewports to the anchored
+	 * defaults so the current task stays visible. Between such events the
 	 * user's manual scroll position is kept.
 	 */
 	reanchor(model: GoalDashboardModel | null, width: number, dash: GoalDashboardSettings = {}): void {
 		const tree = model?.taskTree ?? [];
 		const latestIndex = latestCompletedNodeIndex(tree);
 		const latestAt = latestIndex >= 0 ? tree[latestIndex]!.completedAt : undefined;
-		if (model?.goalId === this.lastGoalId && latestAt === this.lastLatestCompletedAt) return;
-		this.lastGoalId = model?.goalId;
-		this.lastLatestCompletedAt = latestAt;
+		const compactRows = compactRowBudget(width, dash.maxTaskRows, model?.currentTask?.depth);
+		const expandedRows = this.expandedRows ?? expandedTaskViewportRows(width);
+		const anchor = [model?.goalId, model?.currentTask?.id, latestAt, compactRows, expandedRows].join("|");
+		if (anchor === this.lastAnchor) return;
+		this.lastAnchor = anchor;
 		if (!model || tree.length === 0) {
 			this.compactOffset = 0;
 			this.expandedOffset = 0;
 			return;
 		}
-		this.compactOffset = anchoredScrollOffset(compactTaskList(tree, dash.hideCompleted), compactRowBudget(width, dash.maxTaskRows));
-		this.expandedOffset = anchoredScrollOffset(tree, expandedTaskViewportRows(width));
+		this.compactOffset = anchoredScrollOffset(compactTaskList(tree, dash.hideCompleted), compactRows);
+		this.expandedOffset = anchoredScrollOffset(tree, expandedRows);
 	}
 
 	/**
@@ -65,7 +68,7 @@ export class TaskScroll {
 	 */
 	scrollCompact(key: ScrollKey, model: GoalDashboardModel | null, width: number, dash: GoalDashboardSettings = {}): boolean {
 		const list = compactTaskList(model?.taskTree ?? [], dash.hideCompleted);
-		const rows = compactRowBudget(width, dash.maxTaskRows);
+		const rows = compactRowBudget(width, dash.maxTaskRows, model?.currentTask?.depth);
 		if (list.length <= rows) return false;
 		this.compactOffset = scrollBy(key, this.compactOffset, list.length, rows);
 		return true;
@@ -79,7 +82,7 @@ export class TaskScroll {
 	scrollExpanded(key: ScrollKey, model: GoalDashboardModel | null, width: number): "ignored" | "held" | "scrolled" {
 		const list = model?.taskTree ?? [];
 		if (list.length === 0) return "ignored";
-		const rows = expandedTaskViewportRows(width);
+		const rows = this.expandedRows ?? expandedTaskViewportRows(width);
 		if (maxScrollOffset(list.length, rows) <= 0) return "held";
 		this.expandedOffset = scrollBy(key, this.expandedOffset, list.length, rows);
 		return "scrolled";

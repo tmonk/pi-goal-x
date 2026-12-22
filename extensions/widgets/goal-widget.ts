@@ -16,6 +16,7 @@ import { deriveGoalDashboardModel, type GoalDashboardModel } from "./goal-dashbo
 import { expandedTaskViewportRows } from "./task-viewport.ts";
 import {
 	clampLinesToWidth,
+	fitExpandedDashboard,
 	renderAuditResultCard,
 	renderAuditorDashboard,
 	renderCompactDashboard,
@@ -141,7 +142,7 @@ export function renderAuditResultCardView(
 	return clampLinesToWidth(renderAuditResultCard(deriveAuditResultCard(view.verdict, view.report), theme, width), width);
 }
 
-export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Theme, width: number, options: { dashboard?: GoalDashboardSettings; /** Your own dashboard (see goal-user-module.ts); nothing back means the built-in one. */ customDashboard?: ((model: GoalDashboardModel, context: GoalDashboardContext) => string[] | undefined | null) | undefined; commands?: GoalCommands; openGoalCount?: number; auditorProgress?: AuditorWidgetProgress | null; disableTasks?: boolean; stalled?: boolean; ledgerEvents?: GoalLedgerEvent[]; expanded?: boolean; model?: GoalDashboardModel | null; compactScrollOffset?: number; expandedScrollOffset?: number; expandedTaskRows?: number; keybindings?: GoalDashboardKeybindings; auditorKey?: GoalKeybinding; interruptAuditKey?: GoalKeybinding; /** Terminal-height bound (see boundWidgetRenderLines); undefined = unbounded. */ terminalRows?: number } = {}): string[] {
+export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Theme, width: number, options: { dashboard?: GoalDashboardSettings; /** Your own dashboard (see goal-user-module.ts); nothing back means the built-in one. */ customDashboard?: ((model: GoalDashboardModel, context: GoalDashboardContext) => string[] | undefined | null) | undefined; commands?: GoalCommands; openGoalCount?: number; auditorProgress?: AuditorWidgetProgress | null; disableTasks?: boolean; stalled?: boolean; ledgerEvents?: GoalLedgerEvent[]; expanded?: boolean; model?: GoalDashboardModel | null; compactScrollOffset?: number; expandedScrollOffset?: number; expandedTaskRows?: number; expandedBrief?: boolean; keybindings?: GoalDashboardKeybindings; auditorKey?: GoalKeybinding; interruptAuditKey?: GoalKeybinding; /** Terminal-height bound (see boundWidgetRenderLines); undefined = unbounded. */ terminalRows?: number } = {}): string[] {
 	// When auditor progress is active, show the structured audit dashboard
 	// instead of the normal goal widget (§15.3).
 	if (options.auditorProgress) {
@@ -176,10 +177,10 @@ export function renderGoalWidgetLines(goal: GoalWidgetRecord | null, theme: Them
 	}
 	const dashboard = options.dashboard;
 	const lines = options.expanded
-		? renderExpandedDashboard(model, theme, safeWidth, { scrollOffset: options.expandedScrollOffset, rows: options.expandedTaskRows, keybindings: options.keybindings, dashboard })
+		? renderExpandedDashboard(model, theme, safeWidth, { scrollOffset: options.expandedScrollOffset, rows: options.expandedTaskRows, brief: options.expandedBrief, commands: options.commands, keybindings: options.keybindings, dashboard })
 		: dashboard?.mode === "line"
 			? renderLineDashboard(model, theme, safeWidth)
-			: renderCompactDashboard(model, theme, safeWidth, { scrollOffset: options.compactScrollOffset, keybindings: options.keybindings, auditorKey: options.auditorKey, dashboard });
+			: renderCompactDashboard(model, theme, safeWidth, { scrollOffset: options.compactScrollOffset, keybindings: options.keybindings, auditorKey: options.auditorKey, commands: options.commands, dashboard });
 	return boundWidgetRenderLines(clampLinesToWidth(lines, width), options.terminalRows);
 }
 
@@ -198,6 +199,7 @@ export class GoalWidgetComponent implements Component {
 
 	private lastRenderWidth = 100;
 	private scroll = new TaskScroll();
+	private expandedBrief = false;
 	// The first render of each regime commits the rendered height; see
 	// applyStableHeightBound.
 	private stableHeightState = newStableHeightState();
@@ -270,7 +272,8 @@ export class GoalWidgetComponent implements Component {
 			model,
 			compactScrollOffset: this.scroll.compactOffset,
 			expandedScrollOffset: this.scroll.expandedOffset,
-			expandedTaskRows: expandedTaskViewportRows(this.lastRenderWidth),
+			expandedTaskRows: this.scroll.expandedRows ?? expandedTaskViewportRows(this.lastRenderWidth),
+			expandedBrief: this.expandedBrief,
 			keybindings: settings.keybindings?.dashboard,
 			auditorKey: settings.keybindings?.toggleAuditor,
 			commands: settings.commands,
@@ -311,8 +314,21 @@ export class GoalWidgetComponent implements Component {
 		}) : null;
 		const quiet = quietDelay(settings.schedule?.quietHours, new Date());
 		if (model && quiet > 0) model.scheduling = [...model.scheduling, t("Quiet hours until {time}", { time: new Date(Date.now() + quiet).toTimeString().slice(0, 5) })];
+		this.fitExpanded(model, settings);
 		this.scroll.reanchor(model, this.lastRenderWidth, settings.dashboard);
 		return model;
+	}
+
+	/** Size the expanded view to the terminal, so it is not cut off at the bottom. */
+	private fitExpanded(model: GoalDashboardModel | null, settings: GoalSettings): void {
+		const terminalRows = (this.tui as unknown as { terminal?: { rows?: number } }).terminal?.rows;
+		this.scroll.expandedRows = undefined;
+		this.expandedBrief = false;
+		if (!model || !terminalRows || !this.getExpanded()) return;
+		const reserve = measureDockReserve(this.tui, this, this.lastRenderWidth) ?? WIDGET_HEIGHT_RESERVE;
+		const fitted = fitExpandedDashboard(model, this.theme, this.lastRenderWidth, { dashboard: settings.dashboard, commands: settings.commands, keybindings: settings.keybindings?.dashboard }, terminalRows - reserve);
+		this.scroll.expandedRows = fitted.rows;
+		this.expandedBrief = fitted.brief;
 	}
 
 	/**

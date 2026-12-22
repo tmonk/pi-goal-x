@@ -12,6 +12,8 @@
 interface ScrollNode {
 	status: string;
 	completedAt?: string;
+	depth?: number;
+	isCurrent?: boolean;
 }
 
 /**
@@ -48,15 +50,17 @@ export function clampScrollOffset(offset: number, totalRows: number, rows: numbe
 }
 
 /**
- * Default viewport offset, bottom-anchored to the most recently completed
- * task: the anchor is the LAST visible row, so the view shows the recent
- * completions (and whatever follows them in plan order) instead of the
- * earliest tasks. With no completed (or timestamped) tasks the viewport
- * starts at the top.
+ * Default viewport offset. The current task sits in the middle, so the view
+ * shows what was just done and what comes next. Without a current task the
+ * most recently completed one is the LAST visible row, and with neither the
+ * viewport starts at the top.
  */
 export function anchoredScrollOffset(nodes: readonly ScrollNode[], rows: number): number {
+	if (rows <= 0) return 0;
+	const current = nodes.findIndex((node) => node.isCurrent);
+	if (current >= 0) return clampScrollOffset(current - Math.floor((rows - 1) / 2), nodes.length, rows);
 	const anchor = latestCompletedNodeIndex(nodes);
-	if (anchor < 0 || rows <= 0) return 0;
+	if (anchor < 0) return 0;
 	return clampScrollOffset(anchor - (rows - 1), nodes.length, rows);
 }
 
@@ -72,14 +76,24 @@ export function compactTaskViewportRows(width: number): number {
 	return 2;
 }
 
-/** The nodes the compact list shows: top-level tasks, minus finished ones when `hideCompleted` (the current task stays). */
+/**
+ * The nodes the compact list shows: top-level tasks, plus the path down to the
+ * current subtask so it appears where it belongs. `hideCompleted` drops
+ * finished top-level tasks (the current task stays).
+ */
 export function compactTaskList<N extends { depth: number; isCurrent: boolean; status: string }>(nodes: readonly N[], hideCompleted?: boolean): N[] {
-	return nodes.filter((node) => node.depth === 0 && !(hideCompleted && !node.isCurrent && (node.status === "complete" || node.status === "skipped")));
+	// Walk up from the current task to collect its ancestors.
+	const path = new Set<N>();
+	const current = nodes.findIndex((node) => node.isCurrent);
+	for (let i = current, depth = nodes[current]?.depth ?? 0; i >= 0 && depth >= 0; i--) {
+		if (nodes[i]!.depth === depth) { path.add(nodes[i]!); depth--; }
+	}
+	return nodes.filter((node) => path.has(node) || (node.depth === 0 && !(hideCompleted && (node.status === "complete" || node.status === "skipped"))));
 }
 
-/** Rows the compact list may use: the user's `maxTaskRows`, else the width-based budget. */
-export function compactRowBudget(width: number, maxTaskRows?: number): number {
-	return maxTaskRows ?? compactTaskViewportRows(width);
+/** Rows the compact list may use: the user's `maxTaskRows`, else the width-based budget plus the rows that lead down to a current subtask. */
+export function compactRowBudget(width: number, maxTaskRows?: number, currentDepth = 0): number {
+	return maxTaskRows ?? compactTaskViewportRows(width) + currentDepth;
 }
 
 /**

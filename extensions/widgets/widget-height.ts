@@ -60,7 +60,7 @@ export function newStableHeightState(): StableHeightState {
  *
  * - the first render of each regime commits the rendered height
  *   (min(natural, cap)) and every later render of that regime renders exactly
- *   that many lines: growth is head-sliced, shrink is blank-padded;
+ *   that many lines: growth is cut above the last line, shrink is blank-padded;
  * - resizing the terminal clears the latch and re-evaluates;
  * - a regime change (goal id/status, widget state kind, compact or expanded,
  *   tasks disabled, first task appearing) clears the latch so the new mode
@@ -102,9 +102,9 @@ export function applyStableHeightBound(
 		state.stickyCap = Math.min(lines.length, cap);
 	}
 	if (lines.length > state.stickyCap) {
-		// Growth past the committed height: head-slice, so the buffer line
-		// count never changes.
-		return lines.slice(0, state.stickyCap);
+		// Growth past the committed height: cut above the last line, so the
+		// footer stays and the buffer line count never changes.
+		return state.stickyCap < 2 ? lines.slice(0, state.stickyCap) : [...lines.slice(0, state.stickyCap - 1), lines[lines.length - 1]!];
 	}
 	if (lines.length < state.stickyCap) {
 		// Natural dipped below the committed height: pad with blank rows after

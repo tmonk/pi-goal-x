@@ -4,6 +4,17 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The task list now keeps the current task in the middle, with what was just done above it and what comes next below. It used to end on the last finished task, which could hide the current one.
+- A current subtask shows under its parent task instead of on a separate row above the list.
+- Blocked and paused goals say how to continue (`/goal-resume`). A long blocker wraps instead of being cut, and the expanded view shows it too.
+- The expanded view shrinks to fit a short terminal, shows the scroll keys when the list is longer than the window, and drops the "Current task" block when it only repeated the highlighted row.
+
+### Fixed
+
+- A cut-off title left a gap in the panel's shading.
+
 ## [0.39.4] — 2026-12-21
 
 ### Fixed

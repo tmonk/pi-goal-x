@@ -15,6 +15,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { wrapTextWithAnsi } from "./text-cache.ts";
 import { t, tn } from "../i18n/index.ts";
 import { bindingKeys, uiCommandHint, type GoalCommands, type GoalKeybinding } from "../goal-controls.ts";
 import type { GoalActivityItem } from "../goal-activity.ts";
@@ -37,7 +38,7 @@ import {
 import { formatBudget, formatTaskTime } from "./dashboard-format.ts";
 import { lookOf, lookTheme } from "./dashboard-look.ts";
 import type { DashboardStatusCode, DashboardTaskNode, GoalDashboardModel } from "./goal-dashboard-model.ts";
-import { anchoredScrollOffset, compactRowBudget, compactTaskList, deriveTaskListViewport, type TaskListViewport } from "./task-viewport.ts";
+import { anchoredScrollOffset, compactRowBudget, compactTaskList, deriveTaskListViewport, expandedTaskViewportRows, type TaskListViewport } from "./task-viewport.ts";
 
 export { clampLinesToWidth } from "./dashboard-box.ts";
 export { renderAuditorDashboard, renderAuditResultCard } from "./goal-audit-renderer.ts";
@@ -86,9 +87,16 @@ function moreBelowText(hidden: number): string {
 	return tn(hidden, { one: "… +{n} more task", other: "… +{n} more tasks" });
 }
 
-function taskMarker(theme: Theme, node: DashboardTaskNode): { symbol: string; color: RenderColor } {
+/** Whether the current task is one of this row's subtasks (the rows are in tree order). */
+function holdsCurrent(nodes: readonly DashboardTaskNode[], index: number): boolean {
+	for (let i = index + 1; i < nodes.length && nodes[i]!.depth > nodes[index]!.depth; i++) if (nodes[i]!.isCurrent) return true;
+	return false;
+}
+
+function taskMarker(theme: Theme, node: DashboardTaskNode, parentOfCurrent: boolean): { symbol: string; color: RenderColor } {
 	const marks = lookOf(theme).markers;
 	if (node.isCurrent) return { symbol: marks.current, color: "accent" };
+	if (parentOfCurrent) return { symbol: marks.current, color: "muted" };
 	if (node.status === "complete") return { symbol: marks.done, color: "success" };
 	if (node.status === "skipped") return { symbol: marks.skipped, color: "muted" };
 	return { symbol: marks.pending, color: "dim" };
@@ -106,7 +114,7 @@ function renderTaskRows(box: Box, nodes: readonly DashboardTaskNode[], showTimes
 	const times = nodes.map((node) => (showTimes && lookOf(theme).times && node.seconds !== undefined ? formatTaskTime(node.seconds) : ""));
 	const timeWidth = Math.max(0, ...times.map((time) => time.length));
 	return nodes.map((node, index) => {
-		const marker = taskMarker(theme, node);
+		const marker = taskMarker(theme, node, holdsCurrent(nodes, index));
 		const faded = !node.isCurrent && (node.status === "complete" || node.status === "skipped");
 		const tone = (value: string): string => (node.isCurrent ? theme.fg("text", value) : faded ? dim(theme, value) : muted(theme, value));
 		const indent = "  ".repeat(Math.min(node.depth, 6));
@@ -188,6 +196,7 @@ function verificationSection({ box, model }: SectionContext<unknown>): string[] 
 // ── compact dashboard ───────────────────────────────────────────────────────
 
 interface CompactOptions extends DashboardLook {
+	commands?: GoalCommands;
 	footerHint?: string;
 	scrollOffset?: number;
 	keybindings?: GoalDashboardKeybindings;
@@ -265,13 +274,24 @@ function compactVerification({ box, theme, model, mode }: CompactContext): strin
 	return [box.line(`${dim(theme, verify)}  ${muted(theme, fit(model.goalVerificationContract.replace(/\s+/g, " "), box.inner - visibleWidth(verify) - 2))}`)];
 }
 
-/** Why the goal is blocked or paused, and what to do about it, with no labels: the reason in colour, the action beneath. */
-function compactStopDetails({ box, theme, model, spec }: CompactContext): string[] {
+/** Why the goal is blocked or paused, what to do about it, and how to carry on. The reason is in colour, with no labels. */
+function stopDetails(box: Box, model: GoalDashboardModel, commands: GoalCommands | undefined, showAction: boolean, maxLines: number): string[] {
 	const { status } = model;
-	if ((status.code !== "blocked" && status.code !== "paused") || !status.reason) return [];
-	const lines = [theme.fg(status.code === "blocked" ? "error" : "muted", status.reason.replace(/\s+/g, " "))];
-	if (status.code === "blocked" && spec.showPauseAction && status.suggestedAction) lines.push(muted(theme, status.suggestedAction.replace(/\s+/g, " ")));
+	if (status.code !== "blocked" && status.code !== "paused") return [];
+	const { theme } = box;
+	const wrap = (value: string): string[] => {
+		const rows = wrapTextWithAnsi(value.replace(/\s+/g, " ").trim(), Math.max(8, box.inner));
+		return rows.length <= maxLines ? rows : [...rows.slice(0, maxLines - 1), fit(`${rows[maxLines - 1]}…`, box.inner)];
+	};
+	const lines: string[] = [];
+	if (status.reason) lines.push(...wrap(status.reason).map((row) => theme.fg(status.code === "blocked" ? "error" : "muted", row)));
+	if (status.code === "blocked" && showAction && status.suggestedAction) lines.push(...wrap(status.suggestedAction).map((row) => muted(theme, row)));
+	lines.push(dim(theme, t("{command} to continue.", { command: uiCommandHint("goal-resume", commands) })));
 	return [box.blank(), ...lines.map((line) => box.line(line))];
+}
+
+function compactStopDetails({ box, model, spec, opts }: CompactContext): string[] {
+	return stopDetails(box, model, opts.commands, spec.showPauseAction, 3);
 }
 
 /**
@@ -288,7 +308,7 @@ function compactFooter({ box, theme, model, mode, topLevel, taskRows, spec, opts
 	const defaults = DEFAULT_GOAL_KEYBINDINGS.dashboard;
 	const usesDefaultScrollKeys = keybindings.scrollUp === defaults.scrollUp && keybindings.scrollDown === defaults.scrollDown;
 	const scrollHint = usesDefaultScrollKeys ? (mode === "minimal" ? "↑↓" : "Ctrl+Shift+↑↓") : scrollShortcut;
-	const expandHint = !bindingKeys(keybindings.toggleExpand).length ? "" : roomy ? t("{key}: expand tasks", { key: toggleShortcut }) : t("{key}: expand", { key: toggleShortcut });
+	const expandHint = !bindingKeys(keybindings.toggleExpand).length ? "" : roomy && model.taskTree.length > 0 ? t("{key}: expand tasks", { key: toggleShortcut }) : t("{key}: expand", { key: toggleShortcut });
 	const listOverflows = taskRows > 0 && topLevel.length > taskRows;
 	const hint = opts.footerHint
 		?? (listOverflows ? (roomy ? t("{key}: expand · {scroll}: scroll", { key: toggleShortcut, scroll: scrollHint }) : t("{scroll}: scroll", { scroll: scrollHint })) : expandHint);
@@ -356,7 +376,7 @@ export function renderCompactDashboard(
 	const ctx: CompactContext = {
 		...base,
 		topLevel: compactTaskList(model.taskTree, hideCompleted),
-		taskRows: compactRowBudget(base.box.width, maxTaskRows),
+		taskRows: compactRowBudget(base.box.width, maxTaskRows, model.currentTask?.depth),
 	};
 	return runSections(ctx, COMPACT_SECTIONS);
 }
@@ -383,6 +403,9 @@ export function renderLineDashboard(model: GoalDashboardModel, theme: Theme, wid
 interface ExpandedOptions extends DashboardLook {
 	scrollOffset?: number;
 	rows?: number;
+	commands?: GoalCommands;
+	/** Drop the current-task and activity blocks, for a short terminal. */
+	brief?: boolean;
 	keybindings?: GoalDashboardKeybindings;
 }
 
@@ -397,6 +420,10 @@ function expandedSummary({ box, theme, model, spec }: ExpandedContext): string[]
 		lines.push(box.line(`${theme.fg("mdHeading", "⛽")} ${muted(theme, t("Budget {value}", { value: formatBudget(model.budget.used, model.budget.total) }))}`));
 	}
 	return lines;
+}
+
+function expandedStop({ box, model, opts }: ExpandedContext): string[] {
+	return stopDetails(box, model, opts.commands, true, 6);
 }
 
 function expandedProgress({ box, theme, model, spec }: ExpandedContext): string[] {
@@ -428,22 +455,31 @@ function expandedTasks({ box, theme, model, opts, mode }: ExpandedContext): stri
 	return lines;
 }
 
-function expandedCurrentTask({ model, theme, box, spec }: ExpandedContext): string[] {
-	return model.currentTask ? [box.blank(), ...renderCurrentTaskBlock(model, theme, box.width, spec.barWidth, box.borders, box.edge)] : [];
+/** Only when there is more to say than the highlighted row in the tree already does. */
+function expandedCurrentTask({ model, theme, box, spec, opts }: ExpandedContext): string[] {
+	const current = model.currentTask;
+	return current && !opts.brief && (current.verificationContract || current.evidence || current.inferred) ? [box.blank(), ...renderCurrentTaskBlock(model, theme, box.width, spec.barWidth, box.borders, box.edge)] : [];
 }
 
-function expandedActivity({ model, theme, box }: ExpandedContext): string[] {
-	return model.recentActivity.length > 0 ? [box.blank(), ...renderActivityBlock(model.recentActivity, theme, box.width, box.borders, box.edge)] : [];
+function expandedActivity({ model, theme, box, opts }: ExpandedContext): string[] {
+	return !opts.brief && model.recentActivity.length > 0 ? [box.blank(), ...renderActivityBlock(model.recentActivity, theme, box.width, box.borders, box.edge)] : [];
 }
 
-function expandedFooter({ box, opts }: ExpandedContext): string[] {
+function expandedFooter({ box, model, opts }: ExpandedContext): string[] {
+	const keys = { ...DEFAULT_GOAL_KEYBINDINGS.dashboard, ...opts.keybindings };
+	const scrollKeys = [keys.scrollUp, keys.scrollDown].flatMap(bindingKeys);
+	const overflows = opts.rows !== undefined && model.taskTree.length > opts.rows;
+	const arrows = keys.scrollUp === DEFAULT_GOAL_KEYBINDINGS.dashboard.scrollUp && keys.scrollDown === DEFAULT_GOAL_KEYBINDINGS.dashboard.scrollDown;
+	const scroll = overflows && scrollKeys.length ? t("{scroll}: scroll", { scroll: arrows ? "↑↓" : scrollKeys.map(formatGoalKeybinding).join("/") }) : "";
 	const closeKeys = [opts.keybindings?.collapse ?? "escape", opts.keybindings?.toggleExpand ?? DEFAULT_GOAL_KEYBINDINGS.dashboard.toggleExpand].flatMap(bindingKeys);
-	return [box.blank(), box.footer(closeKeys.length ? t("{keys}: collapse", { keys: closeKeys.map(formatGoalKeybinding).join("/") }) : "")];
+	const close = closeKeys.length ? t("{keys}: collapse", { keys: closeKeys.map(formatGoalKeybinding).join("/") }) : "";
+	return [box.blank(), box.footer([scroll, close].filter(Boolean).join(" · "))];
 }
 
 const EXPANDED_SECTIONS: Array<KeyedSection<ExpandedContext>> = [
 	[null, titleHeader],
 	["status", expandedSummary],
+	["stop", expandedStop],
 	["tasks", expandedProgress],
 	["tasks", expandedTasks],
 	["current", expandedCurrentTask],
@@ -466,6 +502,25 @@ export function renderExpandedDashboard(
 	opts: ExpandedOptions = {},
 ): string[] {
 	return runSections(makeContext(model, theme, width, opts), EXPANDED_SECTIONS);
+}
+
+/**
+ * How much of the expanded dashboard fits in `maxLines`: shrink the task
+ * window first, then drop the extra blocks, so the current task and the footer
+ * stay on screen in a short terminal.
+ */
+export function fitExpandedDashboard(model: GoalDashboardModel, theme: Theme, width: number, opts: ExpandedOptions, maxLines: number): { rows: number; brief: boolean } {
+	let rows = expandedTaskViewportRows(width);
+	let brief = false;
+	for (;;) {
+		const over = renderExpandedDashboard(model, theme, width, { ...opts, scrollOffset: undefined, rows, brief }).length - maxLines;
+		if (over <= 0) break;
+		if (rows > 5) rows = Math.max(5, rows - over);
+		else if (!brief) brief = true;
+		else if (rows > 1) rows--;
+		else break;
+	}
+	return { rows, brief };
 }
 
 // ── blocks shared with /goal-status ─────────────────────────────────────────
