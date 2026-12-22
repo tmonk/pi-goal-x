@@ -26,7 +26,7 @@ const BUSY_HOLD_FALLBACK_MS = 60 * 60_000;
  * drives the timer.
  */
 export class GoalScheduler {
-	private timer = new WakeTimer();
+	timer: Pick<WakeTimer, "arm" | "cancel"> = new WakeTimer();
 	private ctx: ExtensionContext | undefined;
 	private inRun = false;
 	private armedGeneration: string | undefined;
