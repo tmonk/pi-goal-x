@@ -40,7 +40,8 @@ async function ask(words: string) {
 async function goalFile(): Promise<string> {
 	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
 	const dir = join(location!.folder, ".pi/goals");
-	const name = (await readdir(dir)).find((file) => file.endsWith(".md"))!;
+	// A finished goal moves to archived/.
+	const name = (await readdir(dir, { recursive: true })).find((file) => file.endsWith(".md"))!;
 	return readFile(join(dir, name), "utf8");
 }
 
@@ -96,4 +97,27 @@ it("pauses the goal when the person presses Stop", { timeout: 30_000 }, async ()
 	await conversation.waitForIdle(context);
 	await asked;
 	assert.match(await goalFile(), /"status": "paused"/);
+});
+
+/** A haiku goal, its completion asked for, and the auditor's answer. */
+async function complete(verdict: string) {
+	script(call("create_goal", { objective: "Write a haiku about rain." }), say("Created."), say("Written."));
+	await ask("Make this a goal: write a haiku about rain.");
+	script(call("update_goal", { status: "complete", completion_summary: "Wrote it." }), say(`Looked.\n${verdict}`), say("So be it."));
+	await ask("Finish it.");
+}
+
+it("completes a goal the auditor approves", async () => {
+	await complete("<approved/>");
+	// The auditor is a conversation of its own: it sees the goal and its instructions, not this chat.
+	assert.match(requests[1]!, /Write a haiku about rain/);
+	assert.doesNotMatch(requests[1]!, /Make this a goal/);
+	assert.equal(requests.length, 2);
+	assert.match(await goalFile(), /"status": "complete"/);
+});
+
+it("keeps a goal the auditor rejects", async () => {
+	await complete("<disapproved/>");
+	assert.match(requests[2]!, /Goal audit rejected/);
+	assert.match(await goalFile(), /"status": "active"/);
 });

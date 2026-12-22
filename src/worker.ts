@@ -18,9 +18,11 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 // Built by scripts/build-roam.mjs from src/core.ts, which gives it its types.
 // @ts-ignore
 import * as built from "../dist/roam/core.js";
+import { type AuditCall, runAudit } from "./auditor.ts";
 import { goalPlugin } from "./plugin.ts";
 
-const { checkpointTriggerPrompt, createGoalCore, goalPrompt, goalTextResult, loadGoalSettings, registerCoreTools } = built as typeof import("./core.ts");
+const { assistantTurnTokens, checkpointTriggerPrompt, createGoalCore, goalPrompt, loadGoalSettings, registerCoreTools, runGoalCompletionFlow } =
+	built as typeof import("./core.ts");
 
 type Context = typeof BACKGROUND_CONTEXT;
 type Entry = { type: "custom"; customType: string; data: unknown };
@@ -101,7 +103,8 @@ function createSession() {
 		confirm: async () => false,
 		input: async () => undefined,
 	};
-	const ctx = () => ({
+	const ctx = (audit?: AuditCall) => ({
+		audit,
 		cwd,
 		mode: "rpc",
 		hasUI: false,
@@ -114,10 +117,8 @@ function createSession() {
 		getContextUsage: () => undefined,
 	});
 
-	const core = createGoalCore(host as never);
-	registerCoreTools(core, {
-		runGoalCompletionFlow: async (flow) => goalTextResult("The completion audit is not available on Pi Roam yet. The goal stays active.", flow.state.goal),
-	});
+	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never });
+	registerCoreTools(core, { runGoalCompletionFlow });
 
 	/**
 	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has
@@ -153,7 +154,7 @@ function createSession() {
 				if (!main(api)) return;
 				if (message.content.some((part) => part.type === "toolCall")) worked = true;
 				if (!(await ready(context))) return;
-				core.progress.chargeTokens(ctx() as never, message.usage.input + message.usage.output);
+				core.progress.chargeTokens(ctx() as never, assistantTurnTokens(message));
 			},
 			onYield: async (_answer, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
@@ -186,12 +187,14 @@ function createSession() {
 			const refuse = (text: string) => ({ output: [{ type: "text" as const, text }], isError: true });
 			if (!main(api)) return refuse("Goals belong to the session's main conversation.");
 			if (!(await ready(context))) return refuse("Goals need a session that works in a folder on the server's computer.");
-			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, ctx());
+			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, ctx({ api, context, harness: harness()! }));
 			await writing;
 			return {
 				output: result.content as { type: "text"; text: string }[],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),
 				...(result.isError ? { isError: true } : {}),
+				// As in pi, completing a goal ends the run. Other tools' requests to end one do not: here nothing restarts it.
+				...(result.terminate && (args as { status?: string }).status === "complete" ? { control: { terminate: true } } : {}),
 			};
 		},
 	});
