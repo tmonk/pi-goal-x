@@ -38,4 +38,7 @@ const tsc = spawnSync(join(root, "node_modules/.bin/tsc"), ["-p", "."], { cwd: p
 const errors = `${tsc.stdout}`.split("\n").filter((line) => /^(src|tests)\//.test(line));
 if (tsc.error || errors.length > 0) throw new Error(`type errors in the Pi Roam plugin:\n${errors.join("\n") || tsc.error}`);
 
-execFileSync(process.execPath, ["--import", "@earendil-works/pi-roam/v1/testing/register", "--test", "tests/*.test.ts"], { cwd: plugin, stdio: "inherit" });
+const run = (env) => execFileSync(process.execPath, ["--import", "@earendil-works/pi-roam/v1/testing/register", "--test", "tests/*.test.ts"], { cwd: plugin, stdio: "inherit", env: { ...process.env, PI_GOAL_X_ROOT: root, ...env } });
+run({});
+// Again as for a session on another machine: the goal files are worked on in a copy and written back.
+run({ PI_GOAL_X_TEST_COPY: "1" });

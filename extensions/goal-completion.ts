@@ -121,7 +121,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	const checks: Array<{command: string; ok: boolean; exitCode: number | null; timedOut: boolean; output: string}> = [];
 	const check = async (command: string): Promise<AgentToolResult<unknown> | undefined> => {
 		ctx.ui.notify(`Running verify command: ${command}`, "info");
-		const result = await runVerifyCommand(ctx.cwd, command, undefined, signal);
+		const result = await (core.dependencies.runVerify ?? runVerifyCommand)(ctx.cwd, command, undefined, signal);
 		if (signal?.aborted) {
 			// With the default key, Escape also pauses the goal, so say what is true now.
 			const status = core.state.goal?.status ?? "active";

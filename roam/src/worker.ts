@@ -1,7 +1,9 @@
 // pi-goal-x on a Pi Roam session's worker. The goal core is the one pi uses (extensions/); this file is Roam's side of
 // it: Durable's tools and hooks, what is saved, and where the goal's files are.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BACKGROUND_CONTEXT, contribute, defineFacet, reportError, until, type JsonValue } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -11,6 +13,7 @@ import {
 	defineTask,
 	GenerationTask,
 	hook,
+	NodeExecutionEnv,
 	ROOT_CONVERSATION_ID,
 	WorkerRuntime,
 	type ConversationId,
@@ -25,6 +28,7 @@ import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
+import { Mirror } from "./mirror.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const {
@@ -39,6 +43,7 @@ const {
 	registerTaskTools,
 	runGoalAction,
 	runGoalCompletionFlow,
+	runVerifyCommand,
 } = built as typeof import("./core.ts");
 
 /** What starts the next run of a goal. The goal itself is added to every request. */
@@ -70,6 +75,10 @@ const SessionDoc = defineDoc<any>({
 	checkpointWhen: () => true,
 });
 
+/** What every environment on the server's own computer goes by. */
+const THIS_COMPUTER = new NodeExecutionEnv({ cwd: tmpdir() }).id;
+const NO_FOLDER = "Goals need a session that works in a folder.";
+
 /** A goal belongs to the session's main conversation; subagents have none, as pi's delegated sessions. */
 const MAIN = ROOT_CONVERSATION_ID;
 
@@ -77,6 +86,12 @@ function createSession() {
 	let harness: () => OpenHarness | undefined = () => undefined;
 	let sessionId = "";
 	let cwd = "";
+	/** The goal files of a session that works on another machine; undefined when it works on this one. */
+	let mirror: Mirror | undefined;
+	/** Why the goal can't be read, after `ready` said no. */
+	let unready = NO_FOLDER;
+	/** The tool call under way, whose Stop also stops a verify command on another machine. */
+	let calling: Context | undefined;
 	let loaded: Promise<void> | undefined;
 	let writing: Promise<unknown> = Promise.resolve();
 	/** What the core sent to start the next run, until that run takes it. */
@@ -161,7 +176,17 @@ function createSession() {
 		getContextUsage: () => undefined,
 	});
 
-	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never });
+	/** A verify command runs where the project is. */
+	const runVerify = async (cwd: string, command: string, timeoutMs?: number, signal?: AbortSignal) => {
+		if (!mirror) return runVerifyCommand(cwd, command, timeoutMs, signal);
+		let tail = "";
+		const ran = await mirror.env.exec(command, { cwd: mirror.folder, timeout: (timeoutMs ?? 5 * 60_000) / 1000, onOutput: (text) => void (tail = (tail + text).slice(-2000)) }, calling ?? BACKGROUND_CONTEXT);
+		const exitCode = ran.ok ? ran.value.exitCode : null;
+		const timedOut = !ran.ok && ran.error.code === "timeout";
+		return { ok: exitCode === 0, exitCode, timedOut, output: (ran.ok ? tail : `${tail}\n${ran.error.message}`).trim() };
+	};
+
+	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never, runVerify });
 	registerCoreTools(core, { runGoalCompletionFlow });
 	registerTaskTools(core);
 	// The dashboard is terminal drawing. A tool call has someone to ask (`hasUI`), but nothing to draw on.
@@ -185,7 +210,7 @@ function createSession() {
 				// This sleep is over: what the core does next must not try to stop it.
 				await runtime.commit(async (tx) => void ((await tx.doc(SessionDoc, MAIN)).wake = null), context);
 				if (await ready(context)) core.scheduler.schedule(ctx() as never);
-				await writing;
+				await saved();
 				changed();
 				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 			},
@@ -211,14 +236,52 @@ function createSession() {
 			.catch((error: unknown) => reportError("pi-goal-x: setting the goal's timer", error, BACKGROUND_CONTEXT));
 	};
 
+	/** The folder the core works in: the session's own, or the copy of it when that is on another machine. */
+	const place = async (context: Context) => {
+		unready = NO_FOLDER;
+		const open = harness();
+		const location = (await open?.location(conversationKey(MAIN), context)) as { folder?: string } | undefined;
+		if (!open || !location?.folder) return false;
+		const env = await open.env(location as never, context);
+		if (!env) {
+			unready = "The session's machine can't be reached, so the goal waits.";
+			return false;
+		}
+		// The tests run everything a second time as if this computer were another machine.
+		if (env.id !== THIS_COMPUTER || process.env.PI_GOAL_X_TEST_COPY) {
+			const dir = join(tmpdir(), "pi-goal-x-machines", createHash("sha256").update(`${env.id}\n${location.folder}`).digest("hex").slice(0, 16));
+			if (mirror?.dir !== dir) mirror = new Mirror(env, location.folder, dir);
+			mirror.env = env;
+			await mirror.pull(context);
+			cwd = dir;
+			return true;
+		}
+		mirror = undefined;
+		cwd = location.folder;
+		return existsSync(cwd);
+	};
+
+	/** Saves what the core changed: the session, and on another machine the goal files. Says what was not saved. */
+	const saved = async () => {
+		await writing;
+		// Also after a Stop, whose own context is already cancelled.
+		const kept = await mirror?.push(BACKGROUND_CONTEXT).catch((error: unknown) => {
+			reportError("pi-goal-x: writing the goal files to the session's machine", error, BACKGROUND_CONTEXT);
+			return ["(the machine could not be reached)"];
+		});
+		return kept?.length ? `Goal files were not saved on the session's machine: ${kept.join(", ")}. It has its own version. Check get_goal and try again.` : undefined;
+	};
+
 	/**
-	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has
-	 * no folder on this computer: goals are files in the project, which the core reads and writes here.
+	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False, with the
+	 * reason in `unready`, when the goal files can't be read.
 	 */
 	const ready = async (context: Context) => {
-		const location = (await harness()?.location(conversationKey(MAIN), context)) as { folder?: string } | undefined;
-		if (!location?.folder || !existsSync(location.folder)) return false;
-		cwd = location.folder;
+		const placed = await place(context).catch((error: unknown) => {
+			unready = `The session's machine could not be read, so the goal waits: ${(error as Error).message}`;
+			return false;
+		});
+		if (!placed) return false;
 		await (loaded ??= (async () => {
 			const saved = await harness()?.durable.snapshot(SessionDoc, MAIN, context);
 			if (saved) entries.push(...(JSON.parse(JSON.stringify(saved.entries)) as Entry[]));
@@ -266,6 +329,7 @@ function createSession() {
 			afterResponse: async (message, api, context) => {
 				if (!main(api) || !(await ready(context))) return;
 				core.progress.charge(ctx() as never, { completedTurnTokens: assistantTurnTokens(message) });
+				await saved();
 			},
 			onYield: async (_answer, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
@@ -274,19 +338,20 @@ function createSession() {
 				// The core sends the next run from a timer of no length.
 				await new Promise((done) => setTimeout(done, 0));
 				yielding = false;
-				await writing;
+				await saved();
 				changed();
 				if (!dispatch) return undefined;
 				begin();
 				return { kind: "continue" as const, continue: CONTINUE };
 			},
-			onRunEnd: async (end, api, context) => {
-				if (!main(api) || !(await ready(context))) return;
+			onRunEnd: async (end, api) => {
+				// A stopped run's context is cancelled, and the goal still has to be paused.
+				if (!main(api) || !(await ready(BACKGROUND_CONTEXT))) return;
 				const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
 				if (stopped) core.lifecycle.pause(ctx() as never);
 				// A run that a tool ended, or that failed, gets here without yielding.
 				if (running) settle(end.kind !== "unanswered");
-				await writing;
+				await saved();
 				changed();
 			},
 		}),
@@ -304,7 +369,8 @@ function createSession() {
 		async execute(args: unknown, api: ToolExecutionApi, context: Context) {
 			const refuse = (text: string) => ({ output: [{ type: "text" as const, text }], isError: true });
 			if (!main(api)) return refuse("Goals belong to the session's main conversation.");
-			if (!(await ready(context))) return refuse("Goals need a session that works in a folder on the server's computer.");
+			if (!(await ready(context))) return refuse(unready);
+			calling = context;
 			const dialogs = createDialogs(api, context);
 			const call = ctx({ api, context, harness: harness()! }, dialogs);
 			// As in pi: a run that only reads the goal did no work.
@@ -315,12 +381,12 @@ function createSession() {
 				return undefined;
 			});
 			core.progress.charge(call as never);
-			await writing;
+			const unsaved = await saved();
 			changed();
 			const park = dialogs.parked();
 			if (park || !result) return park!;
 			return {
-				output: result.content as { type: "text"; text: string }[],
+				output: [...(result.content as { type: "text"; text: string }[]), ...(unsaved ? [{ type: "text" as const, text: unsaved }] : [])],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),
 				...(result.isError ? { isError: true } : {}),
 				...(result.terminate ? { control: { terminate: true } } : {}),
@@ -341,12 +407,13 @@ function createSession() {
 	/** A control pressed on the page. */
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
 		const notices: string[] = [];
-		if (!(await ready(context))) return { error: "Goals need a session that works in a folder on the server's computer.", notices };
+		if (!(await ready(context))) return { error: unready, notices };
 		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };
 		// The page asked the person already, so a command's own question gets the answer that goes ahead.
 		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select: async (_title: string, options: string[]) => options.at(-1), confirm: async () => true } };
 		const result = await runGoalAction(core as never, call as never, name, params);
-		await writing;
+		const unsaved = await saved();
+		if (unsaved) notices.push(unsaved);
 		changed();
 		return result.ok ? { notices } : { error: result.error.message, notices };
 	};

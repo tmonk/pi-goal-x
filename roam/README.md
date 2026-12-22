@@ -26,7 +26,7 @@ What works today:
 
 Not there yet: typed `/goal` commands, drafting, hooks, sinks and the settings screen.
 
-The session must work in a folder on the computer the Pi Roam server runs on, because goals are files in the project. Do not use it in a session that works on another machine.
+The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine.
 
 ## Releasing
 

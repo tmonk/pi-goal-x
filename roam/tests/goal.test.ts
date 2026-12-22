@@ -10,13 +10,14 @@ import { TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, te
 import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const ENVIRONMENTS = fileURLToPath(new URL("../../../node_modules/@earendil-works/pi-roam/plugins/environments", import.meta.url));
 let t: TestServer;
 let h: TestHarness;
 let requests: string[] = [];
 
 beforeEach(async () => {
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
-	h = await testHarness(t, { plugins: [ROOT], settings: "agent thing" }, context);
+	h = await testHarness(t, { plugins: [ROOT, ENVIRONMENTS], settings: "agent thing" }, context);
 });
 afterEach(async () => {
 	try { await h?.close(context); } finally { await t?.close(context); }
@@ -104,7 +105,8 @@ it("pauses the goal when the person presses Stop", { timeout: 30_000 }, async ()
 	await conversation.abort(context);
 	await conversation.waitForIdle(context);
 	await asked;
-	assert.match(await goalFile(), /"status": "paused"/);
+	// The run's end is seen just after the run is over.
+	while (!/"status": "paused"/.test(await goalFile())) await new Promise((done) => setTimeout(done, 50));
 });
 
 /** A haiku goal, its completion asked for, and the auditor's answer. */
