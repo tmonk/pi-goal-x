@@ -4,6 +4,12 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- With two pi sessions in one project, the event ledger's checkpoint could skip the other session's events for good, so later sessions did not see them.
+- A goal file that arrived from outside (a `git pull` or a copy) could stay hidden from new sessions after any goal was saved.
+- A verify command named by both the goal and the `verify` setting ran twice. It now runs once.
+
 ## [0.39.4] — 2026-12-21
 
 ### Fixed

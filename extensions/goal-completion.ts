@@ -142,6 +142,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	const listed = settings.disableContracts ? undefined : settingsVerify(ctx.cwd);
 	if (listed && !listed.trusted) ctx.ui.notify(`The verify commands in the project settings were not confirmed on this machine, so they were not run: ${listed.commands.join(", ")}`, "warning");
 	else for (const command of listed?.commands ?? []) {
+		if (checks.some(done => done.command === command)) continue;
 		const rejected = await check(command);
 		if (rejected) return rejected;
 	}

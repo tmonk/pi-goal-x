@@ -52,7 +52,7 @@ test("pool snapshot lives outside the watched goals dir and records its mtime", 
 	}
 });
 
-test("pool snapshot: a subsequent goal write keeps the fast-path key valid", () => {
+test("pool snapshot: a goal write updates the snapshot, and the next cold read checks the file names", () => {
 	const cwd = tempCwd();
 	try {
 		writeGoal(cwd, "g1");
@@ -62,11 +62,10 @@ test("pool snapshot: a subsequent goal write keeps the fast-path key valid", () 
 		// Another extension write (updatePoolSnapshotSync path).
 		writeGoal(cwd, "g2");
 		const snapshot = JSON.parse(fs.readFileSync(snapshotPaths(cwd).newPath, "utf8"));
-		const goalsDirStat = fs.lstatSync(snapshotPaths(cwd).goalsDir);
-		assert.equal(snapshot.dirMtimeMs, goalsDirStat.mtimeMs, "delta update keeps the mtime key fresh");
+		assert.equal(snapshot.dirMtimeMs, -1, "a delta update does not claim to know the whole folder");
 		assert.equal(snapshot.goals.length, 2);
 
-		// Cold read after cache invalidation serves the snapshot (2-op path).
+		// Cold read after cache invalidation still serves the snapshot.
 		invalidateGoalPoolCache();
 		const pool = readActiveGoalPool({ cwd });
 		assert.equal(pool.size, 2);
@@ -112,6 +111,25 @@ test("pool snapshot: writing removes the legacy in-dir file", () => {
 		readActiveGoalPool({ cwd });
 		assert.ok(!fs.existsSync(snapshotPaths(cwd).legacyPath), "legacy file cleaned up after the new write");
 		assert.ok(fs.existsSync(snapshotPaths(cwd).newPath));
+	} finally {
+		removeDir(cwd);
+	}
+});
+
+test("pool snapshot: a goal file added from outside is not hidden by a later save", () => {
+	const cwd = tempCwd();
+	try {
+		const first = writeActiveGoalFile({ cwd }, createGoal({ objective: "first", autoContinue: true, sisyphus: false }, Date.UTC(2026, 8, 5, 9, 0, 0)));
+		invalidateGoalPoolCache();
+		readActiveGoalPool({ cwd });
+		// The second goal arrives by git pull or a copy, not through the extension.
+		const { goalsDir } = snapshotPaths(cwd);
+		const file = fs.readdirSync(goalsDir).find((n) => n.startsWith("active_goal_"))!;
+		const other = fs.readFileSync(path.join(goalsDir, file), "utf8").replaceAll(first.id, "from-outside");
+		fs.writeFileSync(path.join(goalsDir, file.replace(".md", "-outside.md")), other);
+		writeActiveGoalFile({ cwd }, first);
+		invalidateGoalPoolCache();
+		assert.equal(readActiveGoalPool({ cwd }).size, 2);
 	} finally {
 		removeDir(cwd);
 	}
