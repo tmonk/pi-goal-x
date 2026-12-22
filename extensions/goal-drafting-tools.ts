@@ -47,6 +47,7 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	ProgressSlice<"begin"> &
 	RuntimeSlice<"armPostBudgetReminder" | "consumePostBudgetReminder"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
+import { keepDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
 import { defineTool, PROPOSE_DRAFT_SPEC, QUESTIONNAIRE_SPEC } from "./goal-tool-specs.ts";
@@ -343,7 +344,11 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			if (confirmation.decision !== "confirm") {
 				// Continue refining: preserve the user's auditor choice for the
 				// next proposal (memory and the durable session entry).
-				if (confirmation.auditorEnabled !== draft.auditorEnabled) setActiveDraft(core, { ...draft, auditorEnabled: confirmation.auditorEnabled });
+				if (confirmation.auditorEnabled !== draft.auditorEnabled) {
+					const changed = { ...draft, auditorEnabled: confirmation.auditorEnabled };
+					setActiveDraft(core, changed);
+					keepDraft(ctx, changed);
+				}
 				return reply(`${summary}\n\nGoal draft refinement requested. The goal was not changed; ask what the user wants revised before proposing again.`);
 			}
 			const proposal: ConfirmedProposal = {

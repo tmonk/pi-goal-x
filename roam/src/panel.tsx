@@ -14,7 +14,7 @@ const READ = ["snapshot"] as const;
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */
-type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string } };
+type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
 
 const TONE = {
 	running: "positive",
@@ -120,6 +120,7 @@ function Pane({ session }: { session: SessionId }) {
 	);
 	const goal = snapshot.goal;
 	const drafting = snapshot.drafting;
+	const unfinished = snapshot.unfinished;
 	const command = (id: string) => {
 		const args = objective.trim();
 		if (!args) return;
@@ -200,6 +201,12 @@ function Pane({ session }: { session: SessionId }) {
 							<EmptyState.Title level={2}>No goal here yet</EmptyState.Title>
 							<EmptyState.Description>Say what should be done. The agent works on it until it is.</EmptyState.Description>
 						</EmptyState.Copy>
+						{unfinished && (
+							<Notice.Root live={false} semantic="information">
+								<Notice.Title>{`Unfinished draft: ${unfinished.topic}`}</Notice.Title>
+								{button("Continue the draft", () => press("command", { id: unfinished.mode, args: "" }), "secondary")}
+							</Notice.Root>
+						)}
 						<TextArea aria-label="New goal" placeholder="What should be done?" value={objective} onChange={(event) => setObjective(event.currentTarget.value)} />
 						<EmptyState.Actions>
 							{button("Draft it together", () => command("goal"), "primary")}

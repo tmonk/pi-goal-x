@@ -6,6 +6,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Added
 
+- An unfinished `/goal` or `/sisyphus` draft is kept in the project. `/goal` with no topic offers to continue it, from any session.
 - `docs/agents.md`: how to drive pi-goal-x from a script or another AI.
 - RPC and JSON runs get a `pi-goal-state` entry with the goal's status and whether another turn is coming. Nothing is sent to the model.
 
