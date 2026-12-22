@@ -1,6 +1,7 @@
 // The plugin on a real Pi Roam server with a scripted model.
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -184,4 +185,55 @@ it("continues a draft the project keeps", async () => {
 	script(say("Starting."), say("What tone?"), say("never used"));
 	await ask("/goal");
 	assert.match(requests[1]!, /a haiku about hail/);
+});
+
+it("tells shell hooks, sinks and your module about goal events", async () => {
+	const copied = !!process.env.PI_GOAL_X_TEST_COPY;
+	const out = await mkdtemp(join(tmpdir(), "pi-goal-x-out-"));
+	const module = join(out, "module.mjs");
+	await writeFile(module, `import { appendFileSync } from "node:fs";\nexport const onEvent = (event) => appendFileSync(${JSON.stringify(join(out, "module.log"))}, event.type + "\\n");\n`);
+	// The person's pi folder: in copy mode, the other machine's.
+	const settings = join(out, "pi-goal-x-settings.json");
+	await writeFile(settings, JSON.stringify({ module, hooks: { goal_created: `cat > ${out}/hook.json; echo "$PI_GOAL_EVENT" > ${out}/hook.env` }, sinks: { jsonl: join(out, "events.jsonl") } }));
+	const before = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = out;
+	try {
+		await h.restart(context);
+		script(say("Started."), say("One."), say("Two."), say("Three."), say("Four."), say("never used"));
+		await ask("/goal-direct Write a haiku about dew.");
+		const read = (name: string) => readFile(join(out, name), "utf8").catch(() => "");
+		for (let i = 0; i < 100 && !(await read("hook.env")); i++) await new Promise((done) => setTimeout(done, 50));
+		// A hook runs on the session's machine. Another machine's sinks and module are not used.
+		assert.match(await read("hook.json"), /goal_created/);
+		assert.match(await read("hook.env"), /goal_created/);
+		if (copied) assert.deepEqual([await read("events.jsonl"), await read("module.log")], ["", ""]);
+		else {
+			assert.match(await read("events.jsonl"), /goal_created/);
+			assert.match(await read("module.log"), /goal_created/);
+		}
+	} finally {
+		if (before === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = before;
+		await rm(out, { recursive: true, force: true });
+	}
+});
+
+it("lets your module hold back completion", { skip: !!process.env.PI_GOAL_X_TEST_COPY }, async () => {
+	const out = await mkdtemp(join(tmpdir(), "pi-goal-x-out-"));
+	const module = join(out, "module.mjs");
+	await writeFile(module, `export const beforeComplete = () => ({ block: "Not on a Friday." });\n`);
+	await writeFile(join(out, "settings.json"), JSON.stringify({ module }));
+	process.env.PI_GOAL_GLOBAL_SETTINGS_FILE = join(out, "settings.json");
+	try {
+		await h.restart(context);
+		script(call("create_goal", { objective: "Write a haiku about mist." }), say("Created."), say("Written."));
+		await ask("Make this a goal: write a haiku about mist.");
+		script(call("update_goal", { status: "complete", completion_summary: "Wrote it." }), say("So be it."), say("Spare."));
+		await ask("Finish it.");
+		assert.match(requests[1]!, /Not on a Friday/);
+		assert.match(await goalFile(), /"status": "active"/);
+	} finally {
+		delete process.env.PI_GOAL_GLOBAL_SETTINGS_FILE;
+		await rm(out, { recursive: true, force: true });
+	}
 });

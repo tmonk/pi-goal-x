@@ -15,4 +15,7 @@ export { isVerifyCommandTrusted, runVerifyCommand, trustVerifyCommand } from "..
 export { otherMachines } from "../../extensions/goal-startup.ts";
 export { activeDraft, rehydrateDraft } from "../../extensions/goal-drafting.ts";
 export { savedDraft } from "../../extensions/storage/goal-draft-store.ts";
+export { send as sendOutbound } from "../../extensions/goal-outbound.ts";
+export { onGoalLedgerEvents } from "../../extensions/goal-ledger-sink.ts";
+export { goalStorageContext } from "../../extensions/storage/goal-root.ts";
 export { registerDraftingTools } from "../../extensions/goal-drafting-tools.ts";

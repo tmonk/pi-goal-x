@@ -10,7 +10,7 @@
 import { t } from "../i18n/index.ts";
 import { userModuleStatus } from "../goal-user-module.ts";
 import { GOAL_COMMANDS, GOAL_KEY_ACTIONS, type GoalKeybinding } from "../goal-controls.ts";
-import { resolveCommands, resolveLeaf, type ResolvedSetting } from "../goal-startup.ts";
+import { otherMachines, resolveCommands, resolveLeaf, type ResolvedSetting } from "../goal-startup.ts";
 import { PI_GOAL_SETTINGS_FILE_ENV, goalGlobalSettingsPath, goalSettingsPath, readSettingsLayer, type SettingsLayerRead } from "./files.ts";
 import {
 	DEFAULT_NETWORK_RECOVERY_MAX_DELAY_MS, asBool, asNonNegativeInt, formatGoalKeybinding,
@@ -112,11 +112,13 @@ function resolvedSettingsSnapshot(cwd: string, env: NodeJS.ProcessEnv): Settings
 		const resolved = resolve(`instructions.${key}`, layer => layer.instructions?.[key], undefined as string | undefined);
 		if (resolved) instructions[key] = resolved;
 	}
-	const userModule = top("module", undefined);
+	// Another machine's settings must not load code or write files on Pi Roam's server.
+	const elsewhere = otherMachines.has(cwd);
+	const userModule = elsewhere ? undefined : top("module", undefined);
 	const used = (key: keyof GoalSettingsLayer) => key in profileLayer || key in project.layer || key in global.layer;
 	const verify = used("verify") ? top("verify", undefined) : undefined;
 	const hooks = used("hooks") ? top("hooks", undefined) : undefined;
-	const sinks = used("sinks") ? top("sinks", undefined) : undefined;
+	const sinks = used("sinks") && !elsewhere ? top("sinks", undefined) : undefined;
 	const schedule: Record<string, unknown> = {};
 	if (used("schedule")) for (const key of ["quietHours", "pauseAtBudgetPercent"] as const) {
 		const set = resolve(`schedule.${key}`, layer => layer.schedule?.[key], undefined as string | number | undefined);

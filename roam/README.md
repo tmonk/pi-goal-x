@@ -27,7 +27,9 @@ What works today:
 - Typed commands such as `/goal-pause` work too. The agent answers with one short line.
 - ⌘K: open, pause and resume the goal, or draft or start one from what you type.
 
-Not there yet: hooks, sinks and the settings screen.
+Shell hooks, sinks and your own module work from the same global settings file as in pi. An edited module is read again after Pi Roam restarts, and `dashboard` has no effect here. For a session on another machine, its shell hooks run there; its sinks and module are not used.
+
+Not there yet: the settings screen.
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
 
