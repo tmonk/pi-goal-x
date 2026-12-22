@@ -14,6 +14,7 @@ import {
 import type { GoalRecord } from "./goal-record.ts";
 import type { ResolvedGoalOracleSettings } from "./settings/schema.ts";
 import { defineTool } from "./goal-tool-specs.ts";
+import { inTurn } from "./goal-startup.ts";
 
 /**
  * Run ONE isolated read-only Oracle consultation. `createSession` is
@@ -53,7 +54,7 @@ export async function runBlockerOracle(args: {
 	let tokens = 0;
 	try {
 		// Loaded here: the auditor code is only needed once something is consulted.
-		const { assistantError, childSessionResources, disposeChildSession, resolveAuditorSessionModelOptions } = await import("./goal-auditor.ts");
+		const { assistantError, childSessionResources, disposeChildSession, resolveAuditorSessionModelOptions } = await inTurn(() => import("./goal-auditor.ts"));
 		const createSession = args.createSession ?? (await import("@earendil-works/pi-coding-agent")).createAgentSession as unknown as (...sessionArgs: unknown[]) => Promise<{ session: OracleSessionFactory }>;
 		// Read-only tool profile: NO bash/write/edit is exposed to the Oracle.
 		const { session } = await createSession({

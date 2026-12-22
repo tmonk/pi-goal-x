@@ -40,7 +40,7 @@ test("only the listed files import pi at run time", () => {
 // What another host loads for the goal's records, files, prompts, core and core tools must not reach pi through any import, lazy ones included.
 test("the goal's records, files and prompts load without pi", () => {
 	const root = fileURLToPath(new URL("../extensions/", import.meta.url));
-	const imports = /^(?:import|export)(?!\s+type\b)(?:[^;"]*?\sfrom)?\s+"([^"]+)"|import\(\s*"([^"]+)"\s*\)(?!\.)/gm;
+	const imports = /^(?:import|export)(?!\s+type\b)(?:[^;"]*?\sfrom)?\s+"([^"]+)"|import\(\s*"([^"]+)"\s*\)(?!\.|\)\.then)/gm;
 	const seen = new Set<string>();
 	const reach = (file: string) => {
 		if (seen.has(file)) return;

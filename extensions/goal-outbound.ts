@@ -16,6 +16,7 @@ import { killProcessGroup } from "./goal-verify-command.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import type { GoalRecord, GoalTask } from "./goal-record.ts";
 import type { GoalCore } from "./goal-state.ts";
+import { inTurn } from "./goal-startup.ts";
 
 export const HOOK_LIMIT = 4;
 /** Milliseconds a shell hook and a webhook get. Tests shorten them. */
@@ -111,12 +112,12 @@ export async function deliver(core: GoalCore, ctx: ExtensionContext, events: rea
 	const settings = loadGoalSettings(at.cwd);
 	if (fresh) { status.dropped = 0; status.problems = {}; }
 	if (settings.module) {
-		const module = await import("./goal-user-module.ts");
+		const module = await inTurn(() => import("./goal-user-module.ts"));
 		if (fresh) module.resetUserModule();
 		module.getUserModules(settings.module);
 		await module.loadingUserModules(settings.module);
 		// The goal model comes from the host RPC snapshot, built only for a module whose onEvent asks for a second argument.
-		const rpc = module.getUserModules(settings.module).some(mod => (mod.onEvent?.length ?? 0) > 1) ? await import("./goal-rpc.ts") : undefined;
+		const rpc = module.getUserModules(settings.module).some(mod => (mod.onEvent?.length ?? 0) > 1) ? await inTurn(() => import("./goal-rpc.ts")) : undefined;
 		track(module.sendEventToUserModule(settings.module, events, () => { try { return rpc?.buildGoalRpcSnapshot(core, ctx).goal; } catch { return undefined; } }));
 	}
 	for (const event of events) {

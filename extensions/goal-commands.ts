@@ -44,6 +44,7 @@ import type {
 } from "./goal-core-types.ts";
 import type { SettingsMenuCore } from "./goal-settings-menu.ts";
 import type { GoalDraftingCore } from "./goal-draft-start.ts";
+import { inTurn } from "./goal-startup.ts";
 
 /** What the slash commands read and change. */
 type GoalCommandsCore = SettingsMenuCore &
@@ -251,7 +252,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 	}
 
 	async function runGoalRecovery(rawArgs: string, ctx: ExtensionContext): Promise<void> {
-		const { formatRecoveryReport, runRecoveryReport, runRecoveryRepair } = await import("./goal-recovery.ts");
+		const { formatRecoveryReport, runRecoveryReport, runRecoveryRepair } = await inTurn(() => import("./goal-recovery.ts"));
 		const report = runRecoveryReport(ctx);
 		if (/^repair$/i.test(rawArgs)) {
 			const result = await runRecoveryRepair(ctx, report, async () => {
@@ -337,7 +338,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		const verbose = /^\s*verbose\b/i.test(rawArgs);
 		const health = /^\s*health\b/i.test(rawArgs);
 		const ledger = readGoalLedger(ctx);
-		const { buildGoalStatusText } = await import("./goal-status.ts");
+		const { buildGoalStatusText } = await inTurn(() => import("./goal-status.ts"));
 		const text = buildGoalStatusText({
 			commands: core.loadedCommands,
 			keybindings: loadGoalSettings(ctx.cwd).keybindings,
@@ -360,7 +361,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			checkpointSessionFile: sessionFileOf(ctx),
 			// Settings and their provenance are shown only in verbose mode.
 			cacheLine: verbose ? [core.state.cacheStats.line(), sharedLiveRetention().restartNote(), sharedRequestTrace().note()].filter(Boolean).join("\n") || undefined : undefined,
-			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), ...(await (await import("./goal-extensibility-status.ts")).extensibilityStatusLines(ctx.cwd)), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
+			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), ...(await (await inTurn(() => import("./goal-extensibility-status.ts"))).extensibilityStatusLines(ctx.cwd)), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
 		});
 		ctx.ui.notify(text, "info");
 		core.updateUI(ctx);
@@ -484,7 +485,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 
 	/** Draft a goal, using a task template when the text names one (#name) or the person picks one. */
 	async function startFromTemplate(mode: "goal" | "sisyphus", rawArgs: string, ctx: ExtensionContext): Promise<void> {
-		const picked = await (await import("./goal-templates.ts")).chooseTemplate(ctx, rawArgs);
+		const picked = await (await inTurn(() => import("./goal-templates.ts"))).chooseTemplate(ctx, rawArgs);
 		if (picked) await startGoalDrafting(core, ctx, mode, picked.topic, undefined, picked.template);
 	}
 
@@ -551,9 +552,9 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 	define("goal-settings", {
 		handler: async (rawArgs, ctx) => {
 			const arg = rawArgs.trim();
-			if (arg === "controls") await (await import("./widgets/goal-controls-dialog.ts")).showGoalControls(core, ctx);
-			else if (arg.startsWith("profile ")) (await import("./goal-settings-menu.ts")).switchProfile(core, ctx, arg.slice(8).trim());
-			else await (await import("./goal-settings-menu.ts")).handleSettingsMenu(core, ctx);
+			if (arg === "controls") await (await inTurn(() => import("./widgets/goal-controls-dialog.ts"))).showGoalControls(core, ctx);
+			else if (arg.startsWith("profile ")) (await inTurn(() => import("./goal-settings-menu.ts"))).switchProfile(core, ctx, arg.slice(8).trim());
+			else await (await inTurn(() => import("./goal-settings-menu.ts"))).handleSettingsMenu(core, ctx);
 		},
 	});
 	define("goal-tweak", {

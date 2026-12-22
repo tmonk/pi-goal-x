@@ -51,9 +51,10 @@ import { keepDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
 import { defineTool, PROPOSE_DRAFT_SPEC, QUESTIONNAIRE_SPEC } from "./goal-tool-specs.ts";
+import { inTurn } from "./goal-startup.ts";
 
 // The dialogs are big and only used while drafting, so they load on first use.
-const loadQuestionnaire = () => import("./goal-questionnaire.ts");
+const loadQuestionnaire = () => inTurn(() => import("./goal-questionnaire.ts"));
 
 function proposedTaskList(core: DraftingToolsCore, ctx: ExtensionContext, tasks: FlatTaskInput[] | undefined, blockCompletion: boolean | undefined): { ok: true; value?: GoalTaskList } | { ok: false; message: string } {
 	if (tasks === undefined) return { ok: true };

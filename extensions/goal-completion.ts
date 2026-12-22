@@ -27,6 +27,7 @@ import type {
 	GoalUiRefresh,
 	ServiceSlice,
 } from "./goal-core-types.ts";
+import { inTurn } from "./goal-startup.ts";
 
 /** What the completion flow and its audit read and change. */
 export type GoalCompletionCore = GoalFocusedGoalAccess &
@@ -154,7 +155,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	// Your module may decide here: block the completion, or approve it without a model audit.
 	let moduleNotes: string[] = [];
 	let moduleApproval: string | undefined;
-	const hooks = settings.module ? await import("./goal-hooks.ts") : undefined;
+	const hooks = settings.module ? await inTurn(() => import("./goal-hooks.ts")) : undefined;
 	const hookContext = async () => ({goal: await hooks!.hookGoal(core, ctx, target.id, target.objective), cwd: ctx.cwd});
 	if (hooks) {
 		const outcome = await hooks.runDecisionHooks(settings.module, "beforeComplete", (await hookContext()).goal, {cwd: ctx.cwd, verify: checks});
@@ -247,7 +248,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 			core.updateUI(ctx);
 			core.state.enterModal();
 			let choice;
-			try {choice = await (await import("./widgets/goal-escape-dialog.ts")).showEscapeDialog(ctx, target.objective);}
+			try {choice = await (await inTurn(() => import("./widgets/goal-escape-dialog.ts"))).showEscapeDialog(ctx, target.objective);}
 			finally {if (current()) core.state.exitModal();}
 			if (!current()) return cancelled();
 			if (choice === "complete_without_audit") {

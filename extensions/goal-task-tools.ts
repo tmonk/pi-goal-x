@@ -36,6 +36,7 @@ import { normalizeTaskProgress, type TaskProgressInput } from "./goal-tool-input
 export type { TaskProgressInput } from "./goal-tool-inputs.ts";
 import { nowIso, currentTaskIdIsPending, type GoalTask } from "./goal-record.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, renderTaskLines, type FlatTaskInput } from "./goal-task-tree.ts";
+import { inTurn } from "./goal-startup.ts";
 
 /** The checks and the change for one task progress step. `update_goal_task` and the host RPC share it. */
 export function progressSpec(input: TaskProgressInput, core: TaskToolsCore, ctx: ExtensionContext): GoalTaskUpdateSpec {
@@ -176,7 +177,7 @@ export function registerTaskTools(core: TaskToolsCore): void {
 			const starting = async (ids: string[]): Promise<{ block?: string; note: string }> => {
 				const module = loadGoalSettings(ctx.cwd).module;
 				if (!module || !ids.length) return { note: "" };
-				const hooks = await import("./goal-hooks.ts");
+				const hooks = await inTurn(() => import("./goal-hooks.ts"));
 				const goal = await hooks.hookGoal(core, ctx, core.state.goal!.id, core.state.goal!.objective);
 				const notes: string[] = [];
 				for (const id of ids) {

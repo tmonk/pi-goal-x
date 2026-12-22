@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, type GoalCommands } from "./goal-command-table.ts";
 import { registerGoalEvents } from "./goal-events.ts";
-import { GOAL_EVENT_NAMES, type GoalEventName } from "./goal-startup.ts";
+import { GOAL_EVENT_NAMES, type GoalEventName, inTurn } from "./goal-startup.ts";
 import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-render.ts";
 import { createGoalCore, type GoalCore } from "./goal-state.ts";
 import { lateRender } from "./goal-tool-defs.ts";
@@ -46,20 +46,20 @@ export function createGoalEngine(
 
 	// pi's child sessions. Each loads the first time it is asked for.
 	const core = createGoalCore(standIn, {
-		runCompletionAuditor: dependencies.runCompletionAuditor ?? (async args => (await import("./goal-auditor.ts")).runGoalCompletionAuditor(args)),
-		runBlockerOracle: async args => (await import("./goal-oracle-run.ts")).runBlockerOracle(args),
+		runCompletionAuditor: dependencies.runCompletionAuditor ?? (async args => (await inTurn(() => import("./goal-auditor.ts"))).runGoalCompletionAuditor(args)),
+		runBlockerOracle: async args => (await inTurn(() => import("./goal-oracle-run.ts"))).runBlockerOracle(args),
 	});
 	const problems = commandProblems(commands);
 	core.loadedCommands = problems.length ? undefined : commands;
 	core.controlWarnings = problems;
 	let runCommand: GoalCommandRunner | undefined;
 	let commandsReady: Promise<void> | undefined;
-	const loadCommands = () => commandsReady ??= import("./goal-commands.ts").then(({ goalCommandInvoker }) => { runCommand = goalCommandInvoker(core); });
+	const loadCommands = () => commandsReady ??= inTurn(() => import("./goal-commands.ts")).then(({ goalCommandInvoker }) => { runCommand = goalCommandInvoker(core); });
 	core.invokeGoalCommand = (id, args, ctx) => runCommand ? runCommand(id, args, ctx) : loadCommands().then(() => runCommand!(id, args, ctx));
 
 	// A draft loads the tools before its first request (see loadTools), so the proposal shows its call in full.
 	let toolsReady: Promise<void> | undefined;
-	const loadTools = () => toolsReady ??= Promise.all([import("./goal-core-tools.ts"), import("./goal-task-tools.ts"), import("./goal-completion.ts"), import("./goal-drafting-tools.ts"), import("./goal-proposal-render.ts")])
+	const loadTools = () => toolsReady ??= Promise.all([inTurn(() => import("./goal-core-tools.ts")), inTurn(() => import("./goal-task-tools.ts")), inTurn(() => import("./goal-completion.ts")), inTurn(() => import("./goal-drafting-tools.ts")), inTurn(() => import("./goal-proposal-render.ts"))])
 		.then(([{ registerCoreTools }, { registerTaskTools }, { runGoalCompletionFlow }, { registerDraftingTools }, { renderProposalCall }]) => {
 			lateRender.proposalCall = (args, theme) => renderProposalCall(core, args, theme);
 			registerCoreTools(core, { runGoalCompletionFlow });
