@@ -20,7 +20,8 @@ mkdirSync(plugin, { recursive: true });
 write(join(dir, "package.json"), { private: true, type: "module", dependencies: { "@earendil-works/pi-roam": roam } });
 if (!existsSync(join(dir, "node_modules/@earendil-works/pi-roam"))) npm(dir);
 
-for (const name of ["plugin.json", "README.md", "CHANGELOG.md", "src", "extensions", "tests/roam"]) {
+execFileSync(process.execPath, [join(root, "scripts/build-roam.mjs")], { stdio: "inherit" });
+for (const name of ["plugin.json", "README.md", "CHANGELOG.md", "src", "dist/roam", "tests/roam"]) {
 	rmSync(join(plugin, name), { recursive: true, force: true });
 	cpSync(join(root, name), join(plugin, name), { recursive: true });
 }

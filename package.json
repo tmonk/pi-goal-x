@@ -86,8 +86,9 @@
     "test:controls-cli": "node experiments/controls/cli-walkthrough.mjs",
     "context:cache-report": "node --experimental-strip-types experiments/context/cache-report.mjs",
     "context:cache-gate": "node --experimental-strip-types experiments/context/cache-gate.mjs",
-    "prepack": "node scripts/build-dist.mjs",
-    "test:roam": "node scripts/test-roam.mjs"
+    "prepack": "node scripts/build-dist.mjs && node scripts/build-roam.mjs",
+    "test:roam": "node scripts/test-roam.mjs",
+    "build:roam": "node scripts/build-roam.mjs"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.4.0 <2.0.0",
