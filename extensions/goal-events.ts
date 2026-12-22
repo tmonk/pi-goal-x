@@ -119,7 +119,7 @@ export function compactGoalCheckpointContext(
 }
 
 /** Archive a goal marked complete whose archival was deferred, reporting success or failure to the user and ledger. */
-function archiveCompletedGoal(core: GoalEventsCore, ctx: ExtensionContext, completedGoal: GoalRecord): void {
+export function archiveCompletedGoal(core: GoalEventsCore, ctx: ExtensionContext, completedGoal: GoalRecord): void {
 	let archiveResult: GoalMutationOutcome;
 	try {
 		archiveResult = core.goalService.apply(ctx, {

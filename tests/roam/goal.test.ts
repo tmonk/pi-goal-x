@@ -1,6 +1,6 @@
 // The plugin on a real Pi Roam server with a scripted model.
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -33,8 +33,17 @@ function script(...steps: ReturnType<typeof say>[]) {
 }
 async function ask(words: string) {
 	await h.ask(words, context);
-	const conversation = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
-	await conversation.waitForIdle(context);
+	await settled();
+}
+/** Waits for the answer and for what the goal does after it by itself. */
+async function settled() {
+	let seen: number;
+	do {
+		seen = requests.length;
+		const conversation = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await conversation.waitForIdle(context);
+		await new Promise((done) => setTimeout(done, 500));
+	} while (requests.length !== seen);
 }
 /** The one goal file in the project, as text. */
 async function goalFile(): Promise<string> {
@@ -48,21 +57,20 @@ async function goalFile(): Promise<string> {
 it("creates a goal, shows it to the model, continues while it works, and pauses it", async () => {
 	script(
 		call("create_goal", { objective: "Write a haiku about rain." }),
-		say("Created."),
-		say("never used"),
+		...["Created.", "One.", "Two.", "Three.", "never used"].map(say),
 	);
 	await ask("Make this a goal: write a haiku about rain.");
 	assert.match(await goalFile(), /Write a haiku about rain/);
 	assert.match(requests[1]!, /PI GOAL ACTIVE/);
-	// The run used a tool, so it goes on once; an answer alone ends it.
+	// As in pi: it goes on by itself, and pauses after four turns in a row with no tool call.
 	assert.match(requests[2]!, /Continue the goal\./);
-	assert.equal(requests.length, 3);
+	assert.equal(requests.length, 5);
+	assert.match(await goalFile(), /no tool call in 4 automatic turns/);
 
-	script(call("update_goal", { status: "paused", reason: "Need a key." }), say("Paused."));
-	await ask("Stop for now.");
-	assert.match(await goalFile(), /"status": "paused"/);
+	script(call("create_goal", { objective: "Write a haiku about sun." }), call("update_goal", { status: "paused", reason: "Need a key." }), say("Paused."));
+	await ask("Start another, then stop for now.");
+	// As in pi, creating and pausing each end the run.
 	assert.equal(requests.length, 2);
-	assert.doesNotMatch(requests[1]!, /PI GOAL ACTIVE/);
 });
 
 it("keeps the goal when the worker restarts", async () => {
@@ -120,4 +128,37 @@ it("keeps a goal the auditor rejects", async () => {
 	await complete("<disapproved/>");
 	assert.match(requests[2]!, /Goal audit rejected/);
 	assert.match(await goalFile(), /"status": "active"/);
+});
+
+it("sleeps through a wait and comes back to check, also across a restart", { timeout: 60_000 }, async () => {
+	script(call("create_goal", { objective: "Watch the build." }), say("Created."));
+	await ask("Make this a goal: watch the build.");
+	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
+	await writeFile(join(location!.folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ strictExecutionContract: true }));
+
+	const deadline = new Date(Date.now() + 600_000).toISOString();
+	script(
+		call("update_goal", { continuation: { kind: "wait", reason: "The build is running.", deadline, polling: { interval_seconds: 3, max_checks: 1 } } }),
+		call("update_goal", { status: "complete" }),
+	);
+	await ask("Wait for the build.");
+	// The wait ended the run, and nothing more is asked until it is due.
+	assert.equal(requests.length, 1);
+	assert.match(await goalFile(), /The build is running/);
+	await h.restart(context);
+	script(call("update_goal", { status: "blocked", reason: "The build never finished." }), say("Blocked."));
+	while (requests.length < 1) {
+		await h.harness(context);
+		await new Promise((done) => setTimeout(done, 500));
+	}
+	await settled();
+	assert.match(requests[0]!, /Continue the goal\./);
+	assert.match(await goalFile(), /"status": "blocked"/);
+});
+
+it("stops at the token budget", async () => {
+	script(call("create_goal", { objective: "Write an epic.", token_budget: 10 }), ...["Far too many words for this budget, well over ten tokens.", "never used"].map(say));
+	await ask("Make this a goal with a small budget.");
+	assert.doesNotMatch(await goalFile(), /"status": "active"/);
+	assert.ok(requests.length < 3);
 });

@@ -8,12 +8,14 @@ import {
 	admitBySessionAccess,
 	defineDoc,
 	defineExtension,
+	defineTask,
 	GenerationTask,
 	hook,
 	ROOT_CONVERSATION_ID,
 	WorkerRuntime,
 	type ConversationId,
 	type Extension,
+	type TaskId,
 	type ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -26,6 +28,7 @@ import { createDialogs } from "./dialogs.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const {
+	archiveCompletedGoal,
 	assistantTurnTokens,
 	buildGoalRpcSnapshot,
 	createGoalCore,
@@ -63,7 +66,7 @@ const SessionDoc = defineDoc<any>({
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
-	initial: () => ({ entries: [] }),
+	initial: () => ({ entries: [], wake: null }),
 	checkpointWhen: () => true,
 });
 
@@ -76,8 +79,10 @@ function createSession() {
 	let cwd = "";
 	let loaded: Promise<void> | undefined;
 	let writing: Promise<unknown> = Promise.resolve();
-	/** Whether the run used a tool since it last continued: an answer alone is not progress. */
-	let worked = false;
+	/** What the core sent to start the next run, until that run takes it. */
+	let dispatch: unknown;
+	/** Set while the core decides whether this run goes on, so it is continued rather than sent a message. */
+	let yielding = false;
 	/** Whether a run is under way. */
 	let running = false;
 	const entries: Entry[] = [];
@@ -109,9 +114,11 @@ function createSession() {
 			entries.push({ type: "custom", customType, data });
 			save();
 		},
-		sendMessage(message: { content: unknown }, options?: { triggerTurn?: boolean }) {
+		sendMessage(message: { customType?: string; details?: unknown }, options?: { triggerTurn?: boolean }) {
+			if (!options?.triggerTurn) return;
+			if (message.customType === "pi-goal-event") dispatch = message.details;
 			// The core's own words are a tag for pi, which hides it. Here the message shows in the chat.
-			if (options?.triggerTurn) submit(CONTINUE);
+			if (!yielding) submit(CONTINUE);
 		},
 		sendUserMessage: (text: string) => submit(text),
 		on: () => {},
@@ -162,6 +169,47 @@ function createSession() {
 	core.view.clear = changed;
 	const command = goalCommandInvoker(core as never);
 	core.invokeGoalCommand = command;
+	core.scheduler.timer = { arm: (delay: number) => sleep(Date.now() + delay), cancel: () => sleep(undefined) };
+
+	/**
+	 * The core's one timer, as a Durable sleep: it outlives the worker, and a new one replaces it. What to do when it
+	 * ends is in the goal file, so the core only has to look again.
+	 */
+	const GoalWake = defineTask<{ at: number }, { phase: "wait" } | { phase: "look" }, null>({
+		name: goalPlugin.id("wake"),
+		version: 1,
+		initial: () => ({ phase: "wait" }),
+		phases: {
+			wait: (task, runtime, context) => runtime.sleepUntil(task.input.at, { phase: "look" }, context),
+			look: async (_task, runtime, context) => {
+				// This sleep is over: what the core does next must not try to stop it.
+				await runtime.commit(async (tx) => void ((await tx.doc(SessionDoc, MAIN)).wake = null), context);
+				if (await ready(context)) core.scheduler.schedule(ctx() as never);
+				await writing;
+				changed();
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+			},
+		},
+		abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+	});
+
+	/** Replaces the sleep: none when `at` is undefined. */
+	const sleep = (at: number | undefined) => {
+		writing = writing
+			.then(async () => {
+				const durable = harness()?.durable;
+				if (!durable) return;
+				const last = (await durable.snapshot(SessionDoc, MAIN, BACKGROUND_CONTEXT))?.wake as TaskId<null> | null | undefined;
+				// Not awaited: stopping it waits for the task. A sleep that has ended cannot be stopped, which is fine.
+				if (last) void durable.abortTask(last, BACKGROUND_CONTEXT).catch(() => {});
+				if (at === undefined && !last) return;
+				await durable.commit(async (tx) => {
+					const id = at === undefined ? null : await tx.createTask(GoalWake, { at }, { ownership: { kind: "conversation" }, conversationId: MAIN, background: true });
+					(await tx.doc(SessionDoc, MAIN)).wake = id;
+				}, BACKGROUND_CONTEXT);
+			})
+			.catch((error: unknown) => reportError("pi-goal-x: setting the goal's timer", error, BACKGROUND_CONTEXT));
+	};
 
 	/**
 	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has
@@ -175,6 +223,7 @@ function createSession() {
 			const saved = await harness()?.durable.snapshot(SessionDoc, MAIN, context);
 			if (saved) entries.push(...(JSON.parse(JSON.stringify(saved.entries)) as Entry[]));
 			await core.focus.load(ctx() as never);
+			core.scheduler.attach(ctx() as never);
 		})());
 		core.reconcileFocusedGoalFromDisk(ctx() as never);
 		return true;
@@ -183,40 +232,62 @@ function createSession() {
 	const main = (api: { conversationId: ConversationId }) => api.conversationId === MAIN;
 	const active = () => (core.state.goal?.status === "active" && core.state.goal.autoContinue ? core.state.goal : undefined);
 
+	/** A run starts: the core's own dispatch, or something a person or another plugin said. */
+	const begin = () => {
+		running = true;
+		core.scheduler.begin(ctx() as never);
+		core.scheduler.message(ctx() as never, dispatch ? { role: "custom", customType: "pi-goal-event", details: dispatch } : { role: "user" });
+		dispatch = undefined;
+	};
+
+	/** A run is over: the core decides what comes next, and a finished goal is archived. */
+	const settle = (successful: boolean) => {
+		running = false;
+		const goal = core.state.goal;
+		if (goal?.status === "complete" && !goal.archivedPath) archiveCompletedGoal(core as never, ctx() as never, goal);
+		core.scheduler.settled(ctx() as never, successful && !!active());
+	};
+
 	const hooks = [
 		hook(GenerationTask, {
 			beforeRequest: async (request, api, context) => {
-				if (!main(api)) return undefined;
-				running = true;
-				if (!(await ready(context))) return undefined;
+				if (!main(api) || !(await ready(context))) return undefined;
+				if (running) {
+					core.scheduler.turn(ctx() as never);
+					core.runtime.advanceTurn();
+					core.state.goalWorkToolCalledThisTurn = false;
+				} else begin();
+				core.progress.begin();
 				const goal = active();
 				if (!goal) return undefined;
-				core.progress.begin();
 				const text = goalPrompt(goal, loadGoalSettings(cwd));
 				return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: 0 }] };
 			},
 			afterResponse: async (message, api, context) => {
-				if (!main(api)) return;
-				if (message.content.some((part) => part.type === "toolCall")) worked = true;
-				if (!(await ready(context))) return;
-				core.progress.chargeTokens(ctx() as never, assistantTurnTokens(message));
+				if (!main(api) || !(await ready(context))) return;
+				core.progress.charge(ctx() as never, { completedTurnTokens: assistantTurnTokens(message) });
 			},
 			onYield: async (_answer, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
-				const goal = active();
-				if (!goal || !worked) return undefined;
-				worked = false;
+				yielding = true;
+				settle(true);
+				// The core sends the next run from a timer of no length.
+				await new Promise((done) => setTimeout(done, 0));
+				yielding = false;
+				await writing;
+				changed();
+				if (!dispatch) return undefined;
+				begin();
 				return { kind: "continue" as const, continue: CONTINUE };
 			},
 			onRunEnd: async (end, api, context) => {
-				if (!main(api)) return;
-				worked = false;
-				running = false;
-				changed();
+				if (!main(api) || !(await ready(context))) return;
 				const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
-				if (!stopped || !(await ready(context))) return;
-				core.lifecycle.pause(ctx() as never);
+				if (stopped) core.lifecycle.pause(ctx() as never);
+				// A run that a tool ended, or that failed, gets here without yielding.
+				if (running) settle(end.kind !== "unanswered");
 				await writing;
+				changed();
 			},
 		}),
 	];
@@ -236,10 +307,14 @@ function createSession() {
 			if (!(await ready(context))) return refuse("Goals need a session that works in a folder on the server's computer.");
 			const dialogs = createDialogs(api, context);
 			const call = ctx({ api, context, harness: harness()! }, dialogs);
+			// As in pi: a run that only reads the goal did no work.
+			if (definition.name !== "get_goal") core.scheduler.noteTool();
+			if (!["get_goal", "update_goal", "update_goal_task"].includes(definition.name)) core.scheduler.recordWork();
 			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, call).catch((error: unknown) => {
 				if (!dialogs.parked()) throw error;
 				return undefined;
 			});
+			core.progress.charge(call as never);
 			await writing;
 			changed();
 			const park = dialogs.parked();
@@ -248,13 +323,12 @@ function createSession() {
 				output: result.content as { type: "text"; text: string }[],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),
 				...(result.isError ? { isError: true } : {}),
-				// As in pi, completing a goal ends the run. Other tools' requests to end one do not: here nothing restarts it.
-				...(result.terminate && (args as { status?: string }).status === "complete" ? { control: { terminate: true } } : {}),
+				...(result.terminate ? { control: { terminate: true } } : {}),
 			};
 		},
 	});
 
-	const extension: Extension = defineExtension({ name: goalPlugin.name, tools: [...tools.values()].map(durable), hooks });
+	const extension: Extension = defineExtension({ name: goalPlugin.name, tools: [...tools.values()].map(durable), hooks, tasks: [GoalWake] });
 
 	/** The goal as the page shows it. */
 	const snapshot = async (context: Context): Promise<JsonValue> => {
