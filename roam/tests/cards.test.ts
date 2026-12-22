@@ -158,7 +158,7 @@ it("shows the goal to the page and runs its controls without the model", { timeo
 it("still wakes a waiting goal after a server restart with its page open", { timeout: 60_000 }, async () => {
 	await mkdir(join(folder, ".pi"), { recursive: true });
 	await writeFile(join(folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ strictExecutionContract: true }));
-	const deadline = new Date(Date.now() + 12_000).toISOString();
+	const deadline = new Date(Date.now() + 25_000).toISOString();
 	const session = await sessionWith([
 		callAnswer("create_goal", { objective: "Wait for the build." }),
 		callAnswer("update_goal", { continuation: { kind: "wait", reason: "The build.", deadline } }),

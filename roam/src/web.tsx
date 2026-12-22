@@ -18,7 +18,7 @@ type Props = RequestFormProps<{ question: string; choices?: string[] | undefined
 /** A choice is a sentence: it wraps where a button's label would be cut off. */
 const WRAP = { height: "auto", maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left", whiteSpace: "normal" } as const;
 
-function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
+function DialogForm({ input, mine, canAnswer, pending, answer, status }: Props) {
 	const [text, setText] = useState("");
 	const disabled = !canAnswer || pending;
 	return (
@@ -26,7 +26,7 @@ function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 			<Text style={{ whiteSpace: "pre-wrap" }}>{plain(input.question.split("\n").slice(1).join("\n"))}</Text>
 			{mine != null ? (
 				<Text>{mine.text}</Text>
-			) : input.choices ? (
+			) : status !== "open" ? null : input.choices ? (
 				input.choices.map((choice) => (
 					<Button key={choice} disabled={disabled} onClick={() => void answer({ text: choice })} style={WRAP}>
 						{choice}

@@ -223,6 +223,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 			core.view.widgetRef.current?.invalidate();
 		}, 80);
 		core.view.auditAnimationTimer.unref?.();
+		core.updateUI(ctx);
 		const ledger = goalRuntimeEvents(storage, target.id);
 		const tail = latestEventsForGoal(ledger, target.id, 8);
 		const previous = latestSettledAuditorResultForGoal(ledger, target.id);
