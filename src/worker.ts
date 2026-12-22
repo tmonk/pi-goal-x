@@ -19,6 +19,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 // @ts-ignore
 import * as built from "../dist/roam/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
+import { createDialogs } from "./dialogs.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const { assistantTurnTokens, checkpointTriggerPrompt, createGoalCore, goalPrompt, loadGoalSettings, registerCoreTools, registerTaskTools, runGoalCompletionFlow } =
@@ -103,12 +104,13 @@ function createSession() {
 		confirm: async () => false,
 		input: async () => undefined,
 	};
-	const ctx = (audit?: AuditCall) => ({
+	/** What the core sees of the host. Only a tool call has someone to ask. */
+	const ctx = (audit?: AuditCall, dialogs?: ReturnType<typeof createDialogs>) => ({
 		audit,
 		cwd,
 		mode: "rpc",
-		hasUI: false,
-		ui,
+		hasUI: dialogs !== undefined,
+		ui: { ...ui, ...dialogs?.ui },
 		sessionManager: { getBranch: () => entries, getEntries: () => entries, getSessionId: () => sessionId, getSessionFile: () => undefined },
 		isIdle: () => false,
 		hasPendingMessages: () => false,
@@ -120,6 +122,9 @@ function createSession() {
 	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never });
 	registerCoreTools(core, { runGoalCompletionFlow });
 	registerTaskTools(core);
+	// The dashboard is terminal drawing. A tool call has someone to ask (`hasUI`), but nothing to draw on.
+	core.view.update = () => {};
+	core.view.clear = () => {};
 
 	/**
 	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has
@@ -188,8 +193,15 @@ function createSession() {
 			const refuse = (text: string) => ({ output: [{ type: "text" as const, text }], isError: true });
 			if (!main(api)) return refuse("Goals belong to the session's main conversation.");
 			if (!(await ready(context))) return refuse("Goals need a session that works in a folder on the server's computer.");
-			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, ctx({ api, context, harness: harness()! }));
+			const dialogs = createDialogs(api, context);
+			const call = ctx({ api, context, harness: harness()! }, dialogs);
+			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, call).catch((error: unknown) => {
+				if (!dialogs.parked()) throw error;
+				return undefined;
+			});
 			await writing;
+			const park = dialogs.parked();
+			if (park || !result) return park!;
 			return {
 				output: result.content as { type: "text"; text: string }[],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),

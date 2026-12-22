@@ -1,0 +1,134 @@
+// Question cards, on a real Pi Roam server with real session workers: a tool call that asks parks, the person answers
+// the card, and the call goes on with the answer.
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Ctx,
+	type FolderPath,
+	idOf,
+	type PiRoamPrincipal,
+	Request,
+	RequestInbox,
+	type SessionId,
+	sessionOf,
+	ThingsList,
+	until,
+	uuidv7,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	owner as machineOwner,
+	type PagePerson,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+let t: TestServer;
+let folder: FolderPath;
+let owner: PagePerson;
+
+beforeEach(async () => {
+	folder = ids.folder(await mkdtemp(join(tmpdir(), "goal-cards-")));
+	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	owner = await machineOwner(t, context);
+});
+afterEach(async () => {
+	await t?.close(context);
+	await rm(folder, { recursive: true, force: true });
+});
+
+const asOwner = async <T>(run: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => (await t.client(owner, context)).root(run, context);
+
+/** A session in a project on `folder`, whose model answers with `script`. */
+async function sessionWith(script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
+	const by = { kind: "person", person: owner.person } as const;
+	const home = await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		return (await makeWorkspace(things, Project, { workspace: pi, name: "Home", input: { folder }, by }, ctx)).workspace;
+	}, context);
+	const provider = await testModelProvider(t, { workspace: home, by: owner, script }, context);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	return t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		return sessionOf((await makeWorkspace(things, SessionWorkspace, { workspace: home, name: "Haiku", input: { model }, by }, ctx)).workspace);
+	}, context);
+}
+
+async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent's row", ctx))).rows;
+	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+	const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
+	return ctx.get(AgentConversation, { session, conversation: main });
+}
+
+const send = (session: SessionId, words: string) =>
+	asOwner(async (ctx) => void (await withTicks(await mainOf(session, ctx), "send")!.submit({ parts: [words], whenBusy: "steer", requestId: uuidv7() }, ctx)));
+
+/** Answers the card that waits for the owner, once there is one. */
+async function answerCard(text: string): Promise<void> {
+	await until_(async () =>
+		asOwner(async (ctx) => {
+			const [row] = (await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 1 }, ctx)).rows;
+			if (!row) return false;
+			await (await ctx.get(Request, { request: row.request })).answer!({ answer: { text } }, ctx);
+			return true;
+		}),
+	);
+}
+
+async function until_(done: () => Promise<boolean>): Promise<void> {
+	const end = Date.now() + 30_000;
+	while (!(await done().catch(() => false))) {
+		assert.ok(Date.now() < end, "waited 30 seconds");
+		await new Promise((next) => setTimeout(next, 100));
+	}
+}
+
+async function goalFile(): Promise<string> {
+	const dir = join(folder, ".pi/goals");
+	const name = (await readdir(dir, { recursive: true })).find((file) => file.endsWith(".md"))!;
+	return readFile(join(dir, name), "utf8");
+}
+
+const planned = (...then: ReturnType<typeof callAnswer>[]) => [
+	callAnswer("create_goal", { objective: "Write one haiku." }),
+	"Created.",
+	callAnswer("set_goal_tasks", { tasks: [{ id: "sun", title: "A haiku about sun" }] }),
+	...then,
+	"Done.",
+	"Waiting.",
+];
+
+it("sets the task list once the person confirms it on the card, and marks a task done", { timeout: 60_000 }, async () => {
+	const session = await sessionWith(planned(callAnswer("update_goal_task", { task_id: "sun", status: "complete", evidence: "Written." })));
+	await send(session, "Make this a goal and plan it.");
+	await answerCard("Confirm task list");
+	await until_(async () => /A haiku about sun[^}]*"status": "complete"|"status": "complete"[^}]*A haiku about sun/.test(await goalFile()));
+});
+
+it("keeps the tasks when the person says so, also across a server restart", { timeout: 90_000 }, async () => {
+	const session = await sessionWith(planned());
+	await send(session, "Make this a goal and plan it.");
+	await until_(async () => asOwner(async (ctx) => (await (await ctx.get(RequestInbox, {})).count({}, ctx)) === 1));
+	t = await t.restart(context);
+	await answerCard("Keep current tasks");
+	await until_(async () => asOwner(async (ctx) => (await (await ctx.get(RequestInbox, {})).count({}, ctx)) === 0));
+	await new Promise((next) => setTimeout(next, 2000));
+	assert.doesNotMatch(await goalFile(), /A haiku about sun/);
+});

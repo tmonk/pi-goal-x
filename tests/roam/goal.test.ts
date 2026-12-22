@@ -121,18 +121,3 @@ it("keeps a goal the auditor rejects", async () => {
 	assert.match(requests[2]!, /Goal audit rejected/);
 	assert.match(await goalFile(), /"status": "active"/);
 });
-
-it("sets a task list and marks a task done", async () => {
-	script(call("create_goal", { objective: "Write two haiku." }), say("Created."), say("Later."));
-	await ask("Make this a goal: write two haiku.");
-	script(
-		call("set_goal_tasks", { tasks: [{ id: "rain", title: "A haiku about rain" }, { id: "snow", title: "A haiku about snow" }] }),
-		call("update_goal_task", { task_id: "rain", status: "complete", evidence: "Written." }),
-		say("One done."),
-		say("Waiting."),
-	);
-	await ask("Plan it, then do the first.");
-	const goal = await goalFile();
-	assert.match(goal, /A haiku about snow/);
-	assert.match(goal, /"status": "complete"/);
-});
