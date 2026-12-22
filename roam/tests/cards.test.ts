@@ -1,6 +1,7 @@
 // Question cards, on a real Pi Roam server with real session workers: a tool call that asks parks, the person answers
 // the card, and the call goes on with the answer.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -152,4 +153,44 @@ it("shows the goal to the page and runs its controls without the model", { timeo
 	await press("resume");
 	// Resuming starts a run of its own.
 	await until_(async () => /"status": "active"/.test(await goalFile()));
+});
+
+/** The pi extension, at work in the same folder. */
+function pi(action: "create" | "work" | "look") {
+	const script = join(process.env.PI_GOAL_X_ROOT!, "tests/support/pi-side.ts");
+	const out = execFileSync(process.execPath, [script, folder, action], { encoding: "utf8" });
+	return JSON.parse(out.split("\nGOAL ")[1]!) as {
+		goal: { id: string; status: string; scheduler?: { owner: string }; tokenBudget?: number; usage: { tokensUsed: number }; taskList?: { tasks: Array<{ id: string; status: string }> } };
+	};
+}
+const tasksOf = (side: ReturnType<typeof pi>) => side.goal.taskList?.tasks.map((task) => [task.id, task.status]);
+
+it("carries a goal from pi to Roam and back", { timeout: 60_000 }, async () => {
+	pi("create");
+	const inPi = pi("work");
+	assert.deepEqual(tasksOf(inPi), [["rain", "complete"], ["sun", "pending"]]);
+
+	const session = await sessionWith([
+		"Hello.",
+		callAnswer("update_goal_task", { task_id: "sun", status: "complete", evidence: "Written in Roam." }),
+		callAnswer("update_goal", { status: "paused", reason: "Back to pi." }),
+		"Spare.",
+	]);
+	await send(session, "Hello.");
+	const press = (name: string, params?: unknown) =>
+		asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name, params }, ctx));
+	// Looking at it takes nothing over: the goal is still pi's until Resume.
+	await press("focus", { goalId: inPi.goal.id });
+	assert.equal(pi("look").goal.scheduler?.owner, "a-pi-session");
+	await press("resume");
+	await until_(async () => /"status": "paused"/.test(await goalFile()));
+
+	const back = pi("look");
+	// The budget is the goal's, and what Roam used counts against it too.
+	assert.equal(back.goal.tokenBudget, 100_000);
+	assert.ok(back.goal.usage.tokensUsed > inPi.goal.usage.tokensUsed);
+	assert.deepEqual(tasksOf(back), [["rain", "complete"], ["sun", "complete"]]);
+	assert.notEqual(back.goal.scheduler?.owner, "a-pi-session");
+	// And pi takes it back.
+	assert.equal(pi("work").goal.scheduler?.owner, "a-pi-session");
 });

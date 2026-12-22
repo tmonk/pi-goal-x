@@ -1,0 +1,50 @@
+// The copy of a remote machine's goal files. The machine here is a folder, read through Pi Roam's environment.
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { Mirror } from "../src/mirror.ts";
+
+const put = async (root: string, path: string, text: string) => {
+	await mkdir(dirname(join(root, path)), { recursive: true });
+	await writeFile(join(root, path), text);
+};
+const get = (root: string, path: string) => readFile(join(root, path), "utf8");
+
+it("copies goal files both ways, and leaves a file the machine changed meanwhile", async () => {
+	const machine = await mkdtemp(join(tmpdir(), "machine-"));
+	const copy = await mkdtemp(join(tmpdir(), "copy-"));
+	try {
+		const mirror = new Mirror(new NodeExecutionEnv({ cwd: machine }), machine, copy);
+		await put(machine, ".pi/goals/a.md", "one");
+		await put(machine, ".pi/goals/gone.md", "old");
+		await put(machine, ".pi/pi-goal-x-settings.json", "{}");
+		await mirror.pull(context);
+		assert.equal(await get(copy, ".pi/goals/a.md"), "one");
+		assert.equal(await get(copy, ".pi/pi-goal-x-settings.json"), "{}");
+
+		await put(machine, ".pi/.goals-pool-snapshot.json", "cached");
+		await put(copy, ".pi/goals/a.md", "two");
+		await put(copy, ".pi/goals/archived/done.md", "done");
+		await rm(join(copy, ".pi/goals/gone.md"));
+		assert.deepEqual(await mirror.push(context), []);
+		assert.equal(await get(machine, ".pi/goals/a.md"), "two");
+		await assert.rejects(get(machine, ".pi/.goals-pool-snapshot.json"), "pi reads the goals again");
+		assert.equal(await get(machine, ".pi/goals/archived/done.md"), "done");
+		await assert.rejects(get(machine, ".pi/goals/gone.md"));
+
+		// Someone on the machine edits the goal while the copy is changing it.
+		await put(machine, ".pi/goals/a.md", "theirs, longer");
+		await put(copy, ".pi/goals/a.md", "mine");
+		assert.deepEqual(await mirror.push(context), [".pi/goals/a.md"]);
+		assert.equal(await get(machine, ".pi/goals/a.md"), "theirs, longer");
+		await mirror.pull(context);
+		assert.equal(await get(copy, ".pi/goals/a.md"), "theirs, longer");
+	} finally {
+		await rm(machine, { recursive: true, force: true });
+		await rm(copy, { recursive: true, force: true });
+	}
+});

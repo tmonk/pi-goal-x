@@ -12,6 +12,7 @@ import type { GoalService } from "./goal-service.ts";
 import type { GoalAuditMessages } from "./goal-session-safety.ts";
 import type { GoalSessionState } from "./goal-session-state.ts";
 import type { GoalView } from "./goal-view.ts";
+import type { runVerifyCommand } from "./goal-verify-command.ts";
 import type { GoalWatch } from "./goal-watch.ts";
 
 /**
@@ -102,6 +103,8 @@ export interface GoalAuditQueue {
 export interface GoalHostAgents {
 	runCompletionAuditor?: typeof runGoalCompletionAuditor;
 	runBlockerOracle?: typeof runBlockerOracle;
+	/** Runs a verify command where the project is, when that is not this computer. */
+	runVerify?: typeof runVerifyCommand;
 }
 
 export interface GoalDependencies {
