@@ -3,7 +3,7 @@ import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, type GoalCommands } from "./goal-command-table.ts";
 import { registerGoalEvents } from "./goal-events.ts";
 import { GOAL_EVENT_NAMES, type GoalEventName } from "./goal-startup.ts";
-import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-format.ts";
+import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "./goal-render.ts";
 import { createGoalCore, type GoalCore } from "./goal-state.ts";
 import { lateRender } from "./goal-tool-defs.ts";
 import { goalTerminalInput } from "./goal-terminal-input.ts";

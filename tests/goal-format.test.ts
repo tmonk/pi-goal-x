@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditorReportText } from "../extensions/goal-policy.ts";
-import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "../extensions/goal-format.ts";
+import { renderGoalAuditEvent, renderGoalEvent, renderGoalResult } from "../extensions/goal-render.ts";
 import { createMockTheme } from "./support/tui-test-utils.ts";
 
 const theme = createMockTheme();
