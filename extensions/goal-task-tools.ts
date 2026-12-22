@@ -3,7 +3,7 @@
  * merging live in goal-task-tree.ts.
  */
 
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import type { GoalTaskUpdateSpec } from "./goal-service.ts";
 import type {
@@ -31,7 +31,7 @@ import { statusLabel } from "./goal-display.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { buildTaskSummary, checkSubtasksComplete, findTaskInTree, skipAllSubtasks } from "./goal-policy.ts";
 import { showTaskConfirmation, type TaskConfirmationResult } from "./goal-task-confirmation.ts";
-import { SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL } from "./goal-tool-defs.ts";
+import { defineTool, SET_GOAL_TASKS_SPEC, UPDATE_GOAL_TASK_SPEC } from "./goal-tool-specs.ts";
 import { normalizeTaskProgress, type TaskProgressInput } from "./goal-tool-inputs.ts";
 export type { TaskProgressInput } from "./goal-tool-inputs.ts";
 import { nowIso, currentTaskIdIsPending, type GoalTask } from "./goal-record.ts";
@@ -86,7 +86,7 @@ export function registerTaskTools(core: TaskToolsCore): void {
 
 	// ── set_goal_tasks: flat parent-linked structural task-tree tool ───────────
 	pi.registerTool(defineTool({
-		...SET_GOAL_TASKS_TOOL,
+		...SET_GOAL_TASKS_SPEC,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: goalDetails(core.state.goal) });
 			core.reconcileFocusedGoalFromDisk(ctx);
@@ -161,7 +161,7 @@ export function registerTaskTools(core: TaskToolsCore): void {
 
 	// ── update_goal_task: discriminated per-task status tool ───────────────────
 	pi.registerTool(defineTool({
-		...UPDATE_GOAL_TASK_TOOL,
+		...UPDATE_GOAL_TASK_SPEC,
 		async execute(_toolCallId, rawParams, _signal, _onUpdate, ctx) {
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: goalDetails(core.state.goal) });
 			const normalized = normalizeTaskProgress(rawParams);

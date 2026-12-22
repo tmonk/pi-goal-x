@@ -11,6 +11,7 @@ const PI_ONLY = [
 	"goal-dialog-controls.ts",
 	"goal-key-match.ts",
 	"goal-questionnaire.ts",
+	"goal-proposal-render.ts",
 	"goal-render.ts",
 	"goal-terminal-input.ts",
 	"goal-tool-defs.ts",
@@ -22,13 +23,9 @@ const PI_ONLY = [
 	"widgets/goal-controls-dialog.ts",
 	"widgets/goal-dashboard-renderer.ts",
 	"widgets/text-cache.ts",
-	// still to move behind a host interface: tool registration and child sessions
+	// still to move behind a host interface: child sessions
 	"goal-auditor.ts",
-	"goal-completion.ts",
-	"goal-core-tools.ts",
-	"goal-drafting-tools.ts",
 	"goal-oracle.ts",
-	"goal-task-tools.ts",
 ];
 
 test("only the listed files import pi at run time", () => {

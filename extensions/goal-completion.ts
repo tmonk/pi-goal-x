@@ -1,5 +1,5 @@
 import {randomUUID} from "node:crypto";
-import {type AgentToolResult, type ExtensionContext} from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {GOAL_AUDIT_ENTRY, detailedSummary, goalDetails} from "./goal-format.ts";
 import {auditorReportText, buildCompletionReport, buildTaskSummary, taskCompletionBlockWarning, validateGoalCompletion} from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";

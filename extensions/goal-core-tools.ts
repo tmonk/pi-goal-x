@@ -3,8 +3,8 @@ import { commandHint } from "./goal-controls.ts";
 import { schedulerSummary } from "./goal-scheduler-state.ts";
 import { goalDetailPage, type GoalDetailSection } from "./goal-detail.ts";
 import { taskIndex } from "./goal-task-index.ts";
-import { CREATE_GOAL_TOOL, GET_GOAL_TOOL, UPDATE_GOAL_TOOL } from "./goal-tool-defs.ts";
-import { defineTool, type AgentToolResult, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { CREATE_GOAL_SPEC, defineTool, GET_GOAL_SPEC, UPDATE_GOAL_SPEC } from "./goal-tool-specs.ts";
+import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { formatDuration, formatTokenValue, statusLabel, truncateText } from "./goal-display.ts";
 import { extractVerificationContract } from "./goal-contract.ts";
 import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, canContinueAfterTurn, goalDetails, goalTextResult } from "./goal-format.ts";
@@ -142,7 +142,7 @@ export function registerCoreTools(
 	const { pi } = core;
 
 	pi.registerTool(defineTool({
-		...GET_GOAL_TOOL,
+		...GET_GOAL_SPEC,
 		async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
 			core.reconcileFocusedGoalFromDisk(ctx);
 			if (core.state.goal) core.lifecycle.syncPromptFromDisk(ctx);
@@ -173,7 +173,7 @@ export function registerCoreTools(
 	}));
 
 	pi.registerTool(defineTool({
-		...CREATE_GOAL_TOOL,
+		...CREATE_GOAL_SPEC,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			core.reconcileFocusedGoalFromDisk(ctx);
 			const objective = params.objective.trim();
@@ -218,7 +218,7 @@ export function registerCoreTools(
 	// independent auditor verifies from actual evidence (no paperwork field);
 	// blocked and paused → agent-initiated states that stop continuation.
 	pi.registerTool(defineTool({
-		...UPDATE_GOAL_TOOL,
+		...UPDATE_GOAL_SPEC,
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const planned = planUpdateGoal(params);
 			if (!planned.ok) return {isError: true, content: [{type: "text", text: planned.message}], details: {}, terminate: false};
