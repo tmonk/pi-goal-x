@@ -139,7 +139,10 @@ export default function goalExtension(
 			installToolProfile(pi, !startup.disableTasks);
 			stopListening = [
 				watchCommandKeys(ctx),
-				listenForGoalRpc(pi.events, () => loadEngine().then(({ core }) => core)),
+				listenForGoalRpc(pi.events, async raw => {
+					const [rpc, { core }] = await Promise.all([import("./goal-rpc.ts"), loadEngine()]);
+					await rpc.handleGoalRpcRequest(core, raw);
+				}),
 				pi.events?.on(GOAL_BUSY_EVENT, report => { busyReports.push(report); }),
 			].filter((stop): stop is () => void => !!stop);
 		} else if (name === "session_shutdown") {

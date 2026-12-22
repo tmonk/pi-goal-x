@@ -12,7 +12,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { GOAL_COMMANDS, parseCommandPaths, type GoalCommands } from "./goal-command-table.ts";
-import type { GoalCore } from "./goal-state.ts";
 
 /** The custom entry and message types this extension writes to the session. */
 export const STATE_ENTRY = "pi-goal-state";
@@ -185,14 +184,8 @@ export interface GoalRpcRequest {
 }
 
 /** Listens for requests. The implementation loads on the first one, and so does the core if it is not there yet. */
-export function listenForGoalRpc(events: ExtensionAPI["events"] | undefined, getCore: () => Promise<GoalCore>): (() => void) | null {
-	return events?.on(GOAL_RPC_REQUEST, (raw) => {
-		void Promise.all([import("./goal-rpc.ts"), getCore()]).then(([module, core]) => module.handleGoalRpcRequest(core, raw), () => {});
-	}) ?? null;
-}
-
-export function registerGoalRpc(core: GoalCore): (() => void) | null {
-	return listenForGoalRpc(core.pi.events, () => Promise.resolve(core));
+export function listenForGoalRpc(events: ExtensionAPI["events"] | undefined, handle: (raw: unknown) => Promise<void>): (() => void) | null {
+	return events?.on(GOAL_RPC_REQUEST, (raw) => { void handle(raw).catch(() => {}); }) ?? null;
 }
 
 // ── settings read at startup ──

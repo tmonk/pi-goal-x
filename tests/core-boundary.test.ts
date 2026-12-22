@@ -2,7 +2,7 @@
 // the terminal or start pi sessions, may import a pi package at run time; `import type` is erased and allowed.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -35,4 +35,21 @@ test("only the listed files import pi at run time", () => {
 		.filter((file) => file.endsWith(".ts") && pi.test(readFileSync(join(root, file), "utf8")))
 		.map((file) => file.split(sep).join("/"));
 	assert.deepEqual(importing.sort(), [...PI_ONLY].sort());
+});
+
+// What another host loads for the goal's records, files and prompts must not reach pi through any import, lazy ones included.
+test("the goal's records, files and prompts load without pi", () => {
+	const root = fileURLToPath(new URL("../extensions/", import.meta.url));
+	const imports = /^(?:import|export)(?!\s+type\b)(?:[^;"]*?\sfrom)?\s+"([^"]+)"|import\(\s*"([^"]+)"\s*\)(?!\.)/gm;
+	const seen = new Set<string>();
+	const reach = (file: string) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		for (const found of readFileSync(file, "utf8").matchAll(imports)) {
+			const target = (found[1] ?? found[2])!;
+			assert.ok(!target.startsWith("@earendil-works/"), `${file} imports ${target}`);
+			if (target.startsWith(".")) reach(join(dirname(file), target));
+		}
+	};
+	for (const file of ["goal-record.ts", "goal-contract.ts", "goal-policy.ts", "goal-accounting.ts", "goal-ledger.ts", "goal-tool-specs.ts", "storage/goal-files.ts", "prompts/goal-prompts.ts"]) reach(join(root, file));
 });
