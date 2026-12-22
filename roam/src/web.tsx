@@ -5,6 +5,7 @@ import { type RequestFormProps, requestForm, TaskAltIcon } from "@earendil-works
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { DIALOGS } from "./contract.ts";
+import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { GoalChip, GoalPane } from "./panel.tsx";
@@ -40,6 +41,7 @@ function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 
 export default defineFacet((_host, self) => {
 	for (const type of DIALOGS) requestForm(self, type, DialogForm);
+	goalCommands(self);
 	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: TaskAltIcon, component: GoalPane })]);
 	composerPart(self, { slot: "below", part: goalPlugin.id("goal"), component: GoalChip });
 	self.contribute(Translations, messages.translations);

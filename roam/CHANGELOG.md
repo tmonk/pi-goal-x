@@ -11,3 +11,5 @@ Works in sessions on other machines, on a copy of the goal files. A goal made in
 The Goal chip and view use Pi Roam's own parts: a status chip, task list and progress bars, notices and buttons, on desktop and phone, light and dark.
 
 Drafting from the Goal view: goals, Sisyphus goals and changes to a goal, confirmed on cards.
+
+⌘K commands to open, pause, resume, draft and start a goal.

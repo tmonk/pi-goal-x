@@ -6,6 +6,7 @@ import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, us
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
+import { useGoalCommands } from "./commands.tsx";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { GoalSide } from "./contract.web.ts";
 
@@ -33,6 +34,8 @@ function ComposerChip({ session }: { session: SessionId }) {
 	const side = useSessionSide();
 	const hold = useHeld(GoalRemote, { session }, READ);
 	const goal = hold.kind === "ready" ? (hold.held.data.snapshot as GoalRpcSnapshot | null)?.goal : undefined;
+	// Here because this part is on screen with every session, with or without a goal.
+	useGoalCommands(session, goal?.status.code);
 	if (!goal) return null;
 	const tasks = goal.taskProgress;
 	return (
