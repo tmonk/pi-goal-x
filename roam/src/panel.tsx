@@ -1,5 +1,6 @@
 // The goal in the Pi Roam page: a chip under the composer, and the Goal side view, both drawing pi's dashboard model
 // with Pi Roam's own components.
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -13,6 +14,15 @@ import { plain } from "./plain.ts";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
+
+/** What a person or a model wrote, as Markdown that keeps its line breaks. */
+function Prose({ text }: { text: string }) {
+	return (
+		<div style={{ overflowWrap: "anywhere" }}>
+			<Markdown breaks text={text} />
+		</div>
+	);
+}
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */
@@ -106,8 +116,11 @@ function Pane({ session }: { session: SessionId }) {
 	const [said, setSaid] = useState("");
 	const [configuring, setConfiguring] = useState(false);
 	// What was said about one goal is not news about the next, or about none.
-	const shownId = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal?.id : undefined;
+	const shown = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal : undefined;
+	const shownId = shown?.id;
 	useEffect(() => setSaid(""), [shownId]);
+	// Also here: the chip's ⌘K entries are out of reach while the focus is in this view.
+	useGoalCommands(session, shown?.status.code);
 	if (hold.kind === "loading") return <Text>Loading…</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
@@ -171,7 +184,7 @@ function Pane({ session }: { session: SessionId }) {
 						</Chip.Root>
 						<Text>{`${duration(goal.usage.activeSeconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
 					</Stack>
-					<Text style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{goal.objective}</Text>
+					<Prose text={goal.objective} />
 					{stopped && goal.status.reason && (
 						<Notice.Root live={false} semantic={goal.status.code === "paused" ? "warning" : "negative"}>
 							<Notice.Icon />
@@ -199,14 +212,14 @@ function Pane({ session }: { session: SessionId }) {
 					{goal.goalVerificationContract && (
 						<Stack gap="xSmall">
 							<Heading level={3} size={6}>Done when</Heading>
-							<Text style={{ whiteSpace: "pre-wrap" }}>{goal.goalVerificationContract}</Text>
+							<Prose text={goal.goalVerificationContract} />
 						</Stack>
 					)}
 					{snapshot.auditorProgress && <Text>Auditing…</Text>}
 					{snapshot.auditResult && (
 						<Stack gap="xSmall">
 							<Heading level={3} size={6}>{`Last audit: ${snapshot.auditResult.verdict}`}</Heading>
-							<Text style={{ whiteSpace: "pre-wrap" }}>{plain(snapshot.auditResult.report)}</Text>
+							<Prose text={plain(snapshot.auditResult.report)} />
 						</Stack>
 					)}
 					{snapshot.recentActivity.length > 0 && (
