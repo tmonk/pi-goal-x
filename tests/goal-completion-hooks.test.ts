@@ -65,6 +65,15 @@ test("verify list: a project list runs only after you trust it", async () => {
 	} finally { f.cleanup(); }
 });
 
+test("verify list: the goal's own command is not run twice", async () => {
+	const f = await startFixture({ global: { verify: [PASS] }, contract: `Verify command: \`${PASS}\`` });
+	try {
+		trustVerifyCommand(f.cwd, `Verify command: \`${PASS}\``);
+		await f.complete();
+		assert.equal(f.h.notifications.filter(n => n.includes("Running verify command")).length, 1);
+	} finally { f.cleanup(); }
+});
+
 test("verify list: disableContracts skips it", async () => {
 	const f = await startFixture({ global: { verify: [FAIL], disableContracts: true } });
 	try { await f.complete(); assert.equal(f.auditorCalls.length, 1); } finally { f.cleanup(); }

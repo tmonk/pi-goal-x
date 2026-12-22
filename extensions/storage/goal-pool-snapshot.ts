@@ -6,9 +6,8 @@
  * whole pool in ONE file: a cold read is lstat(root) + readFile(snapshot),
  * and every extension write keeps it current (read-modify-write).
  *
- * Freshness: the snapshot records the goals-dir mtime. If the mtime changed
- * (goal files added or removed, including by hand), the caller falls back to
- * a full scan and writes a new snapshot. Editing a goal file in place does
+ * Freshness: a full scan records the goals-dir mtime. If it differs (or an
+ * update left none) and the file names do too, the caller scans again. Editing a goal file in place does
  * not change the dir mtime, so a cold read may serve the last snapshot until
  * the next extension write. That is the same staleness class as the in-memory
  * pool cache; the persist path re-reads the goal file under the lock, so
@@ -155,8 +154,9 @@ export function updatePoolSnapshotSync(ctx: GoalFileContext, root: string, mutat
 	const snapshot = readPoolSnapshotSync(ctx, root);
 	if (!snapshot) return; // no snapshot yet: the next cold read scans and writes one
 	snapshot.goals = mutate(snapshot.goals);
+	// A file may have arrived from outside: have the next cold read check the names.
+	snapshot.dirMtimeMs = -1;
 	try {
-		snapshot.dirMtimeMs = fs.lstatSync(root).mtimeMs;
 		writeSnapshotSync(ctx, root, snapshot);
 	} catch {
 		// best-effort

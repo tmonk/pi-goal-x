@@ -26,7 +26,7 @@ export interface Fixture {
 }
 
 /** Create a project with one active goal and start the session. `env` is left set until cleanup. */
-export async function startFixture(options: { auditor?: (args: any) => Promise<any>; global?: unknown; project?: unknown; tasks?: boolean } = {}): Promise<Fixture> {
+export async function startFixture(options: { auditor?: (args: any) => Promise<any>; global?: unknown; project?: unknown; tasks?: boolean; contract?: string } = {}): Promise<Fixture> {
 	const root = tempDir("goal-ext-");
 	const cwd = path.join(root, "proj");
 	const agent = path.join(root, "agent");
@@ -36,6 +36,7 @@ export async function startFixture(options: { auditor?: (args: any) => Promise<a
 	process.env.PI_CODING_AGENT_DIR = agent;
 	const goal = createGoal({ objective: "=== Goal ===\nObjective: Extensibility test", autoContinue: true, sisyphus: false }, Date.UTC(2026, 11, 21, 9, 0, 0));
 	if (options.tasks) goal.taskList = { blockCompletion: false, proposedAt: "2026-12-21T09:00:00.000Z", tasks: [{ id: "a", title: "Deploy it", status: "pending" }, { id: "b", title: "Write it", status: "pending" }] };
+	if (options.contract) goal.verificationContract = options.contract;
 	writeActiveGoalFile({ cwd }, goal);
 	const auditorCalls: any[] = [];
 	const settings = (scope: "global" | "project", value: unknown) => {
