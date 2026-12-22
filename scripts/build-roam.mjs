@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// Builds the goal core for the Pi Roam plugin (src/core.ts) into dist/roam/core.js. Terminal drawing and pi's own
+// packages are left out: the worker never calls them.
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+/** pi's packages, and the files that draw in the terminal or load a module of the user's by path. */
+const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render|goal-user-module)[^/]*(\.ts)?$/;
+
+await build({
+	absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
+	entryPoints: ["src/core.ts"],
+	outfile: "dist/roam/core.js",
+	bundle: true,
+	platform: "node",
+	format: "esm",
+	define: { "import.meta.url": '"file:///pi-goal-x/core.js"' },
+	plugins: [{
+		name: "leave-out",
+		setup(build) {
+			build.onResolve({ filter: LEFT_OUT }, (args) => ({ path: args.path, namespace: "left-out" }));
+			// CommonJS, so that any name can be imported from it.
+			build.onLoad({ filter: /.*/, namespace: "left-out" }, () => ({ contents: "module.exports = {};", loader: "js" }));
+		},
+	}],
+	logLevel: "warning",
+});

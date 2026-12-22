@@ -17,5 +17,6 @@
   "include": [
     "extensions/**/*.ts",
     "tests/**/*.ts"
-  ]
+  ],
+  "exclude": ["tests/roam"]
 }

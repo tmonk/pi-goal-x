@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi-goal-x",
+	"version": "0.39.6",
+	"title": "pi-goal-x",
+	"description": "Goals for a session's agent: it saves them, keeps them in view, and keeps working on them. In progress.",
+	"icon": "steps"
+}
