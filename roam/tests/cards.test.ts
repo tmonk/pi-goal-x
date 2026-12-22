@@ -177,6 +177,19 @@ it("still wakes a waiting goal after a server restart with its page open", { tim
 	await until_(async () => !/"phase": "waiting"/.test(await goalFile()));
 });
 
+it("audits on a model of its own, which the session had not used", { timeout: 60_000 }, async () => {
+	await mkdir(join(folder, ".pi"), { recursive: true });
+	await writeFile(join(folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ provider: "faux", model: "faux-thinking" }));
+	const session = await sessionWith([
+		callAnswer("create_goal", { objective: "Write a haiku." }),
+		callAnswer("update_goal", { status: "complete", completion_summary: "Wrote it." }),
+		"Looked.\n<approved/>",
+		"Done.",
+	]);
+	await send(session, "Make this a goal.");
+	await until_(async () => /"status": "complete"/.test(await goalFile()));
+});
+
 /** The pi extension, at work in the same folder. */
 function pi(action: "create" | "work" | "look") {
 	const script = join(process.env.PI_GOAL_X_ROOT!, "tests/support/pi-side.ts");

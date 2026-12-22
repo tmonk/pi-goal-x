@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 // @ts-ignore built by scripts/build-roam.mjs from core.ts, which gives it its types.
 import * as built from "../dist/core.js";
 import type { AuditCall } from "./auditor.ts";
-import { roamModel } from "./models.ts";
+import { useModel } from "./models.ts";
 
 const { ORACLE_SYSTEM_PROMPT, assistantTurnTokens, buildBlockerOraclePrompt, validateAdvice } = built as typeof import("./core.ts");
 
@@ -30,9 +30,10 @@ export async function runOracle(args: Args): Promise<Result> {
 	const { provider, model, thinkingLevel } = args.settings;
 	if (!provider || !model) return { ok: false, errorCode: "config", message: "The blocker Oracle is enabled but not fully configured: set both oracle.provider and oracle.model in settings. The executor model is NOT used silently." };
 	const tools = (await api.agent(context)).tools.filter((tool) => TOOLS.has(tool.name));
+	const own = await useModel(api, harness, provider, model, thinkingLevel, context);
 	const id = await api.commit(async (tx) => {
 		const child = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
-		await configure(tx, child.id, { instructions: ORACLE_SYSTEM_PROMPT, tools, model: roamModel(api, provider, model), ...(thinkingLevel ? { thinkingLevel: thinkingLevel as never } : {}) });
+		await configure(tx, child.id, { instructions: ORACLE_SYSTEM_PROMPT, tools, model: own, ...(thinkingLevel ? { thinkingLevel: thinkingLevel as never } : {}) });
 		return child.id;
 	}, context);
 	const child = (await api.conversation(id, context))!;

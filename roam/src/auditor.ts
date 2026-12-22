@@ -3,7 +3,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { configure, type AssistantMessage, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { roamModel } from "./models.ts";
+import { useModel } from "./models.ts";
 // @ts-ignore built by scripts/build-roam.mjs from core.ts, which gives it its types.
 import * as built from "../dist/core.js";
 
@@ -23,12 +23,13 @@ export async function runAudit(args: Args): Promise<{ approved: boolean; disappr
 	const failed = (error: string, output = "", tokens = 0) => ({ approved: false, disapproved: true, output, error, tokens });
 	if ((provider === undefined) !== (model === undefined)) return failed("Set both the auditor's provider and model, or neither.");
 	const tools = (await api.agent(context)).tools.filter((tool) => AUDIT_TOOLS.has(tool.name));
+	const own = provider && model ? await useModel(api, harness, provider, model, thinkingLevel, context) : undefined;
 	const id = await api.commit(async (tx) => {
 		const child = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
 		await configure(tx, child.id, {
 			instructions: AUDITOR_SYSTEM_PROMPT,
 			tools,
-			...(provider && model ? { model: roamModel(api, provider, model) } : {}),
+			...(own ? { model: own } : {}),
 			...(thinkingLevel ? { thinkingLevel: thinkingLevel as never } : {}),
 			...(auditorMaxToolCalls ? { maxTurns: auditorMaxToolCalls } : {}),
 		});
