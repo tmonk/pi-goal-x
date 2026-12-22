@@ -102,7 +102,7 @@ test('full-suite checks reject skipped tests and missing summaries',async()=>{
 });
 
 test('the Pi Roam tests run when the plugin or the code it shares changes', () => {
- assert.equal(needsRoamTests(['docs/pi-roam.md','tests/goal.test.ts']),false);
- for(const file of ['src/worker.ts','extensions/goal-record.ts','tests/roam/goal.test.ts','plugin.json','package.json','.github/workflows/ci.yml']) assert.equal(needsRoamTests([file]),true,file);
+ assert.equal(needsRoamTests(['docs/agents.md','tests/goal.test.ts']),false);
+ for(const file of ['roam/src/worker.ts','extensions/goal-record.ts','roam/tests/goal.test.ts','roam/plugin.json','package.json','.github/workflows/ci.yml']) assert.equal(needsRoamTests([file]),true,file);
  assert.equal(needsRoamTests(undefined),true);
 });

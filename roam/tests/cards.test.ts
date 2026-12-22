@@ -35,10 +35,10 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { GoalRemote } from "../../src/contract.ts";
+import { GoalRemote } from "../src/contract.ts";
 
 type Snapshot = { goal?: { status: { code: string } } } | null;
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 let t: TestServer;
 let folder: FolderPath;
 let owner: PagePerson;

@@ -6,7 +6,6 @@ All notable changes to pi-goal-x are documented here.
 
 ### Added
 
-- The start of a Pi Roam plugin, on the same goal logic as the extension. It is not ready to use yet: see `docs/pi-roam.md`.
 - `docs/agents.md`: how to drive pi-goal-x from a script or another AI.
 - RPC and JSON runs get a `pi-goal-state` entry with the goal's status and whether another turn is coming. Nothing is sent to the model.
 

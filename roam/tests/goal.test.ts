@@ -9,7 +9,7 @@ import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { TEST_MODEL_PROVIDER, type TestHarness, type TestServer, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 let t: TestServer;
 let h: TestHarness;
 let requests: string[] = [];

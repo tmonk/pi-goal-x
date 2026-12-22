@@ -1,0 +1,35 @@
+{
+  "name": "pi-goal-x-roam",
+  "version": "0.1.0",
+  "description": "Goals for a Pi Roam session's agent: it saves them, keeps them in view and keeps working until they are done.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "pi-roam",
+    "pi-roam-plugin",
+    "goal"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tmonk/pi-goal-x.git",
+    "directory": "roam"
+  },
+  "homepage": "https://github.com/tmonk/pi-goal-x/tree/main/roam#readme",
+  "bugs": {
+    "url": "https://github.com/tmonk/pi-goal-x/issues"
+  },
+  "files": [
+    "plugin.json",
+    "src",
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node ../scripts/build-roam.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.11.0"
+  }
+}

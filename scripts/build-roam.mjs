@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the goal core for the Pi Roam plugin (src/core.ts) into dist/roam/core.js. Terminal drawing and pi's own
+// Builds the goal core for the Pi Roam plugin (roam/src/core.ts) into roam/dist/core.js. Terminal drawing and pi's own
 // packages are left out: the worker never calls them.
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -12,8 +12,8 @@ const KEPT = /\/(goal-dashboard-model|dashboard-format)\.ts$/;
 
 await build({
 	absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
-	entryPoints: ["src/core.ts"],
-	outfile: "dist/roam/core.js",
+	entryPoints: ["roam/src/core.ts"],
+	outfile: "roam/dist/core.js",
 	bundle: true,
 	platform: "node",
 	format: "esm",

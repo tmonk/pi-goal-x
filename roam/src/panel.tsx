@@ -4,7 +4,7 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import type { GoalRpcSnapshot } from "../extensions/goal-rpc.ts";
+import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { GoalSide } from "./contract.web.ts";
 
