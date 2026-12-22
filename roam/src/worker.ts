@@ -55,6 +55,9 @@ const CONTINUE = "Continue the goal.";
 
 /** The commands the page may run. It asks the person first where one destroys something. */
 const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-direct", "sisyphus-direct", "goal-clear"]);
+/** The commands a person can type in the chat. Roam's `/` list is taken, so a short reply follows. */
+const TYPED = /^\/(goal|sisyphus|goal-direct|sisyphus-direct|goal-tweak|goal-cancel|goal-clear|goal-pause|goal-resume|goal-unfocus|goal-list|goal-status)(?:\s+([\s\S]*))?$/;
+const TYPED_ENTRY = "pi-goal-typed";
 
 type Context = typeof BACKGROUND_CONTEXT;
 type Entry = { type: "custom"; customType: string; data: unknown };
@@ -316,16 +319,47 @@ function createSession() {
 		core.scheduler.settled(ctx() as never, successful && !!active());
 	};
 
+	/** A command from the page or the chat. It asks nothing back: the last answer goes ahead, or continues a kept draft. */
+	const press = async (name: string, params: Record<string, unknown>) => {
+		const notices: string[] = [];
+		const select = async (_title: string, options: string[]) => (params.args === "" ? options[0] : options.at(-1));
+		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select, confirm: async () => true } };
+		const result = await runGoalAction(core as never, call as never, name, params);
+		return { notices, error: result.ok ? undefined : result.error.message };
+	};
+
+	/** Runs a command the run started with, and says what to tell the model about it. */
+	const typed = async (last: { role: string; content?: unknown; timestamp?: number } | undefined) => {
+		if (last?.role !== "user") return undefined;
+		const content = last.content;
+		// Roam puts who sent it in a part of its own, before the person's words.
+		const said = typeof content === "string" ? content : ((content as { text?: string }[] | undefined)?.find((part) => part.text && !part.text.startsWith("<sender "))?.text ?? "");
+		const match = TYPED.exec(said.trim());
+		if (!match) return undefined;
+		const [, id, args = ""] = match;
+		// A worker that restarts asks again for the same message.
+		if (entries.some((entry) => entry.customType === TYPED_ENTRY && (entry.data as { at?: number }).at === last.timestamp)) return undefined;
+		host.appendEntry(TYPED_ENTRY, { at: last.timestamp });
+		const { notices, error } = await press("command", { id, args });
+		changed();
+		return [`pi-goal-x has just run /${id} for the user.`, ...notices, ...(error ? [error] : []), "Tell them the outcome in one short sentence. Call no tools and start no work."].join("\n");
+	};
+
 	const hooks = [
 		hook(GenerationTask, {
 			beforeRequest: async (request, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
+				const ran = running ? undefined : await typed(request.messages.at(-1) as never);
 				if (running) {
 					core.scheduler.turn(ctx() as never);
 					core.runtime.advanceTurn();
 					core.state.goalWorkToolCalledThisTurn = false;
 				} else begin();
 				core.progress.begin();
+				if (ran) {
+					await saved();
+					return { messages: [...request.messages, { role: "user" as const, content: ran, timestamp: 0 }] };
+				}
 				const goal = active();
 				if (!goal) return undefined;
 				const text = goalPrompt(goal, loadGoalSettings(cwd));
@@ -419,13 +453,13 @@ function createSession() {
 		const notices: string[] = [];
 		if (!(await ready(context))) return { error: unready, notices };
 		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };
-		// The page asked the person already, so a command's own question gets the answer that goes ahead.
-		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select: async (_title: string, options: string[]) => options.at(-1), confirm: async () => true } };
-		const result = await runGoalAction(core as never, call as never, name, params);
+		// The page asked the person already.
+		const result = await press(name, params);
+		notices.push(...result.notices);
 		const unsaved = await saved();
 		if (unsaved) notices.push(unsaved);
 		changed();
-		return result.ok ? { notices } : { error: result.error.message, notices };
+		return result.error ? { error: result.error, notices } : { notices };
 	};
 
 	return {

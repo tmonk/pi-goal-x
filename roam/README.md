@@ -24,9 +24,10 @@ What works today:
 - Waits (with `strictExecutionContract`). The wait is a stored sleep, so it outlasts a server restart.
 - A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off. The Goal view is also in the "+" menu of the side tabs.
 - Drafting: **Draft it together**, **Draft in steps** (Sisyphus) and **Draft the change** work like `/goal`, `/sisyphus` and `/goal-tweak`. The agent asks what it needs on cards and creates the goal once you confirm.
+- Typed commands such as `/goal-pause` work too. The agent answers with one short line.
 - ⌘K: open, pause and resume the goal, or draft or start one from what you type.
 
-Not there yet: typed `/goal` commands, hooks, sinks and the settings screen.
+Not there yet: hooks, sinks and the settings screen.
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
 
