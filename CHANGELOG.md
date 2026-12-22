@@ -4,6 +4,10 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- A plugin for [Pi Roam](https://pi.dev), which cannot load pi extensions. The agent creates a goal when you ask, keeps working on it, tracks tasks, and has an independent auditor check the result. It shares the goal rules, prompts and tools with the extension. There is no panel and no `/goal` commands yet; see [docs/pi-roam.md](docs/pi-roam.md).
+
 ### Changed
 
 - The task list now keeps the current task in the middle, with what was just done above it and what comes next below. It used to end on the last finished task, which could hide the current one.

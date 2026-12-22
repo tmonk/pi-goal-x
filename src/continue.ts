@@ -2,7 +2,7 @@
 import { ToolResultEntry, UserEntry, type AssistantMessage, type HookApi } from "@earendil-works/pi-roam/v1/worker";
 import type { GoalRecord } from "../extensions/goal-record.ts";
 import { goalText } from "./prompt.ts";
-import { conversationTokens, readState } from "./state.ts";
+import { conversationTokens, readState, type Context } from "./state.ts";
 
 /** Turns in a row without a tool call after which the goal waits for the user. */
 const IDLE_LIMIT = 3;
@@ -12,7 +12,6 @@ const LOOK_BACK = 200;
 const MARK = "[pi-goal-x]";
 const BUDGET_NOTE = `${MARK} The goal's token budget is spent.`;
 
-type Context = Parameters<HookApi["entries"]>[3];
 
 /** `answer` is the one about to end the run; `stoppedAt` is when the user last pressed Stop, if this worker saw it. */
 export async function continuation(api: HookApi, answer: AssistantMessage, stoppedAt: number, context: Context): Promise<string | undefined> {

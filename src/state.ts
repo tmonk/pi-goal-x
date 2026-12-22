@@ -16,7 +16,11 @@ export type GoalState = {
 	runningSince: number;
 };
 
-export const GoalDoc = defineDoc<GoalState>({
+/** A goal record is plain JSON, but its type does not say so. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type StoredState = { goal: any; events: any[]; tokenBaseline: number; runningSince: number };
+
+export const GoalDoc = defineDoc<StoredState>({
 	kind: goalPlugin.id("goal"),
 	version: 1,
 	scope: "conversation",
@@ -30,14 +34,16 @@ export const GoalDoc = defineDoc<GoalState>({
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 type Reader = Pick<ToolExecutionApi, "snapshot">;
+export type Context = Parameters<ToolExecutionApi["commit"]>[1];
 
-export async function readState(api: Reader, conversation: ConversationId, context: Parameters<Reader["snapshot"]>[2]): Promise<GoalState> {
+export async function readState(api: Reader, conversation: ConversationId, context: Context): Promise<GoalState> {
 	const state = (await api.snapshot(GoalDoc, conversation, context)) ?? GoalDoc.definition.initial();
-	return { ...json(state), goal: normalizeGoalRecord(state.goal) };
+	const stored = json(state) as unknown as GoalState;
+	return { ...stored, goal: normalizeGoalRecord(stored.goal) };
 }
 
 /** Uncached input and output tokens of the whole conversation, counted as a goal's usage is. */
-export async function conversationTokens(api: Reader, conversation: ConversationId, context: Parameters<Reader["snapshot"]>[2]): Promise<number> {
+export async function conversationTokens(api: Reader, conversation: ConversationId, context: Context): Promise<number> {
 	const usage = await api.snapshot(UsageDoc, conversation, context);
 	return Object.values(usage?.models ?? {}).reduce((sum, each) => sum + each.input + each.output, 0);
 }
@@ -47,12 +53,12 @@ export async function conversationTokens(api: Reader, conversation: Conversation
  */
 export async function changeState(
 	api: ToolExecutionApi,
-	context: Parameters<ToolExecutionApi["commit"]>[1],
+	context: Context,
 	change: (state: GoalState) => Partial<GoalState> & { event?: GoalLedgerEvent | GoalLedgerEvent[] } | string,
 ): Promise<string | GoalState> {
 	return api.commit(async (tx) => {
 		const doc = await tx.doc(GoalDoc, api.conversationId);
-		const state = json(doc) as GoalState;
+		const state = json(doc) as unknown as GoalState;
 		const changed = change({ ...state, goal: normalizeGoalRecord(state.goal) });
 		if (typeof changed === "string") return changed;
 		const { event, ...next } = changed;

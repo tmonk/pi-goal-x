@@ -31,12 +31,14 @@ import {
 import { agentPausedGoal, blockedGoal, completedGoal, taskProgressSpec, withTaskList } from "../extensions/goal-transitions.ts";
 import { audit, type AuditorExtensions } from "./auditor.ts";
 import { goalText } from "./prompt.ts";
-import { changeState, conversationTokens, readState, type GoalState } from "./state.ts";
+import { changeState, conversationTokens, readState, type GoalState, type Context } from "./state.ts";
 
-type Context = Parameters<ToolExecutionApi["commit"]>[1];
 
 const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
 const NO_GOAL = "No goal is set in this session. Call create_goal with the objective when the user explicitly asks to start a persistent goal.";
+
+/** Offered to the model as a tool of its own, not only from code. Roam reads it; its tool type does not list it. */
+const DIRECT = { direct: true } as const;
 
 /** The goal with the tokens it has spent, which Pi Roam counts per conversation. */
 async function currentGoal(api: ToolExecutionApi, context: Context): Promise<GoalState> {
@@ -216,7 +218,7 @@ const updateGoalTask = defineTool({
 const goalControl = defineTool({
 	name: "goal_control",
 	description: "Pause, resume or clear this session's goal. Only when the user asks for it.",
-	direct: true,
+	...DIRECT,
 	parameters: Type.Object({ action: Type.Unsafe<"pause" | "resume" | "clear">({ type: "string", enum: ["pause", "resume", "clear"] }) }, { additionalProperties: false }),
 	async execute(params, api, context) {
 		const { action } = params as { action: "pause" | "resume" | "clear" };
@@ -248,7 +250,7 @@ function pick(spec: { name: string; description: string; promptGuidelines?: stri
 		name: spec.name,
 		description: [description, ...(spec.promptGuidelines ?? [])].join(" "),
 		parameters: spec.parameters,
-		direct: true,
+		...DIRECT,
 	};
 }
 

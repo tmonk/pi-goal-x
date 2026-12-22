@@ -28,7 +28,7 @@ function script(...steps: (ReturnType<typeof fauxAssistantMessage>)[]) {
 		return { ...message, timestamp: Date.now() };
 	}));
 }
-const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
+const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
 const say = (words: string) => fauxAssistantMessage([fauxText(words)]);
 const create = (objective: string, extra: Record<string, unknown> = {}) => call("create_goal", { objective, ...extra });
 const complete = () => call("update_goal", { status: "complete", completion_summary: "Written." });
