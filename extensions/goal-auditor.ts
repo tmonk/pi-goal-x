@@ -13,11 +13,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { GoalRecord } from "./goal-record.ts";
 import { assistantTurnTokens } from "./goal-messages.ts";
-import { buildGoalAuditorPrompt } from "./goal-auditor-prompt.ts";
+import { AUDITOR_SYSTEM_PROMPT, buildGoalAuditorPrompt, parseAuditorDecision } from "./goal-auditor-prompt.ts";
 import { type GoalSettings, type ThinkingLevel } from "./settings/schema.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 
-export { buildGoalAuditorPrompt };
+export { buildGoalAuditorPrompt, parseAuditorDecision };
 
 export interface AuditorProgress {
 	/** Current tool being executed by the auditor, if any */
@@ -66,15 +66,6 @@ export async function disposeChildSession(session: {
 	session.dispose?.();
 }
 
-export function parseAuditorDecision(output: string): { approved: boolean; disapproved: boolean } {
-	// The prompt contract: the verdict marker must be the FINAL line of the
-	// report. Matching anywhere lets a prose mention of the marker (e.g. "I
-	// would only emit <approved/> if ...") be misread as the verdict.
-	const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
-	const marker = lines[lines.length - 1];
-	return { approved: marker === "<approved/>", disapproved: marker === "<disapproved/>" };
-}
-
 /** Stream previews need only the tail, not a split/copy of the full growing report. */
 export function recentNonEmptyLines(text: string, limit: number): string[] {
 	const lines: string[] = [];
@@ -97,12 +88,6 @@ const READ_ONLY_TOOL_PROGRESS: Record<string, { label: string; percentage: numbe
 	grep: { label: "Searching content...", percentage: 50 },
 	bash: { label: "Running verification commands...", percentage: 75 },
 };
-
-const AUDITOR_SYSTEM_PROMPT = [
-	"You are a read-only completion auditor running in an isolated pi agent session.",
-	"Inspect the repository and decide whether the claimed goal completion is genuinely satisfied.",
-	"Never modify files. Never approve unless the actual user objective is complete.",
-].join("\n");
 
 function makeAuditorResourceLoader(systemPrompt: string): ResourceLoader {
 	return {
