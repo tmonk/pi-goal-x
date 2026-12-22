@@ -9,6 +9,7 @@ import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { plain } from "./plain.ts";
+import { SendGoalCommand } from "./send.tsx";
 import { GoalChip, GoalPane } from "./panel.tsx";
 import { goalPlugin } from "./plugin.ts";
 
@@ -48,5 +49,6 @@ export default defineFacet((_host, self) => {
 	goalCommands(self);
 	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: TaskAltIcon, component: GoalPane })]);
 	composerPart(self, { slot: "below", part: goalPlugin.id("goal"), component: GoalChip });
+	composerPart(self, { slot: "below", part: goalPlugin.id("send"), component: SendGoalCommand });
 	self.contribute(Translations, messages.translations);
 });
