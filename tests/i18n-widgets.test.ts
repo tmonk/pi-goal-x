@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import { statusLabel, displayStatusLabel } from "../extensions/goal-display.ts";
 import { deriveGoalActivity } from "../extensions/goal-activity.ts";
-import { buildGoalRunningNotification } from "../extensions/widgets/goal-notifications.ts";
+import { buildGoalRunningNotification } from "../extensions/goal-lifecycle.ts";
 import { registerLocale, setLocale } from "../extensions/i18n/index.ts";
 
 afterEach(() => setLocale("en"));

@@ -1,7 +1,6 @@
 import { commandHint, commandInstructions } from "./goal-controls.ts";
 import { randomUUID } from "node:crypto";
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { extractVerificationContract, sisyphusObjectiveSufficient } from "./goal-contract.ts";
 import { buildDraftConfirmationText, buildProposalSummary, buildTweakConfirmationText } from "./prompts/goal-draft-prompts.ts";
 import { renderConfirmationTasks } from "./goal-task-confirmation.ts";
@@ -50,8 +49,7 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
-import { PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, lateRender } from "./goal-tool-defs.ts";
-import { t } from "./i18n/index.ts";
+import { defineTool, PROPOSE_DRAFT_SPEC, QUESTIONNAIRE_SPEC } from "./goal-tool-specs.ts";
 
 // The dialogs are big and only used while drafting, so they load on first use.
 const loadQuestionnaire = () => import("./goal-questionnaire.ts");
@@ -250,7 +248,7 @@ async function applyGoalTweak(core: DraftingToolsCore, ctx: ExtensionContext, pr
 
 function registerQuestionnaireTool(core: DraftingToolsCore): void {
 	core.pi.registerTool(defineTool({
-		...QUESTIONNAIRE_TOOL,
+		...QUESTIONNAIRE_SPEC,
 		async execute(_id, params, _signal, _update, ctx) {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			if (!activeDraft(core)) return reply(commandInstructions("No guided goal draft is active. Ask the user to run /goal or /sisyphus.", core.loadedCommands));
@@ -281,49 +279,9 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 	}));
 }
 
-/**
- * The tool-call display lands in the terminal buffer the moment the tool call
- * starts — BEFORE the confirmation dialog opens — so it is the scrollable
- * "complete presentation" of the goal. It must show the full objective
- * contract AND every task line; the dialog frame alone cannot (its
- * churn-guard bound keeps it within the terminal height).
- */
-function renderProposalCall(core: DraftingToolsCore, args: { objective?: unknown; tasks?: unknown; auto_continue?: boolean; block_completion?: boolean } | undefined, theme: { fg(color: string, text: string): string; bold(text: string): string }): Text {
-	const objective = String(args?.objective ?? "");
-	let text = theme.fg("toolTitle", "propose_goal_draft ") + theme.fg("muted", objective);
-	const flatTasks = Array.isArray(args?.tasks) ? (args.tasks as FlatTaskInput[]) : [];
-	// A proposal shows exactly ONE task set — the set that will actually be
-	// persisted. Explicit tasks are that set; a tweak without explicit tasks
-	// retains the current list (mirror proposalText — never a
-	// derived-from-objective phantom); a new draft without explicit tasks shows
-	// the F2-derived preview derived from the SAME objective text the apply
-	// path persists (extracted).
-	let taskBlock: { header: string; lines: string[] } | null = null;
-	if (flatTasks.length > 0) {
-		taskBlock = { header: t("Tasks proposed for confirmation:"), lines: flatTasks.map((task) => `[ ] ${task.id}: ${task.title}`) };
-	} else if (activeDraft(core)?.mode === "tweak") {
-		const retained = core.state.goal?.taskList?.tasks;
-		if (retained && retained.length > 0) {
-			taskBlock = { header: t("Current task list (retained unchanged):"), lines: renderConfirmationTasks(retained, 0) };
-		}
-	} else {
-		const derived = deriveTasksFromObjective(extractVerificationContract(objective).objective) ?? [];
-		if (derived.length > 0) {
-			taskBlock = { header: t("Tasks derived from the objective (confirm or ask the agent to adjust):"), lines: renderConfirmationTasks(derived, 0) };
-		}
-	}
-	if (taskBlock) {
-		text += "\n\n" + theme.fg("toolTitle", theme.bold(taskBlock.header)) + "\n" + theme.fg("toolOutput", taskBlock.lines.join("\n"));
-	}
-	if (args?.auto_continue === false) text += "\n\n" + theme.fg("muted", t("Automatic continuation: disabled"));
-	if (args?.block_completion === true) text += "\n\n" + theme.fg("muted", t("Block completion on pending tasks: enabled"));
-	return new Text(text, 0, 0);
-}
-
 function registerProposeTool(core: DraftingToolsCore): void {
-	lateRender.proposalCall = (args, theme) => renderProposalCall(core, args, theme);
 	core.pi.registerTool(defineTool({
-		...PROPOSE_DRAFT_TOOL,
+		...PROPOSE_DRAFT_SPEC,
 		async execute(_id, params, _signal, _update, ctx) {
 			const reply = (text: string) => goalTextResult(text, core.state.goal);
 			const draft = activeDraft(core);

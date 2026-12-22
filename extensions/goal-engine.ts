@@ -55,8 +55,9 @@ export function createGoalEngine(
 
 	// A draft loads the tools before its first request (see loadTools), so the proposal shows its call in full.
 	let toolsReady: Promise<void> | undefined;
-	const loadTools = () => toolsReady ??= Promise.all([import("./goal-core-tools.ts"), import("./goal-task-tools.ts"), import("./goal-completion.ts"), import("./goal-drafting-tools.ts")])
-		.then(([{ registerCoreTools }, { registerTaskTools }, { runGoalCompletionFlow }, { registerDraftingTools }]) => {
+	const loadTools = () => toolsReady ??= Promise.all([import("./goal-core-tools.ts"), import("./goal-task-tools.ts"), import("./goal-completion.ts"), import("./goal-drafting-tools.ts"), import("./goal-proposal-render.ts")])
+		.then(([{ registerCoreTools }, { registerTaskTools }, { runGoalCompletionFlow }, { registerDraftingTools }, { renderProposalCall }]) => {
+			lateRender.proposalCall = (args, theme) => renderProposalCall(core, args, theme);
 			registerCoreTools(core, { runGoalCompletionFlow });
 			registerTaskTools(core);
 			registerDraftingTools(core);
