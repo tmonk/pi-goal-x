@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { buildGoalHistoryBlock, goalDetails, renderGoalResult } from "../extensions/goal-format.ts";
 import { countOrderedSteps, sisyphusStepProgress } from "../extensions/goal-policy.ts";
 import { renderGoalWidgetLines } from "../extensions/widgets/goal-widget.ts";
+import { wrapTaskLine } from "../extensions/goal-task-confirmation.ts";
 import { deriveGoalDashboardModel } from "../extensions/widgets/goal-dashboard-model.ts";
 import { fitExpandedDashboard, renderExpandedDashboard } from "../extensions/widgets/goal-dashboard-renderer.ts";
 import { createMockTheme } from "./support/tui-test-utils.ts";
@@ -162,5 +163,15 @@ describe("easier task panel", () => {
 		const long = goal({ taskList: { tasks: [{ id: "t1", title: "x".repeat(200), status: "pending" }], blockCompletion: false, proposedAt: at } });
 		const row = renderGoalWidgetLines(long, theme, 60).find((line) => line.includes("…"))!;
 		assert.ok(!row.includes("\x1b[0m"), JSON.stringify(row));
+	});
+});
+
+describe("readable task proposals", () => {
+	it("lines continuations up under the title and puts the contract on its own row", () => {
+		const { lead, rows } = wrapTaskLine("  [ ] t1.1: " + "word ".repeat(20) + "contract: the tests pass", 40);
+		assert.equal(lead, "  [ ] ");
+		assert.ok(rows.length > 2);
+		assert.ok(rows.every((row) => row.indent === "      " && row.text.length <= 34));
+		assert.deepEqual(rows.filter((row) => row.contract).map((row) => row.text), ["contract: the tests pass"]);
 	});
 });
