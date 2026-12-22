@@ -1,7 +1,8 @@
-// The goal in the Pi Roam page: a chip under the composer, and the Goal side view, both drawing pi's dashboard model.
-import { Button, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+// The goal in the Pi Roam page: a chip under the composer, and the Goal side view, both drawing pi's dashboard model
+// with Pi Roam's own components.
+import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
@@ -9,24 +10,38 @@ import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
-const MARK = { complete: "✓", skipped: "–", pending: "○" } as const;
+
+type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
+
+const TONE = {
+	running: "positive",
+	idle: "neutral",
+	paused: "warning",
+	blocked: "negative",
+	budget_limited: "negative",
+	complete: "positive",
+} as const;
 
 /** Under a session's composer: the focused goal's state, which opens the side view. */
 export function GoalChip({ where }: ComposerButtonProps) {
-	return where.session === undefined ? null : <Chip session={where.session} />;
+	return where.session === undefined ? null : <ComposerChip session={where.session} />;
 }
 
-function Chip({ session }: { session: SessionId }) {
+function ComposerChip({ session }: { session: SessionId }) {
 	const side = useSessionSide();
 	const hold = useHeld(GoalRemote, { session }, READ);
 	const goal = hold.kind === "ready" ? (hold.held.data.snapshot as GoalRpcSnapshot | null)?.goal : undefined;
 	if (!goal) return null;
-	const tasks = goal.taskTree.filter((task) => task.depth === 0);
-	const done = tasks.filter((task) => task.status !== "pending").length;
+	const tasks = goal.taskProgress;
 	return (
-		<Button onClick={() => side?.open(GoalSide)}>
-			{`Goal: ${goal.status.label}${tasks.length ? ` · ${done}/${tasks.length}` : ""}`}
-		</Button>
+		<Chip.Root density="compact" render={<button onClick={() => side?.open(GoalSide)} type="button" />} semantic={TONE[goal.status.code]} variant="soft">
+			<Chip.Icon>
+				<TaskAltIcon />
+			</Chip.Icon>
+			<Chip.Label>Goal</Chip.Label>
+			<Chip.Separator />
+			<Chip.Label>{`${goal.status.label}${tasks ? ` · ${tasks.completed}/${tasks.total}` : ""}`}</Chip.Label>
+		</Chip.Root>
 	);
 }
 
@@ -34,6 +49,46 @@ function Chip({ session }: { session: SessionId }) {
 export function GoalPane({ session }: { session: SessionId }) {
 	// Keyed by the session: nothing typed in one shows in another.
 	return <Pane key={session} session={session} />;
+}
+
+/** `49h 12m`, `3m 5s`, `12s`. */
+function duration(seconds: number) {
+	const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), Math.floor(seconds % 60)];
+	return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
+}
+
+const count = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+function Progress({ label, value, said, semantic }: { label: string; value: number; said: string; semantic?: "warning" | "negative" }) {
+	return (
+		<Meter.Root semantic={semantic ?? "neutral"} style={{ alignSelf: "stretch" }} value={Math.min(100, value)}>
+			<Stack direction="row" gap="auto">
+				<Meter.Label>{label}</Meter.Label>
+				<Text>{said}</Text>
+			</Stack>
+			<Meter.Track>
+				<Meter.Indicator />
+			</Meter.Track>
+		</Meter.Root>
+	);
+}
+
+function Tasks({ goal }: { goal: Goal }) {
+	return (
+		<Stack align="stretch" gap="small" style={{ alignSelf: "stretch" }}>
+			{goal.taskProgress && <Progress label="Tasks" said={`${goal.taskProgress.completed} of ${goal.taskProgress.total}`} value={goal.taskProgress.percentage} />}
+			{goal.taskTree.map((task) => (
+				<Stack align="start" direction="row" gap="small" key={task.id} style={{ paddingInlineStart: task.depth * 20 }}>
+					<span aria-label={task.status === "complete" ? "Done" : task.status === "skipped" ? "Skipped" : task.isCurrent ? "Current" : "To do"} role="img" style={{ display: "inline-flex", justifyContent: "center", width: 20 }}>
+						{task.status === "complete" ? <CheckIcon /> : task.status === "skipped" ? <CloseSmallIcon /> : task.isCurrent ? <ChevronRightIcon /> : "○"}
+					</span>
+					<Text style={{ fontWeight: task.isCurrent ? 600 : undefined, opacity: task.status === "pending" ? 1 : 0.65, textDecoration: task.status === "skipped" ? "line-through" : undefined }}>
+						{task.title}
+					</Text>
+				</Stack>
+			))}
+		</Stack>
+	);
 }
 
 function Pane({ session }: { session: SessionId }) {
@@ -46,65 +101,96 @@ function Pane({ session }: { session: SessionId }) {
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
 	const snapshot = hold.held.data.snapshot as GoalRpcSnapshot | null;
-	if (!snapshot) return <Text>Goals need a session that works in a folder on the server's computer.</Text>;
+	if (!snapshot) return <Text>Goals need a session that works in a folder.</Text>;
 	const send = hold.held.can.send;
 	const press = (name: string, params?: Record<string, unknown>) =>
 		action.run(async (ctx) => {
 			const answer = (await send!.action({ name, params }, ctx)) as ActionAnswer;
 			setSaid([answer.error, ...answer.notices].filter(Boolean).join("\n"));
 		});
-	const button = (label: string, run: () => void) => (
-		<Button disabled={!send} pending={action.pending} onClick={run}>
+	const button = (label: string, run: () => void, hierarchy: "primary" | "secondary" | "tertiary" = "secondary", semantic: "neutral" | "negative" = "neutral") => (
+		<Button density="compact" disabled={!send} hierarchy={hierarchy} pending={action.pending} semantic={semantic} onClick={run}>
 			{label}
 		</Button>
 	);
 	const goal = snapshot.goal;
 	const others = snapshot.openGoals.filter((item) => item.id !== goal?.id);
+	const stopped = goal && (goal.status.code === "paused" || goal.status.code === "blocked" || goal.status.code === "budget_limited");
 	return (
-		<Stack gap="small" style={{ padding: 12, overflowY: "auto" }}>
+		<Stack gap="medium" style={{ overflowY: "auto", padding: 16 }}>
 			{goal ? (
 				<>
-					<Text>{`${goal.status.label} · ${goal.usage.tokens} tokens · ${goal.usage.activeSeconds}s`}</Text>
-					<Text style={{ whiteSpace: "pre-wrap" }}>{goal.objective}</Text>
-					{goal.goalVerificationContract && <Text>{`Done when: ${goal.goalVerificationContract}`}</Text>}
-					{goal.taskTree.map((task) => (
-						<Text key={task.id} style={{ paddingLeft: task.depth * 16 }}>
-							{`${MARK[task.status]} ${task.title}${task.isCurrent ? "  ← now" : ""}`}
-						</Text>
-					))}
-					<Stack direction="row" gap="small" wrap="wrap">
-						{goal.status.code === "paused" || goal.status.code === "blocked" || goal.status.code === "budget_limited"
-							? button("Resume", () => press("resume"))
-							: button("Pause", () => press("pause"))}
-						{button(snapshot.auditor.mode === "on" ? "Turn auditor off" : "Turn auditor on", () =>
-							press(snapshot.auditor.mode === "on" ? "auditor.off" : "auditor.on"),
-						)}
-						{clearing
-							? button("Yes, clear the goal", () => (setClearing(false), press("command", { id: "goal-clear" })))
-							: button("Clear…", () => setClearing(true))}
+					<Stack align="center" direction="row" gap="small" wrap="wrap">
+						<Chip.Root density="compact" semantic={TONE[goal.status.code]} variant="soft">
+							<Chip.Label>{goal.status.label}</Chip.Label>
+						</Chip.Root>
+						<Text>{`${duration(goal.usage.activeSeconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
 					</Stack>
+					<Text style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{goal.objective}</Text>
+					{stopped && goal.status.reason && (
+						<Notice.Root live={false} semantic={goal.status.code === "paused" ? "warning" : "negative"}>
+							<Notice.Icon />
+							<Notice.Title>{[goal.status.reason, goal.status.suggestedAction].filter(Boolean).join(" ")}</Notice.Title>
+						</Notice.Root>
+					)}
+					<Stack direction="row" gap="small" wrap="wrap">
+						{stopped ? button("Resume", () => press("resume"), "primary") : button("Pause", () => press("pause"))}
+						{button(snapshot.auditor.mode === "on" ? "Turn auditor off" : "Turn auditor on", () => press(snapshot.auditor.mode === "on" ? "auditor.off" : "auditor.on"), "tertiary")}
+						{clearing
+							? button("Yes, clear the goal", () => (setClearing(false), press("command", { id: "goal-clear" })), "secondary", "negative")
+							: button("Clear…", () => setClearing(true), "tertiary")}
+					</Stack>
+					{goal.budget && (
+						<Progress label="Token budget" said={`${count(goal.budget.used)} of ${count(goal.budget.total)}`} semantic={goal.budget.percentage >= 100 ? "negative" : goal.budget.percentage >= 80 ? "warning" : undefined} value={goal.budget.percentage} />
+					)}
+					{goal.taskTree.length > 0 && <Tasks goal={goal} />}
+					{goal.goalVerificationContract && (
+						<Stack gap="xSmall">
+							<Heading level={3} size={6}>Done when</Heading>
+							<Text style={{ whiteSpace: "pre-wrap" }}>{goal.goalVerificationContract}</Text>
+						</Stack>
+					)}
 					{snapshot.auditorProgress && <Text>Auditing…</Text>}
 					{snapshot.auditResult && (
-						<Text style={{ whiteSpace: "pre-wrap" }}>{`Last audit: ${snapshot.auditResult.verdict}\n${snapshot.auditResult.report}`}</Text>
+						<Stack gap="xSmall">
+							<Heading level={3} size={6}>{`Last audit: ${snapshot.auditResult.verdict}`}</Heading>
+							<Text style={{ whiteSpace: "pre-wrap" }}>{snapshot.auditResult.report}</Text>
+						</Stack>
 					)}
-					{snapshot.recentActivity.map((item) => (
-						<Text key={`${item.at}${item.text}`}>{item.text}</Text>
-					))}
+					{snapshot.recentActivity.length > 0 && (
+						<Stack gap="xSmall">
+							<Heading level={3} size={6}>Activity</Heading>
+							{snapshot.recentActivity.map((item) => (
+								<Text key={`${item.at}${item.text}`} style={{ opacity: 0.65 }}>{item.text}</Text>
+							))}
+						</Stack>
+					)}
 				</>
 			) : (
-				<>
-					<Text>No goal is focused in this session.</Text>
-					<TextArea aria-label="New goal" placeholder="What should be done?" value={objective} onChange={(event) => setObjective(event.currentTarget.value)} />
-					{button("Start goal", () => objective.trim() && (press("command", { id: "goal-direct", args: objective.trim() }), setObjective("")))}
-				</>
+				<EmptyState.Root>
+					<EmptyState.Body>
+						<EmptyState.Copy>
+							<EmptyState.Title level={2}>No goal here yet</EmptyState.Title>
+							<EmptyState.Description>Say what should be done. The agent works on it until it is.</EmptyState.Description>
+						</EmptyState.Copy>
+						<TextArea aria-label="New goal" placeholder="What should be done?" value={objective} onChange={(event) => setObjective(event.currentTarget.value)} />
+						<EmptyState.Actions>
+							{button("Start goal", () => objective.trim() && (press("command", { id: "goal-direct", args: objective.trim() }), setObjective("")), "primary")}
+						</EmptyState.Actions>
+					</EmptyState.Body>
+				</EmptyState.Root>
 			)}
-			{others.length > 0 && <Text>Other open goals</Text>}
-			{others.map((item) => (
-				<Stack key={item.id} align="center" direction="row" gap="small">
-					<Text>{item.title}</Text>
-					{button("Focus", () => press("focus", { goalId: item.id }))}
+			{others.length > 0 && (
+				<Stack gap="small">
+					<Heading level={3} size={6}>Other open goals</Heading>
+					{others.map((item) => (
+						<Stack align="center" direction="row" gap="auto" key={item.id}>
+							<Text style={{ overflowWrap: "anywhere" }}>{item.title}</Text>
+							{button("Focus", () => press("focus", { goalId: item.id }), "tertiary")}
+						</Stack>
+					))}
 				</Stack>
-			))}
+			)}
 			{said && <Text style={{ whiteSpace: "pre-wrap" }}>{said}</Text>}
 			<ErrorLine text={action.error} />
 		</Stack>

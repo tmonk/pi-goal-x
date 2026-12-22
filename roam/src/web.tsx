@@ -1,7 +1,7 @@
 // pi-goal-x in the Pi Roam page: the form of a question card, the goal chip and the Goal side view.
 import { Button, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { InfoIcon, type RequestFormProps, requestForm } from "@earendil-works/pi-roam/v1/web";
+import { type RequestFormProps, requestForm, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { DIALOGS } from "./contract.ts";
@@ -40,7 +40,7 @@ function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 
 export default defineFacet((_host, self) => {
 	for (const type of DIALOGS) requestForm(self, type, DialogForm);
-	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: InfoIcon, component: GoalPane })]);
+	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: TaskAltIcon, component: GoalPane })]);
 	composerPart(self, { slot: "below", part: goalPlugin.id("goal"), component: GoalChip });
 	self.contribute(Translations, messages.translations);
 });
