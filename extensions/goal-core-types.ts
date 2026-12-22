@@ -89,6 +89,8 @@ export interface GoalSessionHandles {
 	terminalInputUnsubscribe: (() => void) | null;
 	/** Stops answering host RPC requests. Set while a session is open. */
 	rpcUnsubscribe: (() => void) | null;
+	/** Set in `-p`, JSON and RPC runs only. */
+	headless?: import("./goal-headless.ts").GoalHeadless;
 }
 
 export interface GoalAuditQueue {

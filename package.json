@@ -44,6 +44,7 @@
     "assets/badge-light.svg",
     "assets/badge-dark.svg",
     "docs/controls.md",
+    "docs/agents.md",
     "docs/pi-roam.md",
     "plugin.json",
     "src"

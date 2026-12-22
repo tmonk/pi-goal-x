@@ -2,10 +2,11 @@ import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root
 import { commandHint, commandInstructions } from "./goal-controls.ts";
 import { FIVE_GOAL_TOOLS, registerGoalRpc } from "./goal-startup.ts";
 import { cacheGoalHistory } from "./goal-prompt-cache.ts";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AgentSettledEvent, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	GOAL_EVENT_ENTRY,
 	assistantTurnTokens,
+	isOneShotRun,
 	extractGoalIdFromInjectedMessage,
 	goalEventMessageId,
 	hasAbortedAssistantMessage,
@@ -262,7 +263,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		return done(messages);
 	});
 
-	pi.on("agent_start", async (_event, ctx) => { core.scheduler.begin(ctx); });
+	pi.on("agent_start", async (_event, ctx) => { core.scheduler.begin(ctx); core.headless?.ran(); });
 	pi.on("message_start", async (event, ctx) => { core.scheduler.message(ctx, event.message); });
 	pi.on("turn_start", async (_event, ctx) => {
 		if (core.scheduler.isDenied()) return;
@@ -381,6 +382,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			return;
 		}
 		core.lifecycle.refreshDisplayFromDisk(ctx);
+		core.headless?.ran();
 
 		// Archive a goal that was marked complete but whose archival was deferred
 		// so the agent could see/recognize the audit result first.
@@ -464,6 +466,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
 				for (const event of events) { try { (core as unknown as GoalCore).pi.events?.emit("pi-goal:event:v1", { v: 1, event: Object.freeze(structuredClone(event)) }); } catch { /* The bus is best effort. */ } }
+				// A wait that times out changes the goal with no turn to report it after.
+				queueMicrotask(() => { try { core.headless?.report(ctx); } catch (error) { if (!isStaleExtensionContextError(error)) throw error; } });
 				const now = loadGoalSettings(at.cwd);
 				if (now.module || now.hooks || now.sinks) outbound(events);
 			});
@@ -477,6 +481,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			invalidateGoalLedgerCache();
 			await core.focus.load(ctx);
 			if (session !== owner) return;
+			if (ctx.mode === "rpc" || isOneShotRun(ctx)) core.headless = (await import("./goal-headless.ts")).createGoalHeadless(pi, () => core.state.goal);
 			if (ctx.hasUI) ctx.ui.setStatus("goal-interrupt", undefined);
 			if (core.controlWarnings?.length) ctx.ui.notify(t("Goal command settings were not applied: {warnings} Open /goal-settings controls to correct them.", { warnings: core.controlWarnings.join(" ") }), "warning");
 			rehydrateDraft(core, ctx);
@@ -658,6 +663,12 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 	});
 
 	pi.on("agent_settled", async (event, ctx) => {
+		settle(event, ctx);
+		// The scheduler has now decided what happens next.
+		core.headless?.report(ctx);
+	});
+
+	function settle(event: AgentSettledEvent, ctx: ExtensionContext): void {
 		if (!core.auditMessages.flush(ctx, pi)) return;
 		const goalId = continuationAfterSettleFor;
 		continuationAfterSettleFor = null;
@@ -706,7 +717,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		}
 		// Only reachable under a configured bounded cap (maxAttempts > 0).
 		core.scheduler.pauseForError(ctx, commandInstructions("Provider network errors persisted after all recovery attempts. Goal paused. Use /goal-resume when the provider works again.", core.loadedCommands), commandInstructions(t("Provider network errors persisted after all recovery attempts. Goal paused. Use /goal-resume when the provider works again."), core.loadedCommands));
-	});
+	}
 
 	pi.on("session_shutdown", async (_event, ctx) => {
 		// A delayed shutdown of a previously observed owner cannot touch its successor.
@@ -720,6 +731,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 				catch (ownerError) {if (!isStaleExtensionContextError(ownerError)) throw ownerError;}
 			}
 		}
+		core.headless?.finish(ctx);
 		teardown(ctx);
 		if (sending) await (await sending).flushOutbound();
 	});

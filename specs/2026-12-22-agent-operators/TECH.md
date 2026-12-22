@@ -1,0 +1,4 @@
+- `extensions/goal-headless.ts` loads only for RPC and for one-shot command line runs.
+- A one-shot run is `mode` print or json and `process.title === "pi"`. An SDK host also reports "print" but stays alive, so it keeps the timer behaviour.
+- In a one-shot run the continuation is sent from a microtask, not a timer. Sent while `agent_settled` is emitting, Pi runs it before the current prompt resolves. A goal command waits for the run it started.
+- Waits, quiet hours, idle backoff and network retries do not hold a one-shot run open. It exits 6.

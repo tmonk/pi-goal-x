@@ -48,6 +48,7 @@
     "./tests/goal-format.test.ts",
     "./tests/goal-golden.test.ts",
     "./tests/goal-harness-shell.test.ts",
+    "./tests/goal-headless.test.ts",
     "./tests/goal-hooks.test.ts",
     "./tests/goal-keyboard-focus.test.ts",
     "./tests/goal-layered-settings.test.ts",
