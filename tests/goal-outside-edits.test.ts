@@ -77,3 +77,15 @@ test("a torn ledger line does not swallow the next event", () => {
 		assert.equal(read.malformed, 1);
 	} finally { invalidateGoalLedgerCache(); removeDir(cwd); }
 });
+
+test("a torn ledger line does not swallow a task event, which starts with the goal id", () => {
+	const cwd = tempDir("goal-torn-task-");
+	try {
+		const at = new Date().toISOString();
+		appendGoalEvent({ cwd }, { type: "goal_focused", goalId: "a", reason: "x", at });
+		fs.appendFileSync(goalLedgerPath({ cwd }), '{"type":"goal_paused","goalId":"a","rea');
+		appendGoalEvent({ cwd }, { goalId: "a", taskId: "t1", at, type: "task_complete", evidence: "done" } as any);
+		invalidateGoalLedgerCache();
+		assert.deepEqual(readGoalLedger({ cwd }).events.map(event => event.type), ["goal_focused", "task_complete"]);
+	} finally { invalidateGoalLedgerCache(); removeDir(cwd); }
+});
