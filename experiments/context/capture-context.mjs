@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { createCodingToolDefinitions as createCodingTools, createReadOnlyToolDefinitions as createReadOnlyTools } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/index.js";
 import { buildSystemPrompt } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/system-prompt.js";
 import { runGoalCompletionAuditor } from "../../extensions/goal-auditor.ts";
-import { runBlockerOracle } from "../../extensions/goal-oracle.ts";
+import { runBlockerOracle } from "../../extensions/goal-oracle-run.ts";
 // A tree from before goal-shell.ts has the whole extension in goal.ts.
 const { default: piGoalExtension } = await import((await import("node:fs")).existsSync(new URL("../../extensions/goal-shell.ts", import.meta.url)) ? "../../extensions/goal-shell.ts" : "../../extensions/goal.ts");
 import { FIXTURES, userMessage, v2CheckpointMessage, assistantMessage } from "./fixtures.mjs";

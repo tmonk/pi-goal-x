@@ -1,6 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { GoalAccounting } from "./goal-accounting.ts";
-import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import type {
 	GoalAuditQueue,
 	GoalCommandInvoker,
@@ -14,6 +13,7 @@ import type {
 	GoalToolProfile,
 	GoalToolLoader,
 	GoalUiRefresh,
+	GoalHostAgents,
 } from "./goal-core-types.ts";
 import { GoalFocus } from "./goal-focus.ts";
 import { GOAL_EVENT_ENTRY } from "./goal-format.ts";
@@ -72,7 +72,7 @@ export interface GoalCore
 
 export function createGoalCore(
 	pi: ExtensionAPI,
-	dependencies: { runCompletionAuditor?: typeof runGoalCompletionAuditor } = {},
+	dependencies: GoalHostAgents = {},
 ): GoalCore {
 	const session = new GoalSessionState();
 	const accounting = new GoalAccounting();

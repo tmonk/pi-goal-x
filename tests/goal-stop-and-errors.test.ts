@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as nodeModule from "node:module";
 
-import { runBlockerOracle } from "../extensions/goal-oracle.ts";
+import { runBlockerOracle } from "../extensions/goal-oracle-run.ts";
 import { createGoal } from "../extensions/goal-record.ts";
 import { createExtensionHarness, type ExtensionHarnessOptions } from "./support/extension-harness.ts";
 import { removeDir, tempDir } from "./support/fs.ts";

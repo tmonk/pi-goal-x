@@ -14,6 +14,7 @@ import type {
 	GoalRunControl,
 	GoalTurnStopMarker,
 	GoalUiRefresh,
+	GoalDependencies,
 } from "./goal-core-types.ts";
 
 /** What the blocked and agent-pause flows read and change. */
@@ -24,6 +25,7 @@ export type GoalUpdateFlowsCore = GoalFocusedGoalAccess &
 	GoalRunControl &
 	GoalDiskSync &
 	GoalLoadedCommands &
+	GoalDependencies &
 	GoalRecordWriter &
 	GoalProgressCharge;
 import {
@@ -33,7 +35,6 @@ import {
 	hasPendingOracleAdviceForFocusedGoal,
 	renderActionableOracleAdvice,
 	renderOracleAdviceReminder,
-	runBlockerOracle,
 } from "./goal-oracle.ts";
 import { type ResolvedGoalOracleSettings } from "./settings/schema.ts";
 import { loadSettingsSnapshot } from "./settings/resolve.ts";
@@ -142,7 +143,7 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		at: nowIso(),
 	});
 
-	const run = await runBlockerOracle({
+	const run = await core.dependencies.runBlockerOracle!({
 		ctx,
 		goal: goalAtBlock,
 		reason,

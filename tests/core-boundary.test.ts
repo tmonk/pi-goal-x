@@ -25,7 +25,7 @@ const PI_ONLY = [
 	"widgets/text-cache.ts",
 	// still to move behind a host interface: child sessions
 	"goal-auditor.ts",
-	"goal-oracle.ts",
+	"goal-oracle-run.ts",
 ];
 
 test("only the listed files import pi at run time", () => {
@@ -37,7 +37,7 @@ test("only the listed files import pi at run time", () => {
 	assert.deepEqual(importing.sort(), [...PI_ONLY].sort());
 });
 
-// What another host loads for the goal's records, files and prompts must not reach pi through any import, lazy ones included.
+// What another host loads for the goal's records, files, prompts, core and core tools must not reach pi through any import, lazy ones included.
 test("the goal's records, files and prompts load without pi", () => {
 	const root = fileURLToPath(new URL("../extensions/", import.meta.url));
 	const imports = /^(?:import|export)(?!\s+type\b)(?:[^;"]*?\sfrom)?\s+"([^"]+)"|import\(\s*"([^"]+)"\s*\)(?!\.)/gm;
@@ -51,5 +51,5 @@ test("the goal's records, files and prompts load without pi", () => {
 			if (target.startsWith(".")) reach(join(dirname(file), target));
 		}
 	};
-	for (const file of ["goal-record.ts", "goal-contract.ts", "goal-policy.ts", "goal-accounting.ts", "goal-ledger.ts", "goal-tool-specs.ts", "storage/goal-files.ts", "prompts/goal-prompts.ts"]) reach(join(root, file));
+	for (const file of ["goal-record.ts", "goal-contract.ts", "goal-policy.ts", "goal-accounting.ts", "goal-ledger.ts", "goal-tool-specs.ts", "storage/goal-files.ts", "prompts/goal-prompts.ts", "goal-state.ts", "goal-core-tools.ts"]) reach(join(root, file));
 });
