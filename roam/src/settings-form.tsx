@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { SettingField } from "./contract.ts";
 
 type Scope = "project" | "global";
-type Press = (name: string, params: Record<string, unknown>) => void;
+type Press = (name: string, ...params: Record<string, unknown>[]) => void;
 
 export function SettingsForm({ fields, press }: { fields: SettingField[]; press: Press }) {
 	const [scope, setScope] = useState<Scope>("project");
@@ -26,8 +26,9 @@ export function SettingsForm({ fields, press }: { fields: SettingField[]; press:
 }
 
 function Row({ field, scope, press }: { field: SettingField; scope: Scope; press: Press }) {
-	const write = (value: unknown, path = field.paths[0]!) => press("settings.set", { scope, path, value });
-	const reset = () => field.paths.forEach((path) => press("settings.unset", { scope, path }));
+	/** One value for each of the field's paths: a model is a provider and a model. */
+	const write = (...values: unknown[]) => press("settings.set", ...values.map((value, at) => ({ scope, path: field.paths[at]!, value })));
+	const reset = () => press("settings.unset", ...field.paths.map((path) => ({ scope, path })));
 	const off = !!field.env;
 	const note = field.env ? `Set by ${field.env}.` : field.help;
 	return (
@@ -50,7 +51,8 @@ function Row({ field, scope, press }: { field: SettingField; scope: Scope; press
 	);
 }
 
-function Control({ field, off, write }: { field: SettingField; off: boolean; write: (value: unknown, path?: string[]) => void }) {
+function Control({ field, off, write }: { field: SettingField; off: boolean; write: (...values: unknown[]) => void }) {
+	const [wrong, setWrong] = useState(false);
 	if (field.kind === "verify") return null;
 	if (field.kind === "boolean") return <Switch.Root aria-label={field.label} checked={field.value === "true"} disabled={off} onCheckedChange={(on) => write(on)}><Switch.Thumb /></Switch.Root>;
 	if (field.kind === "choice") {
@@ -83,11 +85,13 @@ function Control({ field, off, write }: { field: SettingField; off: boolean; wri
 		const value = typed.trim();
 		if (value === field.value || !value) return;
 		if (field.kind === "number") return write(/^\d+$/.test(value) ? Number(value) : value);
+		if (field.kind !== "model") return write(value);
 		const slash = value.indexOf("/");
-		write(slash < 0 ? value : value.slice(0, slash), field.paths[0]);
-		if (slash >= 0) write(value.slice(slash + 1), field.paths[1]);
+		const whole = slash > 0 && slash < value.length - 1;
+		setWrong(!whole);
+		if (whole) write(value.slice(0, slash), value.slice(slash + 1));
 	};
-	return (
+	const input = (
 		<Input
 			aria-label={field.label}
 			defaultValue={field.value}
@@ -98,5 +102,11 @@ function Control({ field, off, write }: { field: SettingField; off: boolean; wri
 			onBlur={(event) => save(event.currentTarget.value)}
 			onKeyDown={(event) => event.key === "Enter" && save(event.currentTarget.value)}
 		/>
+	);
+	return (
+		<Stack align="end" gap="xSmall">
+			{input}
+			{wrong && <Text>Type it as provider/model.</Text>}
+		</Stack>
 	);
 }

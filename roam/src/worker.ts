@@ -4,9 +4,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, contribute, defineFacet, reportError, until, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, type RequestId, reportError, type SessionId, SessionRequestWrites, until, type JsonValue } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	chord,
 	admitBySessionAccess,
 	defineDoc,
 	defineExtension,
@@ -88,7 +89,7 @@ const SessionDoc = defineDoc<any>({
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
-	initial: () => ({ entries: [], wake: null }),
+	initial: () => ({ entries: [], wake: null, card: null }),
 	checkpointWhen: () => true,
 });
 
@@ -249,6 +250,22 @@ function createSession() {
 				if (await ready(context)) core.scheduler.schedule(ctx() as never);
 				await saved();
 				changed();
+				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+			},
+		},
+		abort: (_task, runtime, context) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+	});
+
+	/** Takes back a question nobody needs answered. Only the session's own work may, so it is a task. */
+	const DropCard = defineTask<{ request: string }, { phase: "drop" }, null>({
+		name: goalPlugin.id("drop-card"),
+		version: 1,
+		initial: () => ({ phase: "drop" }),
+		phases: {
+			drop: async (task, runtime, context) => {
+				await chord(async (ctx) => (await ctx.get(SessionRequestWrites, { session: sessionId as SessionId })).withdraw({ request: task.input.request as RequestId }, ctx), context)
+					// Answered in the meantime, or already closed.
+					.catch((error: unknown) => reportError("pi-goal-x: closing a cancelled question", error, context));
 				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 			},
 		},
@@ -471,6 +488,8 @@ function createSession() {
 			const unsaved = await saved();
 			changed();
 			const park = dialogs.parked();
+			// Kept with the conversation: the page's worker is not always the one that asked.
+			if (dialogs.used()) await api.commit(async (tx) => void ((await tx.doc(SessionDoc, MAIN)).card = dialogs.card() ?? null), context);
 			if (!park && dialogs.failed()) throw dialogs.failed()!.error;
 			if (park || !result) return park!;
 			return {
@@ -482,7 +501,7 @@ function createSession() {
 		},
 	});
 
-	const extension: Extension = defineExtension({ name: goalPlugin.name, tools: [...tools.values()].map(durable), hooks, tasks: [GoalWake] });
+	const extension: Extension = defineExtension({ name: goalPlugin.name, tools: [...tools.values()].map(durable), hooks, tasks: [GoalWake, DropCard] });
 
 	/** The goal as the page shows it. */
 	const snapshot = async (context: Context): Promise<JsonValue> => {
@@ -507,8 +526,15 @@ function createSession() {
 			changed();
 			return { notices };
 		}
+		const drafted = activeDraft(core);
 		// The page asked the person already.
 		const result = await press(name, params);
+		if (drafted && !activeDraft(core)) {
+			// A cancelled draft's question is nobody's any more.
+			const durable = harness()!.durable;
+			const card = (await durable.snapshot(SessionDoc, MAIN, context))?.card as string | null | undefined;
+			if (card) await durable.commit(async (tx) => void (await tx.createTask(DropCard, { request: card }, { ownership: { kind: "conversation" }, conversationId: MAIN, background: true })), context);
+		}
 		notices.push(...result.notices);
 		const unsaved = await saved();
 		if (unsaved) notices.push(unsaved);

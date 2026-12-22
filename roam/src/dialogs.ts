@@ -8,6 +8,7 @@ import { DIALOGS } from "./contract.ts";
 export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_CONTEXT) {
 	let asked = 0;
 	let park: ToolPark | undefined;
+	let card: string | undefined;
 	/** Why a question could not be asked, for instance the server stopping: the call has to run again, not answer. */
 	let failed: { error: unknown } | undefined;
 	const ask = async (question: string, choices?: string[]): Promise<string | undefined> => {
@@ -22,6 +23,7 @@ export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_
 			return status === "resolved" ? (result as { text: string }).text : undefined;
 		}
 		if (receipt.status !== "open" && receipt.status !== "resolved") return undefined;
+		card = receipt.request;
 		park = { kind: "sleep", signals: [RequestSettled.key(receipt.request)] };
 		// Ends this run of the tool; what it does with a dialog left open is thrown away.
 		throw new Error("waiting for an answer");
@@ -37,7 +39,10 @@ export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_
 			select: (title: string, options: string[]) => tried(title, options),
 			input: (title: string) => tried(title),
 		},
+		used: () => asked > 0,
 		parked: () => park,
+		/** The request of the card left open, if one is. */
+		card: () => card,
 		failed: () => failed,
 	};
 }
