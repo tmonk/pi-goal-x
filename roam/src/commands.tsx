@@ -26,7 +26,7 @@ export function useGoalCommands(session: SessionId, state: string | undefined) {
 	const stopped = state === "paused" || state === "blocked" || state === "budget_limited";
 	useCommand(COMMANDS.open, side ? () => side.open(GoalSide) : undefined);
 	useCommand(COMMANDS.pause, send && state && !stopped && state !== "complete" ? () => press("pause") : undefined);
-	useCommand(COMMANDS.resume, send && stopped ? () => press("resume") : undefined);
+	useCommand(COMMANDS.resume, send && stopped && state !== "budget_limited" ? () => press("resume") : undefined);
 	// The agent's questions and the new goal show in the chat.
 	const typed = (id: "goal" | "goal-direct", title: "draftCommand" | "startCommand") => (send ? () => ({ page: <Typed title={title} run={(args) => press("command", { id, args })} /> }) : undefined);
 	useCommand(COMMANDS.draft, typed("goal", "draftCommand"));

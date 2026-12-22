@@ -8,22 +8,26 @@ import { DIALOGS } from "./contract.ts";
 import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { plain } from "./plain.ts";
 import { GoalChip, GoalPane } from "./panel.tsx";
 import { goalPlugin } from "./plugin.ts";
 
 type Props = RequestFormProps<{ question: string; choices?: string[] | undefined }, { text: string }>;
+
+/** A choice is a sentence: it wraps where a button's label would be cut off. */
+const WRAP = { height: "auto", maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left", whiteSpace: "normal" } as const;
 
 function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 	const [text, setText] = useState("");
 	const disabled = !canAnswer || pending;
 	return (
 		<Stack gap="small">
-			<Text style={{ whiteSpace: "pre-wrap" }}>{input.question.split("\n").slice(1).join("\n").trim()}</Text>
+			<Text style={{ whiteSpace: "pre-wrap" }}>{plain(input.question.split("\n").slice(1).join("\n"))}</Text>
 			{mine != null ? (
 				<Text>{mine.text}</Text>
 			) : input.choices ? (
 				input.choices.map((choice) => (
-					<Button key={choice} disabled={disabled} onClick={() => void answer({ text: choice })}>
+					<Button key={choice} disabled={disabled} onClick={() => void answer({ text: choice })} style={WRAP}>
 						{choice}
 					</Button>
 				))
