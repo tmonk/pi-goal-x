@@ -125,6 +125,9 @@ it("completes a goal the auditor approves", async () => {
 	assert.doesNotMatch(requests[1]!, /Make this a goal/);
 	assert.equal(requests.length, 2);
 	assert.match(await goalFile(), /"status": "complete"/);
+	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
+	const files = await readdir(join(location!.folder, ".pi/goals"), { recursive: true });
+	assert.deepEqual(files.filter((file) => file.endsWith(".md")).map((file) => file.split("/")[0]), ["archived"]);
 });
 
 it("keeps a goal the auditor rejects", async () => {

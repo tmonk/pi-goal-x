@@ -65,3 +65,8 @@ Verification contract: All tests pass (npm test, 0 failures), codebase has no re
 	assert.ok(!result.objective.includes("Verification contract:"));
 	assert.ok(result.objective.includes("Ordered steps:"));
 });
+
+test("a verify command on the line under the contract joins it", () => {
+	const { verificationContract } = extractVerificationContract("Do it.\nVerification contract: the tests pass.\nVerify command: `npm test`");
+	assert.equal(verificationContract, "the tests pass. Verify command: `npm test`");
+});

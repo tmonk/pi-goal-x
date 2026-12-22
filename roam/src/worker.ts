@@ -326,8 +326,13 @@ function createSession() {
 			await core.focus.load(ctx() as never);
 			rehydrateDraft(core as never, ctx() as never);
 			core.scheduler.attach(ctx() as never);
+			// Loading stops the goal's sleep, so a wait has to be set again.
+			const waiting = core.state.goal?.scheduler;
+			if (waiting?.phase === "waiting" && waiting.owner === sessionId) core.scheduler.schedule(ctx() as never);
 		})());
-		core.reconcileFocusedGoalFromDisk(ctx() as never);
+		// A finished goal waits for the run's end to be archived, and the disk's active goals no longer list it.
+		const goal = core.state.goal;
+		if (goal?.status !== "complete" || goal.archivedPath) core.reconcileFocusedGoalFromDisk(ctx() as never);
 		return true;
 	};
 
