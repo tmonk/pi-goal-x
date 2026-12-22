@@ -67,7 +67,7 @@ const CONTINUE = "Continue the goal.";
 /** The commands the page may run. It asks the person first where one destroys something. */
 const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-direct", "sisyphus-direct", "goal-clear"]);
 /** The commands a person can type in the chat. Roam's `/` list is taken, so a short reply follows. */
-const TYPED = /^\/(goal|sisyphus|goal-direct|sisyphus-direct|goal-tweak|goal-cancel|goal-clear|goal-pause|goal-resume|goal-unfocus|goal-list|goal-status)(?:\s+([\s\S]*))?$/;
+const TYPED = /^\/(goal|sisyphus|goal-direct|sisyphus-direct|goal-tweak|goal-cancel|goal-clear|goal-pause|goal-resume|goal-unfocus|goal-list|goal-status|goal-settings|goal-focus)(?:\s+([\s\S]*))?$/;
 const TYPED_ENTRY = "pi-goal-typed";
 
 type Context = typeof BACKGROUND_CONTEXT;
@@ -393,9 +393,11 @@ function createSession() {
 		// A worker that restarts asks again for the same message.
 		if (entries.some((entry) => entry.customType === TYPED_ENTRY && (entry.data as { at?: number }).at === last.timestamp)) return undefined;
 		host.appendEntry(TYPED_ENTRY, { at: last.timestamp });
-		const { notices, error } = await press("command", { id, args });
+		// These two open a menu in pi. Here the Goal view is that menu.
+		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : undefined;
+		const { notices, error } = view ? { notices: [view], error: undefined } : await press("command", { id, args });
 		changed();
-		return [`pi-goal-x has just run /${id} for the user.`, ...notices, ...(error ? [error] : []), "Tell them the outcome in one short sentence. Call no tools and start no work."].join("\n");
+		return [view ? `The user typed /${id}.` : `pi-goal-x has just run /${id} for the user.`, ...notices, ...(error ? [error] : []), "Tell them the outcome in one short sentence. Call no tools and start no work."].join("\n");
 	};
 
 	const hooks = [

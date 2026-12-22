@@ -4,11 +4,12 @@ import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
 import { type ActionAnswer, GoalRemote, type SettingField } from "./contract.ts";
+import { plain } from "./plain.ts";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
@@ -104,6 +105,9 @@ function Pane({ session }: { session: SessionId }) {
 	const [clearing, setClearing] = useState(false);
 	const [said, setSaid] = useState("");
 	const [configuring, setConfiguring] = useState(false);
+	// What was said about one goal is not news about the next, or about none.
+	const shownId = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal?.id : undefined;
+	useEffect(() => setSaid(""), [shownId]);
 	if (hold.kind === "loading") return <Text>Loading…</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
@@ -115,7 +119,7 @@ function Pane({ session }: { session: SessionId }) {
 		action.run(async (ctx) => {
 			const answers: ActionAnswer[] = [];
 			for (const params of all.length ? all : [undefined]) answers.push((await send!.action({ name, params }, ctx)) as ActionAnswer);
-			setSaid(answers.flatMap((answer) => [answer.error, ...answer.notices]).filter(Boolean).join("\n"));
+			setSaid(plain(answers.flatMap((answer) => [answer.error, ...answer.notices]).filter(Boolean).join("\n")));
 		});
 	const button = (label: string, run: () => void, hierarchy: "primary" | "secondary" | "tertiary" = "secondary", semantic: "neutral" | "negative" = "neutral") => (
 		<Button density="compact" disabled={!send} hierarchy={hierarchy} pending={action.pending} semantic={semantic} onClick={run}>
@@ -175,7 +179,8 @@ function Pane({ session }: { session: SessionId }) {
 						</Notice.Root>
 					)}
 					<Stack direction="row" gap="small" wrap="wrap">
-						{stopped ? button("Resume", () => press("resume"), "primary") : button("Pause", () => press("pause"))}
+						{/* A goal out of budget has nothing to resume: its budget has to grow first. */}
+						{!stopped ? button("Pause", () => press("pause")) : goal.status.code !== "budget_limited" && button("Resume", () => press("resume"), "primary")}
 						{button(snapshot.auditor.mode === "on" ? "Turn auditor off" : "Turn auditor on", () => press(snapshot.auditor.mode === "on" ? "auditor.off" : "auditor.on"), "tertiary")}
 						{clearing
 							? button("Yes, clear the goal", () => (setClearing(false), press("command", { id: "goal-clear" })), "secondary", "negative")
@@ -201,14 +206,14 @@ function Pane({ session }: { session: SessionId }) {
 					{snapshot.auditResult && (
 						<Stack gap="xSmall">
 							<Heading level={3} size={6}>{`Last audit: ${snapshot.auditResult.verdict}`}</Heading>
-							<Text style={{ whiteSpace: "pre-wrap" }}>{snapshot.auditResult.report}</Text>
+							<Text style={{ whiteSpace: "pre-wrap" }}>{plain(snapshot.auditResult.report)}</Text>
 						</Stack>
 					)}
 					{snapshot.recentActivity.length > 0 && (
 						<Stack gap="xSmall">
 							<Heading level={3} size={6}>Activity</Heading>
 							{snapshot.recentActivity.map((item) => (
-								<Text key={`${item.at}${item.text}`} style={{ opacity: 0.65 }}>{item.text}</Text>
+								<Text key={`${item.at}${item.text}`} style={{ opacity: 0.65 }}>{plain(item.text)}</Text>
 							))}
 						</Stack>
 					)}
