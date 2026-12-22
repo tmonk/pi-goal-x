@@ -1,9 +1,14 @@
-// pi-goal-x in the Pi Roam page: the form of a dialog card.
+// pi-goal-x in the Pi Roam page: the form of a question card, the goal chip and the Goal side view.
 import { Button, Stack, Text, TextArea } from "@earendil-works/elanor-react";
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { type RequestFormProps, requestForm } from "@earendil-works/pi-roam/v1/web";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { InfoIcon, type RequestFormProps, requestForm } from "@earendil-works/pi-roam/v1/web";
+import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { DIALOGS } from "./contract.ts";
+import { GoalSide } from "./contract.web.ts";
+import { messages } from "./messages.ts";
+import { GoalChip, GoalPane } from "./panel.tsx";
+import { goalPlugin } from "./plugin.ts";
 
 type Props = RequestFormProps<{ question: string; choices?: string[] | undefined }, { text: string }>;
 
@@ -12,7 +17,7 @@ function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 	const disabled = !canAnswer || pending;
 	return (
 		<Stack gap="small">
-			<Text style={{ whiteSpace: "pre-wrap" }}>{input.question}</Text>
+			<Text style={{ whiteSpace: "pre-wrap" }}>{input.question.split("\n").slice(1).join("\n").trim()}</Text>
 			{mine != null ? (
 				<Text>{mine.text}</Text>
 			) : input.choices ? (
@@ -35,4 +40,7 @@ function DialogForm({ input, mine, canAnswer, pending, answer }: Props) {
 
 export default defineFacet((_host, self) => {
 	for (const type of DIALOGS) requestForm(self, type, DialogForm);
+	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: InfoIcon, component: GoalPane })]);
+	composerPart(self, { slot: "below", part: goalPlugin.id("goal"), component: GoalChip });
+	self.contribute(Translations, messages.translations);
 });

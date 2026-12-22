@@ -1,9 +1,11 @@
 // pi-goal-x on a Pi Roam session's worker. The goal core is the one pi uses (extensions/); this file is Roam's side of
 // it: Durable's tools and hooks, what is saved, and where the goal's files are.
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { BACKGROUND_CONTEXT, defineFacet, contribute, reportError, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, reportError, until, type JsonValue } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	admitBySessionAccess,
 	defineDoc,
 	defineExtension,
 	GenerationTask,
@@ -19,11 +21,28 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 // @ts-ignore
 import * as built from "../dist/roam/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
+import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { goalPlugin } from "./plugin.ts";
 
-const { assistantTurnTokens, checkpointTriggerPrompt, createGoalCore, goalPrompt, loadGoalSettings, registerCoreTools, registerTaskTools, runGoalCompletionFlow } =
-	built as typeof import("./core.ts");
+const {
+	assistantTurnTokens,
+	buildGoalRpcSnapshot,
+	createGoalCore,
+	goalCommandInvoker,
+	goalPrompt,
+	loadGoalSettings,
+	registerCoreTools,
+	registerTaskTools,
+	runGoalAction,
+	runGoalCompletionFlow,
+} = built as typeof import("./core.ts");
+
+/** What starts the next run of a goal. The goal itself is added to every request. */
+const CONTINUE = "Continue the goal.";
+
+/** The commands the page may run. It asks the person first where one destroys something. */
+const PAGE_COMMANDS = new Set(["goal-direct", "sisyphus-direct", "goal-clear"]);
 
 type Context = typeof BACKGROUND_CONTEXT;
 type Entry = { type: "custom"; customType: string; data: unknown };
@@ -59,9 +78,22 @@ function createSession() {
 	let writing: Promise<unknown> = Promise.resolve();
 	/** Whether the run used a tool since it last continued: an answer alone is not progress. */
 	let worked = false;
+	/** Whether a run is under way. */
+	let running = false;
 	const entries: Entry[] = [];
 	const tools = new Map<string, Tool>();
 	const listeners = new Map<string, Set<(data: unknown) => void>>();
+	/** Who shows the goal: told whenever it may have changed. */
+	const watchers = new Set<() => void>();
+	const changed = () => watchers.forEach((tell) => tell());
+
+	/** Puts a message of the plugin's own in front of the agent, which starts a run if none is under way. */
+	const submit = (text: string) => {
+		const author = { kind: "plugin" as const, plugin: goalPlugin.name, name: "Goal" };
+		void harness()
+			?.submit(conversationKey(MAIN), { text, author, requestId: randomUUID(), whenBusy: "followUp" }, BACKGROUND_CONTEXT)
+			.catch((error: unknown) => reportError("pi-goal-x: continuing the goal", error, BACKGROUND_CONTEXT));
+	};
 
 	const save = () => {
 		const stored = JSON.parse(JSON.stringify(entries)) as JsonValue;
@@ -70,15 +102,18 @@ function createSession() {
 			.catch((error) => reportError("pi-goal-x: saving the session", error, BACKGROUND_CONTEXT));
 	};
 
-	// What the core asks of its host. Roam continues a run itself, so messages the core would send go nowhere.
+	// What the core asks of its host. A run in progress is continued by `onYield`; what the core sends starts one.
 	const host = {
 		registerTool: (tool: Tool) => void tools.set(tool.name, tool),
 		appendEntry(customType: string, data: unknown) {
 			entries.push({ type: "custom", customType, data });
 			save();
 		},
-		sendMessage: () => {},
-		sendUserMessage: () => {},
+		sendMessage(message: { content: unknown }, options?: { triggerTurn?: boolean }) {
+			// The core's own words are a tag for pi, which hides it. Here the message shows in the chat.
+			if (options?.triggerTurn) submit(CONTINUE);
+		},
+		sendUserMessage: (text: string) => submit(text),
 		on: () => {},
 		events: {
 			on(channel: string, listener: (data: unknown) => void) {
@@ -112,7 +147,7 @@ function createSession() {
 		hasUI: dialogs !== undefined,
 		ui: { ...ui, ...dialogs?.ui },
 		sessionManager: { getBranch: () => entries, getEntries: () => entries, getSessionId: () => sessionId, getSessionFile: () => undefined },
-		isIdle: () => false,
+		isIdle: () => !running,
 		hasPendingMessages: () => false,
 		signal: undefined,
 		abort: () => {},
@@ -123,8 +158,10 @@ function createSession() {
 	registerCoreTools(core, { runGoalCompletionFlow });
 	registerTaskTools(core);
 	// The dashboard is terminal drawing. A tool call has someone to ask (`hasUI`), but nothing to draw on.
-	core.view.update = () => {};
-	core.view.clear = () => {};
+	core.view.update = changed;
+	core.view.clear = changed;
+	const command = goalCommandInvoker(core as never);
+	core.invokeGoalCommand = command;
 
 	/**
 	 * Where the conversation works, the first time its saved focus, and the goal's file as it is now. False when it has
@@ -149,7 +186,9 @@ function createSession() {
 	const hooks = [
 		hook(GenerationTask, {
 			beforeRequest: async (request, api, context) => {
-				if (!main(api) || !(await ready(context))) return undefined;
+				if (!main(api)) return undefined;
+				running = true;
+				if (!(await ready(context))) return undefined;
 				const goal = active();
 				if (!goal) return undefined;
 				core.progress.begin();
@@ -167,11 +206,13 @@ function createSession() {
 				const goal = active();
 				if (!goal || !worked) return undefined;
 				worked = false;
-				return { kind: "continue" as const, continue: checkpointTriggerPrompt(goal.id) };
+				return { kind: "continue" as const, continue: CONTINUE };
 			},
 			onRunEnd: async (end, api, context) => {
 				if (!main(api)) return;
 				worked = false;
+				running = false;
+				changed();
 				const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
 				if (!stopped || !(await ready(context))) return;
 				core.lifecycle.pause(ctx() as never);
@@ -200,6 +241,7 @@ function createSession() {
 				return undefined;
 			});
 			await writing;
+			changed();
 			const park = dialogs.parked();
 			if (park || !result) return park!;
 			return {
@@ -214,8 +256,35 @@ function createSession() {
 
 	const extension: Extension = defineExtension({ name: goalPlugin.name, tools: [...tools.values()].map(durable), hooks });
 
+	/** The goal as the page shows it. */
+	const snapshot = async (context: Context): Promise<JsonValue> => {
+		const is = await ready(context);
+		if (!is) return null;
+		const made = JSON.parse(JSON.stringify(buildGoalRpcSnapshot(core as never, ctx() as never))) as JsonValue;
+		return made;
+	};
+
+	/** A control pressed on the page. */
+	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
+		const notices: string[] = [];
+		if (!(await ready(context))) return { error: "Goals need a session that works in a folder on the server's computer.", notices };
+		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };
+		// The page asked the person already, so a command's own question gets the answer that goes ahead.
+		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select: async (_title: string, options: string[]) => options.at(-1), confirm: async () => true } };
+		const result = await runGoalAction(core as never, call as never, name, params);
+		await writing;
+		changed();
+		return result.ok ? { notices } : { error: result.error.message, notices };
+	};
+
 	return {
 		extension,
+		snapshot,
+		act,
+		watch(tell: () => void) {
+			watchers.add(tell);
+			return () => void watchers.delete(tell);
+		},
 		attach(open: () => OpenHarness | undefined, session: string) {
 			harness = open;
 			sessionId = session;
@@ -227,6 +296,33 @@ export default defineFacet((facetHost, self) => {
 	// A session has a worker process of its own, as it has a pi process of its own.
 	const session = createSession();
 	self.contribute(HarnessPlugins, [session.extension]);
+	facetHost.serve(
+		GoalRemote,
+		(_params, _principal, _admitted, object) => {
+			const shown = object.writable<JsonValue>(null);
+			let reading = Promise.resolve();
+			const read = () => {
+				reading = reading
+					.then(async () => (await open(BACKGROUND_CONTEXT), shown.set(await session.snapshot(BACKGROUND_CONTEXT))))
+					.catch((error: unknown) => {
+						// Also reached once the page is gone: stop telling it.
+						stop();
+						if ((error as { code?: string }).code !== "released") reportError("pi-goal-x: showing the goal", error, BACKGROUND_CONTEXT);
+					});
+			};
+			const view = object.derive([shown], ([value]) => value);
+			const opened = object.registry(SessionHarness);
+			/** The page can ask before the session's harness is open. */
+			const open = async (context: Context) => void (await (await until(opened, (value) => value !== undefined, context))!.ready(context));
+			const stop = session.watch(read);
+			read();
+			return {
+				snapshot: () => view,
+				action: async ({ name, params }, context) => (await open(context), session.act(name, (params ?? {}) as Record<string, unknown>, context)),
+			};
+		},
+		{ admit: admitBySessionAccess(GoalRemote) },
+	);
 	contribute(facetHost, goalPlugin.id("harness"), (part) => {
 		const open = part.registry(SessionHarness);
 		session.attach(() => open.value, part.registry(WorkerRuntime).value.session);

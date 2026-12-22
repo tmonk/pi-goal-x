@@ -7,6 +7,9 @@ import { build } from "esbuild";
 /** pi's packages, and the files that draw in the terminal or load a module of the user's by path. */
 const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render|goal-user-module)[^/]*(\.ts)?$/;
 
+/** Dashboard files that only work things out, which the Roam panel shares. */
+const KEPT = /\/(goal-dashboard-model|dashboard-format)\.ts$/;
+
 await build({
 	absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
 	entryPoints: ["src/core.ts"],
@@ -18,7 +21,7 @@ await build({
 	plugins: [{
 		name: "leave-out",
 		setup(build) {
-			build.onResolve({ filter: LEFT_OUT }, (args) => ({ path: args.path, namespace: "left-out" }));
+			build.onResolve({ filter: LEFT_OUT }, (args) => (KEPT.test(args.path) ? undefined : { path: args.path, namespace: "left-out" }));
 			// CommonJS, so that any name can be imported from it.
 			build.onLoad({ filter: /.*/, namespace: "left-out" }, () => ({ contents: "module.exports = {};", loader: "js" }));
 		},

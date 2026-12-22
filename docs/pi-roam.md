@@ -9,8 +9,9 @@ What works today:
 - Completion with its audit. Verify commands run first, then an auditor in a conversation of its own reads the project with the session's file and shell tools. The auditor model, thinking level and time limit settings apply; `auditorMaxToolCalls` limits its rounds of tool calls, and `auditorProjectResources` does nothing.
 - Task lists (`set_goal_tasks`, `update_goal_task`). A new task list is shown on a card and applied once you confirm it. The card can wait, also across a server restart.
 - The agent keeps working while its last run used a tool. Stop pauses the goal.
+- A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off.
 
-Not there yet: `/goal` commands, drafting, waits, verify commands, hooks, sinks, settings screen and the goal panel.
+Not there yet: typed `/goal` commands, drafting, waits, hooks, sinks and the settings screen.
 
 The session must work in a folder on the computer the Pi Roam server runs on, because goals are files in the project. Do not use it in a session that works on another machine.
 
