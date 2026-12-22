@@ -7,9 +7,10 @@ What works today:
 - The agent can create a goal, read it, and pause or block it (`create_goal`, `get_goal`, `update_goal`).
 - The goal is shown to the model on every request and saved in `.pi/goals`, so pi can read it too.
 - Completion with its audit. Verify commands run first, then an auditor in a conversation of its own reads the project with the session's file and shell tools. The auditor model, thinking level and time limit settings apply; `auditorMaxToolCalls` limits its rounds of tool calls, and `auditorProjectResources` does nothing.
+- Task lists (`set_goal_tasks`, `update_goal_task`). A new task list is applied without asking for now, as in a pi run without a screen.
 - The agent keeps working while its last run used a tool. Stop pauses the goal.
 
-Not there yet: `/goal` commands, drafting and question cards, tasks, waits, verify commands, hooks, sinks, settings screen and the goal panel.
+Not there yet: `/goal` commands, drafting and question cards, waits, verify commands, hooks, sinks, settings screen and the goal panel.
 
 The session must work in a folder on the computer the Pi Roam server runs on, because goals are files in the project. Do not use it in a session that works on another machine.
 
