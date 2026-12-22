@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Builds the goal core for the Pi Roam plugin (roam/src/core.ts) into roam/dist/core.js. Terminal drawing and pi's own
 // packages are left out: the worker never calls them.
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
-/** pi's packages, and the files that draw in the terminal or load a module of the user's by path. */
-const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire\/(context|keys|render|state)|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render|goal-user-module)[^/]*(\.ts)?$/;
+/** pi's packages, and the files that draw in the terminal. */
+const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire\/(context|keys|render|state)|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render)[^/]*(\.ts)?$/;
 
 /**
  * Dashboard files that only work things out, which the Roam panel shares, and the drafting questions, which fall back
@@ -25,6 +26,14 @@ await build({
 		name: "leave-out",
 		setup(build) {
 			build.onResolve({ filter: LEFT_OUT }, (args) => (KEPT.test(args.path) ? undefined : { path: args.path, namespace: "left-out" }));
+			// Roam refuses a dynamic import of a file by path, so your module is loaded with require, which takes ES modules too.
+			// An edited module is read again after Pi Roam restarts.
+			build.onLoad({ filter: /goal-user-module\.ts$/ }, async (args) => {
+				const source = await readFile(args.path, "utf8");
+				const contents = source.replace(/await import\(`\$\{pathToFileURL\(entry\.file\)\.href\}\?v=\$\{version\}`\)/, 'process.getBuiltinModule("node:module").createRequire(entry.file)(entry.file)');
+				if (contents === source) throw new Error("goal-user-module.ts no longer loads a module the way this build replaces");
+				return { contents, loader: "ts" };
+			});
 			// CommonJS, so that any name can be imported from it.
 			build.onLoad({ filter: /.*/, namespace: "left-out" }, () => ({ contents: "module.exports = {};", loader: "js" }));
 		},

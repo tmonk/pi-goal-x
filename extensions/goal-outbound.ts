@@ -51,11 +51,20 @@ export function outboundStatus(): { dropped: number; problems: Record<string, st
 }
 const problem = (where: string, error: unknown) => { status.problems[where] = error instanceof Error ? error.message : String(error); };
 
+/** Runs a hook somewhere else than here: a Pi Roam session's own machine. Resolves with what went wrong, if anything. */
+export type HookRunner = (command: string, input: string, env: Record<string, string>, timeoutMs: number) => Promise<string | undefined>;
+
 /** Run one shell hook: the event is on standard input, and a few PI_GOAL_* variables describe it. */
-function runHook(command: string, cwd: string, event: GoalLedgerEvent): void {
+function runHook(command: string, cwd: string, event: GoalLedgerEvent, elsewhere?: HookRunner): void {
 	status.running++;
+	const env = { PI_GOAL_EVENT: event.type, PI_GOAL_ID: "goalId" in event ? event.goalId : "", PI_GOAL_PROJECT: cwd };
+	if (elsewhere) {
+		const failed = (error: unknown) => { if (error) problem(`hooks.${event.type}`, error); };
+		track(elsewhere(command, JSON.stringify(event), env, limits.hookMs).then(failed, failed).finally(() => void status.running--));
+		return;
+	}
 	const child = spawn(command, { cwd, shell: true, stdio: ["pipe", "ignore", "pipe"], windowsHide: true, detached: process.platform !== "win32",
-		env: { ...process.env, PI_GOAL_EVENT: event.type, PI_GOAL_ID: "goalId" in event ? event.goalId : "", PI_GOAL_PROJECT: cwd } });
+		env: { ...process.env, ...env } });
 	let stderr = "";
 	let done = false;
 	const finish = (error?: string) => {
@@ -98,7 +107,7 @@ function writeNote(folder: string, at: GoalStorageContext, event: GoalLedgerEven
 }
 
 /** Send a batch of goal events to everything that is set. `at` is read while the context is live: it may be stale by now. */
-export async function deliver(core: GoalCore, ctx: ExtensionContext, events: readonly GoalLedgerEvent[], fresh = false, at: GoalStorageContext = goalStorageContext(ctx)): Promise<void> {
+export async function deliver(core: GoalCore, ctx: ExtensionContext, events: readonly GoalLedgerEvent[], fresh = false, at: GoalStorageContext = goalStorageContext(ctx), elsewhere?: HookRunner): Promise<void> {
 	const settings = loadGoalSettings(at.cwd);
 	if (fresh) { status.dropped = 0; status.problems = {}; }
 	if (settings.module) {
@@ -114,7 +123,7 @@ export async function deliver(core: GoalCore, ctx: ExtensionContext, events: rea
 		const command = settings.hooks?.[event.type];
 		if (!command) continue;
 		if (status.running >= HOOK_LIMIT) status.dropped++;
-		else try { runHook(command, at.cwd, event); } catch (error) { problem(`hooks.${event.type}`, error); }
+		else try { runHook(command, at.cwd, event, elsewhere); } catch (error) { problem(`hooks.${event.type}`, error); }
 	}
 	const { jsonl, webhook, markdown } = settings.sinks ?? {};
 	if (jsonl && events.length) {

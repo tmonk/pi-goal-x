@@ -1,7 +1,7 @@
 import { appendGoalEvent, appendGoalEvents, type GoalLedgerEvent } from "./goal-ledger.ts";
 import type { GoalDiagnostic, GoalServiceContext } from "./goal-service-types.ts";
 
-type LedgerListener = (events: readonly GoalLedgerEvent[]) => void;
+type LedgerListener = (events: readonly GoalLedgerEvent[], ctx: GoalServiceContext) => void;
 const listeners = new Set<LedgerListener>();
 
 /** Hear every goal event as it is recorded (a task finished, a goal paused, an audit result). Returns a stop function. */
@@ -23,7 +23,7 @@ export function appendLedgerEventsBestEffort(ctx: GoalServiceContext, events: Go
 	if (events.length === 0) return true;
 	// Listeners are told about the event even if the ledger file could not be written.
 	for (const listener of listeners) {
-		try { listener(events); } catch { /* A listener must never break the goal. */ }
+		try { listener(events, ctx); } catch { /* A listener must never break the goal. */ }
 	}
 	if (events.length > 1 && appendGoalEvents(ctx, events).ok) return true;
 	let success = true;

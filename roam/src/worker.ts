@@ -38,6 +38,9 @@ const {
 	buildGoalRpcSnapshot,
 	createGoalCore,
 	goalCommandInvoker,
+	goalStorageContext,
+	onGoalLedgerEvents,
+	sendOutbound,
 	goalPrompt,
 	loadGoalSettings,
 	registerCoreTools,
@@ -202,6 +205,25 @@ function createSession() {
 	core.view.clear = changed;
 	const command = goalCommandInvoker(core as never);
 	core.invokeGoalCommand = command;
+	/** A shell hook for a session on another machine runs there, with the event on standard input. */
+	const elsewhere = (command: string, input: string, env: Record<string, string>, timeoutMs: number) => {
+		const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+		const at = machine!;
+		const set = Object.entries({ ...env, PI_GOAL_PROJECT: at.folder }).map(([name, value]) => `${name}=${quote(value)}`).join(" ");
+		return at.env
+			.exec(`export ${set}; printf %s ${quote(input)} | sh -c ${quote(command)}`, { cwd: at.folder, timeout: timeoutMs / 1000 }, BACKGROUND_CONTEXT)
+			.then((ran) => (!ran.ok ? ran.error.message : ran.value.exitCode === 0 ? undefined : `${command} exited with code ${ran.value.exitCode}`));
+	};
+	/** Your module, shell hooks and sinks hear this session's goal events. */
+	const outbound = (events: Parameters<typeof sendOutbound>[2], fresh = false) => {
+		const now = loadGoalSettings(cwd);
+		if (now.module || now.hooks || now.sinks) sendOutbound(core as never, ctx() as never, events, fresh, goalStorageContext(ctx() as never), machine && elsewhere);
+	};
+	// One process can hold several sessions, so each takes only its own events.
+	onGoalLedgerEvents((events, from) => {
+		if (from.sessionManager?.getSessionId() === sessionId) outbound(events);
+	});
+
 	core.scheduler.timer = { arm: (delay: number) => sleep(Date.now() + delay), cancel: () => sleep(undefined) };
 
 	/**
@@ -292,6 +314,8 @@ function createSession() {
 		await (loaded ??= (async () => {
 			const saved = await harness()?.durable.snapshot(SessionDoc, MAIN, context);
 			if (saved) entries.push(...(JSON.parse(JSON.stringify(saved.entries)) as Entry[]));
+			// Loads your module, if one is set.
+			outbound([], true);
 			await core.focus.load(ctx() as never);
 			rehydrateDraft(core as never, ctx() as never);
 			core.scheduler.attach(ctx() as never);
