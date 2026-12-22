@@ -11,6 +11,7 @@ import { goalStorageContext } from "./storage/goal-root.ts";
 import type { AuditVerdict } from "./widgets/auditor-dashboard-model.ts";
 import type { AuditorWidgetProgress, GoalWidgetComponent } from "./widgets/goal-widget.ts";
 import type { GoalRecord } from "./goal-record.ts";
+import { inTurn } from "./goal-startup.ts";
 
 const GOAL_WIDGET_KEY = "goal";
 
@@ -187,7 +188,7 @@ export class GoalView {
 		const storage = goalStorageContext(ctx);
 		// The dashboard code loads the first time a goal is shown, so sessions
 		// without a goal never pay for it.
-		void import("./widgets/goal-widget.ts").then(({ makeGoalWidgetFactory }) => {
+		void inTurn(() => import("./widgets/goal-widget.ts")).then(({ makeGoalWidgetFactory }) => {
 			if (this.widgetRequest !== request) return; // cleared while loading
 			ctx.ui.setWidget(
 				GOAL_WIDGET_KEY,

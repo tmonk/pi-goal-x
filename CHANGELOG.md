@@ -17,6 +17,10 @@ All notable changes to pi-goal-x are documented here.
 - In the terminal, "Clear goal?" starts on "Keep goal".
 - `/goal-resume` on a goal that another session is running now keeps its wait and the runs it has used. Resume again to drop the wait and renew.
 
+### Fixed
+
+- With shell hooks or a sink set, `/goal-resume` could end pi with "Cannot access 'pending' before initialization".
+
 ## [0.39.6] — 2026-12-22
 
 ### Changed

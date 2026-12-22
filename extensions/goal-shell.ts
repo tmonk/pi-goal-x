@@ -5,6 +5,7 @@ import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, registerCommandRoots, type GoalCommandId } from "./goal-command-table.ts";
 import {
 	GOAL_AUDIT_ENTRY, GOAL_BUSY_EVENT, GOAL_EVENT_ENTRY, GOAL_EVENT_NAMES, installToolProfile, isActiveGoalFileName, isDelegatedGoalSession, listenForGoalRpc, type GoalEventName,
+	inTurn,
 } from "./goal-startup.ts";
 import {
 	CREATE_GOAL_TOOL, GET_GOAL_TOOL, PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, UPDATE_GOAL_TOOL, lateRender,
@@ -50,8 +51,8 @@ export default function goalExtension(
 ): void | Promise<void> {
 	if (isDelegatedGoalSession()) {
 		// Inherit conversation without inheriting ownership of the parent's goal.
-		return import("./goal-session-safety.ts").then(({ filterGoalSessionContext }) =>
-			import("./goal-context.ts").then(({ registerGoalContext }) => registerGoalContext(pi, messages => filterGoalSessionContext(messages, true))));
+		return inTurn(() => import("./goal-session-safety.ts")).then(({ filterGoalSessionContext }) =>
+			inTurn(() => import("./goal-context.ts")).then(({ registerGoalContext }) => registerGoalContext(pi, messages => filterGoalSessionContext(messages, true))));
 	}
 	// Command descriptions are translated once, here, so pick the language first.
 	// The session start picks it again from the session folder.
@@ -75,7 +76,7 @@ export default function goalExtension(
 	};
 	/** Loads the engine and brings it up to date with the session. */
 	const loadEngine = (): Promise<GoalEngine> => loading ??= (async () => {
-		const built = build(await import("./goal-engine.ts"));
+		const built = build(await inTurn(() => import("./goal-engine.ts")));
 		for (const stop of stopListening.splice(0)) stop();
 		const call = async ({ name, event, ctx }: Recorded) => { await (built.handlers.get(name) as Handler)(event, ctx); };
 		if (lastStart) await call(lastStart);
@@ -118,7 +119,7 @@ export default function goalExtension(
 	const watchCommandKeys = (ctx: ExtensionContext): (() => void) | undefined => {
 		if (!ctx.hasUI) return undefined;
 		let keys: typeof import("./goal-key-match.ts") | undefined;
-		void import("./goal-key-match.ts").then(module => { keys = module; }, () => {});
+		void inTurn(() => import("./goal-key-match.ts")).then(module => { keys = module; }, () => {});
 		return ctx.ui.onTerminalInput(data => {
 			if (!keys?.isCommandKey(data, ctx.cwd)) return undefined;
 			void loadEngine().then(ready => ready.keyHandler(ctx)(data)).catch(error => ctx.ui.notify(String(error), "error"));
@@ -140,7 +141,7 @@ export default function goalExtension(
 			stopListening = [
 				watchCommandKeys(ctx),
 				listenForGoalRpc(pi.events, async raw => {
-					const [rpc, { core }] = await Promise.all([import("./goal-rpc.ts"), loadEngine()]);
+					const [rpc, { core }] = await Promise.all([inTurn(() => import("./goal-rpc.ts")), loadEngine()]);
 					await rpc.handleGoalRpcRequest(core, raw);
 				}),
 				pi.events?.on(GOAL_BUSY_EVENT, report => { busyReports.push(report); }),

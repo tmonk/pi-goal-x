@@ -1,6 +1,6 @@
 import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
 import { commandHint, commandInstructions } from "./goal-controls.ts";
-import { FIVE_GOAL_TOOLS, listenForGoalRpc } from "./goal-startup.ts";
+import { FIVE_GOAL_TOOLS, listenForGoalRpc, inTurn } from "./goal-startup.ts";
 import { cacheGoalHistory } from "./goal-prompt-cache.ts";
 import type { AgentSettledEvent, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -458,7 +458,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			setTextOverrides(startSettings.texts);
 			// Module, hooks and sinks load only when one is set.
 			const at = goalStorageContext(ctx);
-			const outbound = (events: readonly GoalLedgerEvent[], fresh = false) => { void (sending = import("./goal-outbound.ts")).then(m => m.send(core as never, ctx, events, fresh, at), () => {}); };
+			const outbound = (events: readonly GoalLedgerEvent[], fresh = false) => { void (sending = inTurn(() => import("./goal-outbound.ts"))).then(m => m.send(core as never, ctx, events, fresh, at), () => {}); };
 			if (startSettings.module) outbound([], true);
 			stopLedgerEvents?.();
 			stopLedgerEvents = onGoalLedgerEvents(events => {
@@ -471,14 +471,14 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 			const owner: SessionOwner = {ctx, manager: ctx.sessionManager, storage: goalStorageContext(ctx)};
 			session = owner;
 			core.sessionOwner = owner;
-			core.rpcUnsubscribe = listenForGoalRpc(pi.events, async raw => (await import("./goal-rpc.ts")).handleGoalRpcRequest(core as unknown as GoalCore, raw)); // the one core every module shares
+			core.rpcUnsubscribe = listenForGoalRpc(pi.events, async raw => (await inTurn(() => import("./goal-rpc.ts"))).handleGoalRpcRequest(core as unknown as GoalCore, raw)); // the one core every module shares
 			contexts.set(ctx, owner);
 			invalidateGoalSettingsCache();
 			invalidateGoalPoolCache();
 			invalidateGoalLedgerCache();
 			await core.focus.load(ctx);
 			if (session !== owner) return;
-			if (ctx.mode === "rpc" || isOneShotRun(ctx)) core.headless = (await import("./goal-headless.ts")).createGoalHeadless(pi, () => core.state.goal);
+			if (ctx.mode === "rpc" || isOneShotRun(ctx)) core.headless = (await inTurn(() => import("./goal-headless.ts"))).createGoalHeadless(pi, () => core.state.goal);
 			if (ctx.hasUI) ctx.ui.setStatus("goal-interrupt", undefined);
 			if (core.controlWarnings?.length) ctx.ui.notify(t("Goal command settings were not applied: {warnings} Open /goal-settings controls to correct them.", { warnings: core.controlWarnings.join(" ") }), "warning");
 			rehydrateDraft(core, ctx);

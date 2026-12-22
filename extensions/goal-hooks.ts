@@ -9,6 +9,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getUserModules, loadingUserModules, reportUserModuleError, type UserModuleSetting } from "./goal-user-module.ts";
 import { RESERVED_INSTRUCTION_TEXT } from "./settings/schema.ts";
 import type { GoalCore } from "./goal-state.ts";
+import { inTurn } from "./goal-startup.ts";
 
 export const HOOK_TIMEOUT_MS = 30_000;
 const NOTE_MAX_CHARS = 2_000;
@@ -55,7 +56,7 @@ export async function runDecisionHooks(setting: UserModuleSetting, name: HookNam
 /** The goal as hooks see it: the same public model the dashboard and the host RPC use. */
 export async function hookGoal(core: unknown, ctx: ExtensionContext, goalId: string, objective: string): Promise<{ id: string; objective: string; taskTree?: Array<{ id: string }> }> {
 	try {
-		const goal = (await import("./goal-rpc.ts")).buildGoalRpcSnapshot(core as GoalCore, ctx).goal;
+		const goal = (await inTurn(() => import("./goal-rpc.ts"))).buildGoalRpcSnapshot(core as GoalCore, ctx).goal;
 		if (goal?.id === goalId) return goal;
 	} catch { /* A stale session: give the hook the basics. */ }
 	return { id: goalId, objective };

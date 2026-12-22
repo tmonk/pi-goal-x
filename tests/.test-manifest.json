@@ -53,6 +53,7 @@
     "./tests/goal-hooks.test.ts",
     "./tests/goal-keyboard-focus.test.ts",
     "./tests/goal-layered-settings.test.ts",
+    "./tests/goal-lazy-import.test.ts",
     "./tests/goal-lazy-startup.test.ts",
     "./tests/goal-ledger-checkpoint.test.ts",
     "./tests/goal-ledger-two-processes.test.ts",

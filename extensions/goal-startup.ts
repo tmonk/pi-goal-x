@@ -13,6 +13,14 @@ import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { GOAL_COMMANDS, parseCommandPaths, type GoalCommands } from "./goal-command-table.ts";
 
+let last: Promise<unknown> = Promise.resolve();
+/** pi hands a second importer a half built file. */
+export function inTurn<T>(load: () => Promise<T>): Promise<T> {
+	const next = last.then(load);
+	last = next.catch(() => {});
+	return next;
+}
+
 /** The custom entry and message types this extension writes to the session. */
 export const STATE_ENTRY = "pi-goal-state";
 export const FOCUS_ENTRY = "pi-goal-focus";
