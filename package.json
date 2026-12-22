@@ -44,10 +44,7 @@
     "assets/badge-light.svg",
     "assets/badge-dark.svg",
     "docs/controls.md",
-    "docs/agents.md",
-    "docs/pi-roam.md",
-    "plugin.json",
-    "src"
+    "docs/agents.md"
   ],
   "pi": {
     "extensions": [
@@ -87,14 +84,13 @@
     "test:controls-cli": "node experiments/controls/cli-walkthrough.mjs",
     "context:cache-report": "node --experimental-strip-types experiments/context/cache-report.mjs",
     "context:cache-gate": "node --experimental-strip-types experiments/context/cache-gate.mjs",
-    "prepack": "node scripts/build-dist.mjs && node scripts/build-roam.mjs",
+    "prepack": "node scripts/build-dist.mjs",
     "test:roam": "node scripts/test-roam.mjs"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.4.0 <2.0.0",
     "@earendil-works/pi-coding-agent": ">=1.4.0 <2.0.0",
     "@earendil-works/pi-tui": ">=1.4.0 <2.0.0",
-    "@earendil-works/pi-roam": "^1.11.0",
     "typebox": "^1.3.11"
   },
   "devDependencies": {
@@ -128,10 +124,5 @@
   },
   "engines": {
     "node": ">=22.19.0"
-  },
-  "peerDependenciesMeta": {
-    "@earendil-works/pi-roam": {
-      "optional": true
-    }
   }
 }

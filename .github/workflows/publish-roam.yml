@@ -1,0 +1,74 @@
+# Releases the Pi Roam plugin (roam/), apart from the pi extension's publish.yml. Push a tag roam-vX.Y.Z on main.
+name: Publish Pi Roam plugin
+run-name: Publish ${{ inputs.tag || github.ref_name }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  push:
+    tags: ['roam-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (roam-vX.Y.Z) on main history. Empty rehearses the current main.
+        required: false
+        type: string
+      dry_run:
+        description: Test and pack without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish-roam
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'tmonk/pi-goal-x'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag, the versions and main ancestry
+        shell: bash
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(node -p 'require("./roam/package.json").version')
+          [ "$version" = "$(node -p 'require("./roam/plugin.json").version')" ]
+          if [ -n "$RELEASE_TAG" ]; then
+            [ "$RELEASE_TAG" = "roam-v$version" ]
+          else
+            [ "$DRY_RUN" = "true" ]
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@11.19.0
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run test:roam
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          npm pack ./roam --pack-destination "$RUNNER_TEMP/release"
+      - name: Publish
+        if: env.DRY_RUN != 'true'
+        run: npm publish "$RUNNER_TEMP"/release/*.tgz --access public --provenance
+      - name: Create GitHub release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$RELEASE_TAG" "$RUNNER_TEMP"/release/*.tgz --verify-tag --latest=false --title "Pi Roam plugin ${RELEASE_TAG#roam-v}" --notes "See roam/CHANGELOG.md."

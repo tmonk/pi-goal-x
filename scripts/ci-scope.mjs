@@ -9,7 +9,7 @@ export function needsRuntimeChecks(files) {
 
 // The Pi Roam plugin shares extensions/ with the extension, so a change there can break it too.
 export function needsRoamTests(files) {
- return files===undefined || files.some(file => /^(src\/|extensions\/|tests\/roam\/|plugin\.json$|package\.json$|scripts\/(test-roam|ci-scope)\.mjs$|\.github\/)/.test(file));
+ return files===undefined || files.some(file => /^(roam\/|extensions\/|package\.json$|scripts\/(test-roam|ci-scope)\.mjs$|\.github\/)/.test(file));
 }
 
 // The walkthrough in the Pi CLI is the slow check. It runs on every push to main,

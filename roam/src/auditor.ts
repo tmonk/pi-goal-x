@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { configure, type AssistantMessage, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 // @ts-ignore built by scripts/build-roam.mjs from core.ts, which gives it its types.
-import * as built from "../dist/roam/core.js";
+import * as built from "../dist/core.js";
 
 const { AUDITOR_SYSTEM_PROMPT, assistantTurnTokens, buildGoalAuditorPrompt, parseAuditorDecision } = built as typeof import("./core.ts");
 

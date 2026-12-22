@@ -1,6 +1,18 @@
 # pi-goal-x on Pi Roam
 
-This plugin is being built and is not ready to use. It runs the same goal logic as the pi extension.
+This plugin is being built and is not released yet. It runs the same goal logic as the [pi extension](../README.md).
+
+## Install
+
+Once it is published: `pi-roam plugin install npm:pi-goal-x-roam`, or **Add plugin** on the Plugins page.
+
+From a clone, before then:
+
+```sh
+npm ci
+node scripts/build-roam.mjs
+pi-roam plugin install ./roam
+```
 
 What works today:
 
@@ -16,6 +28,10 @@ Not there yet: typed `/goal` commands, drafting, hooks, sinks and the settings s
 
 The session must work in a folder on the computer the Pi Roam server runs on, because goals are files in the project. Do not use it in a session that works on another machine.
 
+## Releasing
+
+The plugin has its own version (`package.json` and `plugin.json`), changelog and `roam-vX.Y.Z` tags. `publish-roam.yml` publishes a tag to npm. It is separate from the pi extension's releases.
+
 ## Testing
 
-`npm run test:roam` runs `tests/roam` on a real Pi Roam server with a scripted model. It needs Node 26.15 or newer.
+From the repository root, `npm run test:roam` runs `roam/tests` on a real Pi Roam server with a scripted model. It needs Node 26.15 or newer.

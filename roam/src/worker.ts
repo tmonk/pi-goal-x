@@ -21,7 +21,7 @@ import {
 import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 // Built by scripts/build-roam.mjs from src/core.ts, which gives it its types.
 // @ts-ignore
-import * as built from "../dist/roam/core.js";
+import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
