@@ -221,7 +221,7 @@ export async function runBlockerOracle(args: {
 	let tokens = 0;
 	try {
 		// Loaded here, not at startup: the auditor code is only needed once something is consulted.
-		const { childSessionResources, disposeChildSession, resolveAuditorSessionModelOptions } = await import("./goal-auditor.ts");
+		const { assistantError, childSessionResources, disposeChildSession, resolveAuditorSessionModelOptions } = await import("./goal-auditor.ts");
 		const createSession = args.createSession ?? (await import("@earendil-works/pi-coding-agent")).createAgentSession as unknown as (...sessionArgs: unknown[]) => Promise<{ session: OracleSessionFactory }>;
 		// Read-only tool profile: NO bash/write/edit is exposed to the Oracle.
 		const { session } = await createSession({
@@ -236,9 +236,13 @@ export async function runBlockerOracle(args: {
 			customTools: [submitTool],
 		});
 
+		let providerError: string | undefined;
 		const unsubscribe = session.subscribe?.((event) => {
 			const raw = event as { type?: string; message?: unknown };
-			if (raw.type === "message_end") tokens += assistantTurnTokens(raw.message);
+			if (raw.type === "message_end") {
+				tokens += assistantTurnTokens(raw.message);
+				providerError = assistantError(raw.message, providerError);
+			}
 		});
 		const abort = () => session.abort();
 		args.signal?.addEventListener("abort", abort, { once: true });
@@ -259,6 +263,7 @@ export async function runBlockerOracle(args: {
 
 		if (args.signal?.aborted) return { ok: false, errorCode: "aborted", message: "Oracle consultation aborted.", tokens };
 		if (!submitted.settled || !submitted.advice) {
+			if (providerError) return { ok: false, errorCode: "provider", message: providerError, tokens };
 			return { ok: false, errorCode: "invalid_output", message: "Oracle returned no structured advice.", tokens };
 		}
 		return { ok: true, advice: submitted.advice, tokens };

@@ -26,6 +26,8 @@ import {
 	readPoolSnapshotAsync,
 	readPoolSnapshotSync,
 	snapshotMatchesDirAsync,
+	snapshotFilesUnchangedAsync,
+	snapshotFilesUnchangedSync,
 	snapshotMatchesDirSync,
 	updatePoolSnapshotSync,
 	writePoolSnapshotAsync,
@@ -294,8 +296,8 @@ function readPoolWithSnapshotSync(ctx: GoalFileContext, root: string): Map<strin
 		rootStat = null;
 	}
 	if (rootStat && !rootStat.isSymbolicLink()) {
-		const snapshot = readPoolSnapshotSync(ctx, root);
-		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || snapshotMatchesDirSync(root, snapshot))) {
+		const snapshot = readPoolSnapshotSync(ctx);
+		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || snapshotMatchesDirSync(root, snapshot)) && snapshotFilesUnchangedSync(root, snapshot)) {
 			return poolFromSnapshot(snapshot);
 		}
 	}
@@ -312,8 +314,8 @@ async function readPoolWithSnapshotAsync(ctx: GoalFileContext, root: string): Pr
 		rootStat = null;
 	}
 	if (rootStat && !rootStat.isSymbolicLink()) {
-		const snapshot = await readPoolSnapshotAsync(ctx, root);
-		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || await snapshotMatchesDirAsync(root, snapshot))) {
+		const snapshot = await readPoolSnapshotAsync(ctx);
+		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || await snapshotMatchesDirAsync(root, snapshot)) && await snapshotFilesUnchangedAsync(root, snapshot)) {
 			return poolFromSnapshot(snapshot);
 		}
 	}

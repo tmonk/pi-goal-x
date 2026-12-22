@@ -293,6 +293,13 @@ function createAuditProgress(onProgress: AuditorProgressCallback | undefined) {
 	};
 }
 
+/** The error the latest assistant message ended with; a later good message (a retry) clears it. */
+export function assistantError(message: unknown, previous: string | undefined): string | undefined {
+	const record = message as { role?: string; stopReason?: string; errorMessage?: string } | undefined;
+	if (record?.role !== "assistant") return previous;
+	return record.stopReason === "error" ? record.errorMessage || "The model request failed." : undefined;
+}
+
 export async function runGoalCompletionAuditor(args: {
 	ctx: ExtensionContext;
 	goal: GoalRecord;
@@ -340,8 +347,13 @@ export async function runGoalCompletionAuditor(args: {
 		const limitTimer = timeoutMs > 0 ? setTimeout(() => stopForLimit(`ran longer than ${config.auditorTimeoutMinutes} ${config.auditorTimeoutMinutes === 1 ? "minute" : "minutes"}`), timeoutMs) : undefined;
 		limitTimer?.unref?.();
 		const maxToolCalls = config.auditorMaxToolCalls ?? 0;
+		// A provider failure ends the run normally, with the error on the last message.
+		let providerError: string | undefined;
 		const unsubscribe = session.subscribe((event) => {
-			if (event.type === "message_end") tokens += assistantTurnTokens(event.message);
+			if (event.type === "message_end") {
+				tokens += assistantTurnTokens(event.message);
+				providerError = assistantError(event.message, providerError);
+			}
 			if (event.type === "tool_execution_start" && maxToolCalls > 0 && ++toolCalls > maxToolCalls) stopForLimit(`used more than ${maxToolCalls} tool calls`);
 			audit.onEvent(event);
 		});
@@ -368,6 +380,7 @@ export async function runGoalCompletionAuditor(args: {
 		// whether an exception propagated.
 		if (args.signal?.aborted) return failure(audit.outputText(), "Auditor aborted.");
 		if (limitHit) return failure(audit.outputText(), `Audit stopped: the auditor ${limitHit} without a verdict. Request completion again to retry.`);
+		if (providerError) return failure(audit.outputText(), providerError);
 		const output = audit.outputText();
 		return { ...parseAuditorDecision(output), output, model: modelLabel(model), thinkingLevel, tokens };
 	} catch (error) {

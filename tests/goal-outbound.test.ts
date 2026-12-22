@@ -34,9 +34,15 @@ test("hooks run at most four at once; the rest are dropped and counted", async (
 		f.settings("global", { hooks: { goal_paused: `node -e "setTimeout(()=>{},150)"` } });
 		await run(f, Array.from({ length: 7 }, () => event("goal_paused", { reason: "x" })));
 		assert.equal(outboundStatus().dropped - before, 3);
-		await new Promise(r => setTimeout(r, 400));
-		await run(f, [event("goal_paused", { reason: "x" })]);
-		assert.equal(outboundStatus().dropped - before, 3, "room again after they finish");
+		// Poll: how long node takes to start and exit depends on the machine and its load.
+		let room = false;
+		for (const end = Date.now() + 10_000; !room && Date.now() < end;) {
+			await new Promise(r => setTimeout(r, 100));
+			const dropped = outboundStatus().dropped;
+			await run(f, [event("goal_paused", { reason: "x" })]);
+			room = outboundStatus().dropped === dropped;
+		}
+		assert.ok(room, "room again after they finish");
 	} finally { f.cleanup(); }
 });
 
@@ -44,10 +50,21 @@ test("a hook that is too slow is killed and reported; one that fails is reported
 	const f = await startFixture({});
 	const prior = limits.hookMs;
 	try {
-		limits.hookMs = 150;
 		await run(f, [], true);
 		f.settings("global", { hooks: { goal_paused: `node -e "setTimeout(()=>{},60000)"`, goal_resumed: `node -e "console.error('bad'); process.exit(4)"` } });
-		await run(f, [event("goal_paused", { reason: "x" }), event("goal_resumed", { reason: "x" })]);
+		// The failing hook gets the normal limit: node alone can take longer than the short one to start.
+		// Hooks of the test above may still hold all the places, so ask until each of these gets one.
+		const start = async (type: string) => {
+			for (let full = true; full;) {
+				const dropped = outboundStatus().dropped;
+				await run(f, [event(type, { reason: "x" })]);
+				full = outboundStatus().dropped > dropped;
+				if (full) await new Promise(r => setTimeout(r, 100));
+			}
+		};
+		await start("goal_resumed");
+		limits.hookMs = 150;
+		await start("goal_paused");
 		await until(() => "hooks.goal_paused" in outboundStatus().problems && "hooks.goal_resumed" in outboundStatus().problems);
 		assert.match(outboundStatus().problems["hooks.goal_paused"]!, /took longer than 0.15s/);
 		assert.match(outboundStatus().problems["hooks.goal_resumed"]!, /exited with code 4: bad/);

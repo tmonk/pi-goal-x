@@ -193,8 +193,9 @@ function parseLedgerLines(content: string): GoalLedgerReadResult {
 	// Goal IDs repeat across most rows. A bounded per-read map avoids repeated sanitation.
 	const goalIds = new Map<string, string>();
 	let malformed = 0;
-	for (const line of content.split("\n")) {
-		const trimmed = line.trim();
+	const lines = content.split("\n");
+	for (let i = 0; i < lines.length; i++) {
+		const trimmed = lines[i]!.trim();
 		if (!trimmed) continue;
 		try {
 			const parsed = JSON.parse(trimmed) as unknown;
@@ -210,6 +211,9 @@ function parseLedgerLines(content: string): GoalLedgerReadResult {
 			}
 		} catch {
 			malformed++;
+			// A crash can leave half a line, and the next append lands on it. Read that event from its start.
+			const next = trimmed.lastIndexOf('{"type":');
+			if (next > 0) lines[i--] = trimmed.slice(next);
 		}
 	}
 	return { events, malformed };
