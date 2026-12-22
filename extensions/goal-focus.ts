@@ -17,7 +17,7 @@ import type { GoalScheduler } from "./goal-scheduler.ts";
 import type { GoalService } from "./goal-service.ts";
 import type { GoalSessionState } from "./goal-session-state.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
-import { mergeGoalPromptFromDisk, readActiveGoalPoolAsync, sanitizeGoalPaths } from "./storage/goal-files.ts";
+import { mergeGoalPromptFromDisk, readActiveGoalPoolAsync, rereadPooledGoal, sanitizeGoalPaths } from "./storage/goal-files.ts";
 import { goalStorageContext } from "./storage/goal-root.ts";
 
 interface GoalFocusDeps {
@@ -62,6 +62,7 @@ export class GoalFocus {
 			this.deps.scheduler().takeover(ctx);
 			// Persist the old goal's pending writes before focus moves off it.
 			goalService.flushTurn(ctx);
+			if (goalId) rereadPooledGoal(goalStorageContext(ctx), session.goalsById, goalId);
 		}
 		session.assignFocusedGoalId(goalId && session.goalsById.has(goalId) ? goalId : null);
 		if (previousGoalId !== session.focusedGoalId) {
@@ -168,6 +169,7 @@ export class GoalFocus {
 			legacyGoal,
 			autoSelectSingleGoal: settings.autoSelectSingleGoal,
 		}));
+		if (session.focusedGoalId) rereadPooledGoal(storage, session.goalsById, session.focusedGoalId);
 		if (!focusEntry && session.focusedGoalId) {
 			try {
 				this.appendEntry(session.focusedGoalId, legacyGoal?.id === session.focusedGoalId ? "migrated" : "selected");

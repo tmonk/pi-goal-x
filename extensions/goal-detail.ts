@@ -29,7 +29,9 @@ function compiledSource(goal: GoalRecord, query: GoalDetailQuery, events: readon
 		const rows = index!.ordered;
 		const selected = query.task_id ? rows.find(row => row.task.id === query.task_id) : undefined;
 		if (query.task_id && !selected) return undefined;
-		source = (selected ? [selected] : rows).map(({task: {subtasks, ...task}, parentId}) => JSON.stringify({...task, parent_id: parentId, ...(task.id === goal.currentTaskId ? {current: true} : {})})).join("\n");
+		source = (selected ? [selected] : rows).map(({task: {subtasks, verificationContract, lightweightSubtasks, ...task}, parentId}) => JSON.stringify({...task,
+			// Named as set_goal_tasks takes them, so a task copied back keeps its contract.
+			verification_contract: verificationContract, lightweight_subtasks: lightweightSubtasks, parent_id: parentId, ...(task.id === goal.currentTaskId ? {current: true} : {})})).join("\n");
 	}
 	const key = createHash("sha256").update(JSON.stringify([goal.id, query.section, query.task_id, source])).digest("hex");
 	const result = {source, key};

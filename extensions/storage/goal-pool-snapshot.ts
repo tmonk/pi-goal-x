@@ -7,9 +7,11 @@
  * and every extension write keeps it current (read-modify-write).
  *
  * Freshness: a full scan records the goals-dir mtime. If it differs (or an
- * update left none) and the file names do too, the caller scans again. Editing
- * a goal file in place does not change the dir mtime, so each file's mtime and
- * size are recorded too and checked with one lstat per goal.
+ * update left none) and the file names do too, the caller scans again. Editing a goal file in place does
+ * not change the dir mtime, so a cold read may serve the last snapshot until
+ * the next extension write. That is the same staleness class as the in-memory
+ * pool cache; the persist path re-reads the goal file under the lock, so
+ * cross-process conflicts are still caught.
  *
  * Every write here is best-effort: a missing or stale snapshot only costs a
  * full scan on the next cold read.
@@ -25,8 +27,6 @@ interface PoolSnapshot {
 	version: 1;
 	dirMtimeMs: number;
 	goals: GoalRecord[];
-	/** "mtime:size" of each goal file as it was read or written, by file name. */
-	stamps?: Record<string, string>;
 }
 
 /** Before 2026-08-09 the snapshot lived inside the goals dir. */
@@ -55,13 +55,14 @@ async function readFileOrEmptyAsync(filePath: string): Promise<string> {
 	try { return await fs.promises.readFile(filePath, "utf8"); } catch { return ""; }
 }
 
-/** The current snapshot. */
-export function readPoolSnapshotSync(ctx: GoalFileContext): PoolSnapshot | null {
-	return parseSnapshot(readFileOrEmpty(goalPoolSnapshotPath(ctx)));
+/** The current snapshot, falling back to the legacy in-dir file until the next write replaces it. */
+export function readPoolSnapshotSync(ctx: GoalFileContext, root: string): PoolSnapshot | null {
+	return parseSnapshot(readFileOrEmpty(goalPoolSnapshotPath(ctx))) ?? parseSnapshot(readFileOrEmpty(legacyPath(root)));
 }
 
-export async function readPoolSnapshotAsync(ctx: GoalFileContext): Promise<PoolSnapshot | null> {
-	return parseSnapshot(await readFileOrEmptyAsync(goalPoolSnapshotPath(ctx)));
+export async function readPoolSnapshotAsync(ctx: GoalFileContext, root: string): Promise<PoolSnapshot | null> {
+	return parseSnapshot(await readFileOrEmptyAsync(goalPoolSnapshotPath(ctx)))
+		?? parseSnapshot(await readFileOrEmptyAsync(legacyPath(root)));
 }
 
 /** Open goals of a snapshot, keyed by id (complete goals are not in the pool). */
@@ -72,40 +73,6 @@ export function poolFromSnapshot(snapshot: PoolSnapshot): Map<string, GoalRecord
 		pool.set(goal.id, goal);
 	}
 	return pool;
-}
-
-const goalFileName = (goal: GoalRecord): string => path.posix.basename(normalizeRelPath(goal.activePath ?? ""));
-
-function stampOf(stat: fs.Stats): string {
-	return `${stat.mtimeMs}:${stat.size}`;
-}
-
-function stampGoals(root: string, goals: GoalRecord[]): Record<string, string> {
-	const stamps: Record<string, string> = {};
-	for (const goal of goals) {
-		const name = goalFileName(goal);
-		try { stamps[name] = stampOf(fs.lstatSync(path.join(root, name))); } catch { /* no stamp: scan next time */ }
-	}
-	return stamps;
-}
-
-/**
- * False when a goal file was edited or replaced since the snapshot: by hand, by
- * `git pull` or a copy. Editing in place leaves the folder's own mtime alone.
- */
-export function snapshotFilesUnchangedSync(root: string, snapshot: PoolSnapshot): boolean {
-	return snapshot.goals.every(goal => {
-		const name = goalFileName(goal);
-		try { return snapshot.stamps?.[name] === stampOf(fs.lstatSync(path.join(root, name))); } catch { return false; }
-	});
-}
-
-export async function snapshotFilesUnchangedAsync(root: string, snapshot: PoolSnapshot): Promise<boolean> {
-	const same = await Promise.all(snapshot.goals.map(async goal => {
-		const name = goalFileName(goal);
-		try { return snapshot.stamps?.[name] === stampOf(await fs.promises.lstat(path.join(root, name))); } catch { return false; }
-	}));
-	return same.every(Boolean);
 }
 
 /** True when the snapshot's goal file names equal the active_goal files in `names`. */
@@ -165,7 +132,7 @@ function writeSnapshotSync(ctx: GoalFileContext, root: string, snapshot: PoolSna
 
 export function writePoolSnapshotSync(ctx: GoalFileContext, root: string, goals: GoalRecord[]): void {
 	try {
-		writeSnapshotSync(ctx, root, { version: 1, dirMtimeMs: fs.lstatSync(root).mtimeMs, goals, stamps: stampGoals(root, goals) });
+		writeSnapshotSync(ctx, root, { version: 1, dirMtimeMs: fs.lstatSync(root).mtimeMs, goals });
 	} catch {
 		// best-effort
 	}
@@ -175,7 +142,7 @@ export async function writePoolSnapshotAsync(ctx: GoalFileContext, root: string,
 	try {
 		const rootStat = await fs.promises.lstat(root);
 		prepareSnapshotDirectory(ctx);
-		await writeFileAtomic(goalPoolSnapshotPath(ctx), JSON.stringify({ version: 1, dirMtimeMs: rootStat.mtimeMs, goals, stamps: stampGoals(root, goals) } satisfies PoolSnapshot));
+		await writeFileAtomic(goalPoolSnapshotPath(ctx), JSON.stringify({ version: 1, dirMtimeMs: rootStat.mtimeMs, goals } satisfies PoolSnapshot));
 		removeLegacySnapshot(root);
 	} catch {
 		// best-effort
@@ -184,12 +151,9 @@ export async function writePoolSnapshotAsync(ctx: GoalFileContext, root: string,
 
 /** Merge a delta (a written goal or a removal) into the persisted snapshot. */
 export function updatePoolSnapshotSync(ctx: GoalFileContext, root: string, mutate: (goals: GoalRecord[]) => GoalRecord[]): void {
-	const snapshot = readPoolSnapshotSync(ctx);
+	const snapshot = readPoolSnapshotSync(ctx, root);
 	if (!snapshot) return; // no snapshot yet: the next cold read scans and writes one
-	const before = new Set(snapshot.goals);
 	snapshot.goals = mutate(snapshot.goals);
-	// Stamp only what was just written: restamping the rest would hide an edit made to them outside pi.
-	snapshot.stamps = { ...snapshot.stamps, ...stampGoals(root, snapshot.goals.filter(goal => !before.has(goal))) };
 	// A file may have arrived from outside: have the next cold read check the names.
 	snapshot.dirMtimeMs = -1;
 	try {

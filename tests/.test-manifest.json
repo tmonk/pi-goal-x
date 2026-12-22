@@ -35,6 +35,7 @@
     "./tests/goal-dashboard-look.test.ts",
     "./tests/goal-dashboard-model.test.ts",
     "./tests/goal-deferred-archival.test.ts",
+    "./tests/goal-detail-roundtrip.test.ts",
     "./tests/goal-display.test.ts",
     "./tests/goal-draft-prompts.test.ts",
     "./tests/goal-drafting.test.ts",

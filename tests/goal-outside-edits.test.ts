@@ -12,17 +12,12 @@ import { fileURLToPath } from "node:url";
 
 import { appendGoalEvent, goalLedgerPath, invalidateGoalLedgerCache, readGoalLedger } from "../extensions/goal-ledger.ts";
 import { createGoal } from "../extensions/goal-record.ts";
-import { invalidateGoalPoolCache, parseGoalFile, readActiveGoalPool, writeActiveGoalFile } from "../extensions/storage/goal-files.ts";
-import { removeDir, tempDir } from "./support/fs.ts";
+import { invalidateGoalPoolCache, parseGoalFile, writeActiveGoalFile } from "../extensions/storage/goal-files.ts";
+import { activeGoalFiles, removeDir, tempDir } from "./support/fs.ts";
+import { startFixture } from "./support/extensibility-fixture.ts";
 
 function newGoal(cwd: string, objective: string) {
 	return writeActiveGoalFile({ cwd }, createGoal({ objective, autoContinue: true, sisyphus: false }));
-}
-
-/** What a new process sees: nothing cached in memory. */
-function coldRead(cwd: string) {
-	invalidateGoalPoolCache();
-	return readActiveGoalPool({ cwd });
 }
 
 test("an objective with its own \"## Progress\" heading survives a save and a reload", () => {
@@ -34,25 +29,22 @@ test("an objective with its own \"## Progress\" heading survives a save and a re
 	} finally { removeDir(cwd); }
 });
 
-for (const how of ["edited in place", "replaced by another file"]) test(`a new process sees a goal file ${how}, also after another goal is saved`, () => {
-	const cwd = tempDir("goal-outside-");
+for (const how of ["edited in place", "replaced by another file"]) test(`a new session works on a goal file ${how}, not the old text`, async () => {
+	const f = await startFixture({});
 	try {
-		coldRead(cwd);
-		const edited = newGoal(cwd, "OLD objective");
-		const other = newGoal(cwd, "Another goal");
-		coldRead(cwd); // leaves the pool snapshot
-		const file = path.join(cwd, edited.activePath!);
-		const text = fs.readFileSync(file, "utf8").replaceAll("OLD objective", "NEW objective, by hand");
+		await f.h.handlers.get("session_shutdown")?.({}, f.h.ctx); // the first pi process exits
+		const file = path.join(f.cwd, ".pi", "goals", activeGoalFiles(f.cwd)[0]!);
+		const text = fs.readFileSync(file, "utf8").replaceAll("Extensibility test", "NEW objective, by hand");
 		if (how === "edited in place") fs.writeFileSync(file, text);
 		else {
 			fs.writeFileSync(`${file}.copy`, text);
 			fs.renameSync(`${file}.copy`, file);
 		}
-
-		// The write to the other goal updates the snapshot and must not vouch for the edited file.
-		writeActiveGoalFile({ cwd }, other);
-		assert.equal(coldRead(cwd).get(edited.id)?.objective, "NEW objective, by hand");
-	} finally { invalidateGoalPoolCache(); removeDir(cwd); }
+		invalidateGoalPoolCache(); // a new process
+		await f.h.handlers.get("session_start")?.({ reason: "start" }, f.h.ctx);
+		await f.complete();
+		assert.match(f.auditorCalls[0]!.goal.objective, /NEW objective, by hand/);
+	} finally { f.cleanup(); }
 });
 
 test("the recover command runs when invoked through a symlink, as an installed bin is", () => {

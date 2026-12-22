@@ -62,8 +62,7 @@ test("an ordinary goal turn saves the goal file once", async () => {
 		const second = await countFsOps(turn);
 		const goalWrites = second.renames.filter(target => path.basename(target).startsWith("active_goal_"));
 		assert.equal(goalWrites.length, 1, `the goal file was written ${goalWrites.length} times in one turn`);
-		// 28: each goal-file write is followed by one stat for the pool snapshot, so later sessions notice outside edits.
-		assert.ok(second.total <= 28, `a goal turn used ${second.total} file operations (bound 28)`);
+		assert.ok(second.total <= 26, `a goal turn used ${second.total} file operations (bound 26)`);
 	} finally {
 		removeDir(cwd);
 	}

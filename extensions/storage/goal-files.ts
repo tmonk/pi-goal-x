@@ -26,8 +26,6 @@ import {
 	readPoolSnapshotAsync,
 	readPoolSnapshotSync,
 	snapshotMatchesDirAsync,
-	snapshotFilesUnchangedAsync,
-	snapshotFilesUnchangedSync,
 	snapshotMatchesDirSync,
 	updatePoolSnapshotSync,
 	writePoolSnapshotAsync,
@@ -296,8 +294,8 @@ function readPoolWithSnapshotSync(ctx: GoalFileContext, root: string): Map<strin
 		rootStat = null;
 	}
 	if (rootStat && !rootStat.isSymbolicLink()) {
-		const snapshot = readPoolSnapshotSync(ctx);
-		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || snapshotMatchesDirSync(root, snapshot)) && snapshotFilesUnchangedSync(root, snapshot)) {
+		const snapshot = readPoolSnapshotSync(ctx, root);
+		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || snapshotMatchesDirSync(root, snapshot))) {
 			return poolFromSnapshot(snapshot);
 		}
 	}
@@ -314,8 +312,8 @@ async function readPoolWithSnapshotAsync(ctx: GoalFileContext, root: string): Pr
 		rootStat = null;
 	}
 	if (rootStat && !rootStat.isSymbolicLink()) {
-		const snapshot = await readPoolSnapshotAsync(ctx);
-		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || await snapshotMatchesDirAsync(root, snapshot)) && await snapshotFilesUnchangedAsync(root, snapshot)) {
+		const snapshot = await readPoolSnapshotAsync(ctx, root);
+		if (snapshot && (snapshot.dirMtimeMs === rootStat.mtimeMs || await snapshotMatchesDirAsync(root, snapshot))) {
 			return poolFromSnapshot(snapshot);
 		}
 	}
@@ -354,6 +352,20 @@ export function refreshActiveGoalPool(ctx: GoalFileContext): Map<string, GoalRec
 	writePoolSnapshotSync(ctx, root, Array.from(pool.values()));
 	goalPoolCache.set(root, pool);
 	return new Map(pool);
+}
+
+/**
+ * The pool snapshot misses a goal file that was edited or replaced in place (by
+ * hand, git pull or a copy). Before a session works on a goal, read its own file
+ * again so the old text is not written back over the new one.
+ */
+export function rereadPooledGoal(ctx: GoalFileContext, pool: Map<string, GoalRecord>, id: string): void {
+	const relPath = pool.get(id)?.activePath;
+	if (!relPath || !isSafeActivePath(ctx, relPath)) return;
+	const disk = poolEntry(ctx, parseGoalFile(resolveGoalPath(ctx, GOALS_DIR, relPath)), relPath);
+	if (disk?.id !== id) return;
+	pool.set(id, disk);
+	goalPoolCache.get(goalStoragePath(ctx, GOALS_DIR))?.set(id, disk);
 }
 
 /**
