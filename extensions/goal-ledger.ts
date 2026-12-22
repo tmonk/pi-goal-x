@@ -187,14 +187,24 @@ function readWholeLedger(filePath: string): { events: GoalLedgerEvent[]; size: n
 	return { events: parseLedgerLines(content).events, size: Buffer.byteLength(content, "utf8") };
 }
 
+/** The whole event at the end of a broken line, if there is one. Events do not all start with the same key. */
+function startOfAppendedEvent(line: string): string | undefined {
+	for (let at = line.lastIndexOf('{"'); at > 0; at = line.lastIndexOf('{"', at - 1)) {
+		const rest = line.slice(at);
+		try { if (isValidLedgerEvent(JSON.parse(rest))) return rest; } catch { /* not the start of the event */ }
+	}
+	return undefined;
+}
+
 /** Parse a JSONL ledger body into sanitized events + a malformed-line count. */
 function parseLedgerLines(content: string): GoalLedgerReadResult {
 	const events: GoalLedgerEvent[] = [];
 	// Goal IDs repeat across most rows. A bounded per-read map avoids repeated sanitation.
 	const goalIds = new Map<string, string>();
 	let malformed = 0;
-	for (const line of content.split("\n")) {
-		const trimmed = line.trim();
+	const lines = content.split("\n");
+	for (let i = 0; i < lines.length; i++) {
+		const trimmed = lines[i]!.trim();
 		if (!trimmed) continue;
 		try {
 			const parsed = JSON.parse(trimmed) as unknown;
@@ -210,6 +220,9 @@ function parseLedgerLines(content: string): GoalLedgerReadResult {
 			}
 		} catch {
 			malformed++;
+			// A crash can leave half a line, and the next append lands on it. Read that event from its start.
+			const next = startOfAppendedEvent(trimmed);
+			if (next) lines[i--] = next;
 		}
 	}
 	return { events, malformed };

@@ -196,5 +196,6 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	// Raised again to 551,000 for the dashboard look settings (style, pill, bar, colours, markers): only their parser is read with
 	// the settings (it must run when the file is read); the code that draws with them loads with the widget.
 	// Raised to 552,000 so that shutdown can wait for hooks and sinks that are still sending.
-	assert.ok(bytes < 552_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 539 KiB)`);
+	// Raised to 557,000 for the fixes to outside goal edits, torn ledger lines, provider errors in audits and stops during them.
+	assert.ok(bytes < 557_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 544 KiB)`);
 });
