@@ -76,9 +76,9 @@ test("standard mode renders the compact dashboard from the shared model (§13.1)
 	assert.match(text, /▌ pi-goal-x · Add CSV export to reports/);
 	assert.match(text, /\[RUNNING\] +12m47s · 18\.2K +\(\+2 open\)/);
 	// The top-level task list is part of the compact dashboard now (step-11).
-	assert.match(text, /✓ t1 +Review reports page and data source/);
+	assert.match(text, /✓ t2 +Implement filtered CSV export/);
 	// The five-task list overflows the medium-status width (78 cols).
-	assert.match(text, /… \+1 more task/);
+	assert.match(text, /↑ 1 more task/);
 	assert.match(text, /3 of 5/);
 	assert.match(text, /▸ t3 +Add the download button ▸ 2\/3/);
 	assert.match(text, /Verify +Run npm test with zero failures/);
@@ -105,8 +105,8 @@ test("standard mode includes no effective settings noise by default", () => {
 
 test("standard mode shows the anchored task window — parity with the widget default (§9.6)", () => {
 	// 30 top-level tasks; t5 and t20 completed (t20 latest). The status
-	// width (78 cols, medium) budgets 4 task rows, so the anchored window is
-	// t17..t20 — the most recently completed task visible, earliest hidden,
+	// width (78 cols, medium) budgets 4 task rows, so the window is
+	// t20..t23 — around the current task t21, earliest hidden,
 	// exactly like the compact widget's default rendering.
 	const tasks: GoalTask[] = Array.from({ length: 30 }, (_, i) => ({
 		id: `t${i + 1}`,
@@ -120,9 +120,9 @@ test("standard mode shows the anchored task window — parity with the widget de
 		focused: true,
 		otherOpenGoals: 0,
 	});
-	assert.match(text, /↑ 16 more tasks/, "the anchored window hides the earliest tasks");
-	assert.match(text, /Task number 20/, "the latest completion is the last visible row");
-	assert.match(text, /… \+10 more tasks/, "pending tasks after the anchor stay reachable below");
+	assert.match(text, /↑ 19 more tasks/, "the anchored window hides the earliest tasks");
+	assert.match(text, /Task number 20/, "the previous task stays visible");
+	assert.match(text, /… \+7 more tasks/, "pending tasks after the anchor stay reachable below");
 	assert.doesNotMatch(text, /[✓▸·~] t1\s/, "the earliest task row is not rendered");
 	// Width-safe including the indicator rows.
 	for (const line of text.split("\n")) {

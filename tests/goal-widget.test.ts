@@ -283,7 +283,7 @@ test("renderGoalWidgetLines infers a pending subtask as current at any depth", (
 		},
 	}), theme, 100);
 	const body = lines.join("\n");
-	assert.match(body, /▌ ▸ t1a +Child/, "a subtask that is not in the list gets its own row");
+	assert.match(body, /▌ ▸ +t1a +Child/, "a current subtask shows under its parent");
 });
 
 test("renderGoalWidgetLines shows all complete when subtasks are done", () => {
@@ -603,7 +603,7 @@ test("one Kitty scroll key press advances one task despite repeat and release ev
 	h.fire("\x1b[1;6:1B");
 	h.fire("\x1b[1;6:2B");
 	h.fire("\x1b[1;6:3B");
-	assert.match(h.component.render(100).join("\n"), /↑ 16 more tasks/);
+	assert.match(h.component.render(100).join("\n"), /↑ 19 more tasks/);
 });
 
 test("escape collapses the expanded dashboard instead of pausing", () => {
@@ -756,7 +756,7 @@ function manyTasksGoal(): GoalWidgetRecord {
 	}));
 	tasks[4] = { ...tasks[4]!, status: "complete", completedAt: "2026-01-01T10:00:00.000Z" };
 	tasks[19] = { ...tasks[19]!, status: "complete", completedAt: "2026-01-01T11:00:00.000Z" };
-	return goal({ taskList: { tasks, blockCompletion: false, proposedAt: testProposedAt } });
+	return goal({ currentTaskId: "t21", taskList: { tasks, blockCompletion: false, proposedAt: testProposedAt } });
 }
 
 function scrollHarness(initialExpanded = false, g: GoalWidgetRecord = manyTasksGoal()) {
@@ -806,15 +806,15 @@ function scrollHarness(initialExpanded = false, g: GoalWidgetRecord = manyTasksG
 	};
 }
 
-test("compact default viewport is anchored to the most recently completed tasks", () => {
+test("compact default viewport keeps the current task in the middle", () => {
 	const lines = renderGoalWidgetLines(manyTasksGoal(), theme, 100);
 	const text = lines.join("\n");
-	assert.match(text, /↑ 15 more tasks/, "earliest tasks are hidden above the anchored window");
-	assert.match(text, /Task number 20/, "the latest completion is the last visible row");
-	assert.match(text, /Task number 16/, "the window is a middle slice around the anchor");
-	assert.equal(lines.filter((line) => /\bt1\s/.test(line)).length, 1, "the earliest task appears once, as the running task above the list");
-	assert.match(lines[4]!, /▌ ▸ t1 +Task number 1/, "the running task sits above the list when the window has moved on");
-	assert.match(text, /… \+10 more tasks/, "pending tasks after the anchor stay reachable below");
+	assert.match(text, /↑ 18 more tasks/, "earliest tasks are hidden above the anchored window");
+	assert.match(text, /Task number 21/, "the current task is visible");
+	assert.match(text, /Task number 19/, "the window is a middle slice around it");
+	assert.equal(lines.filter((line) => /\bt1\s/.test(line)).length, 0, "the earliest task is hidden");
+	assert.match(lines[4]!, /▌ ↑ 18 more/, "no separate current row above the list");
+	assert.match(text, /… \+7 more tasks/, "pending tasks after the anchor stay reachable below");
 });
 
 test("plain arrows are never consumed in compact mode; the editor keeps them", () => {
@@ -830,12 +830,12 @@ test("plain arrows are never consumed in compact mode; the editor keeps them", (
 test("Ctrl+Shift+↑/↓ scroll the compact list one row; Esc is untouched", () => {
 	const h = scrollHarness(false);
 	h.component.render(100);
-	assert.match(h.component.render(100).join("\n"), /↑ 15 more tasks/, "anchored window hides the earliest tasks");
+	assert.match(h.component.render(100).join("\n"), /↑ 18 more tasks/, "anchored window hides the earliest tasks");
 	h.fire(CS_UP);
 	assert.ok(h.consumed.includes("c:" + CS_UP), "Ctrl+Shift+↑ is consumed");
-	assert.match(h.component.render(100).join("\n"), /↑ 14 more tasks/, "up scrolls the compact window");
+	assert.match(h.component.render(100).join("\n"), /↑ 17 more tasks/, "up scrolls the compact window");
 	h.fire(CS_DOWN);
-	assert.match(h.component.render(100).join("\n"), /↑ 15 more tasks/, "down scrolls the compact window back");
+	assert.match(h.component.render(100).join("\n"), /↑ 18 more tasks/, "down scrolls the compact window back");
 	// plain arrows and Esc still reach the editor afterwards — nothing to disengage
 	h.fire(UP);
 	h.fire("\u001b");
@@ -887,11 +887,11 @@ test("Ctrl+Shift chords are not consumed when the compact list fits", () => {
 
 test("expanded mode scrolls the task tree with arrows, Home, End, and page keys", () => {
 	const h = scrollHarness(true);
-	h.component.render(100); // expanded rows 20 over 30 nodes; anchor t20 → offset 0
-	assert.doesNotMatch(h.component.render(100).join("\n"), /↑ \d+ more tasks/, "anchored window starts at the top");
-	assert.match(h.component.render(100).join("\n"), /Task number 20/, "the latest completion is the last visible row");
-	h.fire(DOWN);
-	assert.match(h.component.render(100).join("\n"), /↑ 1 more task/, "down moves the expanded window");
+	h.component.render(100); // expanded rows 20 over 30 nodes; current t21 → offset 10
+	assert.match(h.component.render(100).join("\n"), /↑ 10 more tasks/, "window starts around the current task");
+	assert.match(h.component.render(100).join("\n"), /▸ t21 /, "the current task is visible");
+	h.fire(UP);
+	assert.match(h.component.render(100).join("\n"), /↑ 9 more tasks/, "up moves the expanded window");
 	h.fire(HOME);
 	assert.doesNotMatch(h.component.render(100).join("\n"), /↑ \d+ more tasks/, "home jumps to the top");
 	h.fire(UP); // at top: clamped, still consumed
@@ -922,11 +922,11 @@ test("Ctrl+Shift+T toggles expansion; plain arrows scroll only while expanded", 
 test("scrolling before the first render keeps the requested viewport", () => {
 	const compact = scrollHarness(false);
 	assert.deepEqual(compact.fire(CS_DOWN), { consume: true });
-	assert.match(compact.component.render(100).join("\n"), /↑ 16 more tasks/);
+	assert.match(compact.component.render(100).join("\n"), /↑ 19 more tasks/);
 
 	const expanded = scrollHarness(true);
-	assert.deepEqual(expanded.fire(DOWN), { consume: true });
-	assert.match(expanded.component.render(100).join("\n"), /↑ 1 more task/);
+	assert.deepEqual(expanded.fire(UP), { consume: true });
+	assert.match(expanded.component.render(100).join("\n"), /↑ 9 more tasks/);
 });
 
 test("expanded short task lists keep plain arrows out of the editor", () => {
@@ -944,15 +944,15 @@ test("expanded short task lists keep plain arrows out of the editor", () => {
 
 test("compact scroll chords do not change the hidden list while expanded", () => {
 	const h = scrollHarness(false);
-	assert.match(h.component.render(100).join("\n"), /↑ 15 more tasks/);
+	assert.match(h.component.render(100).join("\n"), /↑ 18 more tasks/);
 	h.fire(CTRL_SHIFT_T);
 	assert.equal(h.expanded(), true);
 	assert.equal(h.fire(CS_HOME), undefined);
 	h.fire("\u001b");
-	assert.match(h.component.render(100).join("\n"), /↑ 15 more tasks/);
+	assert.match(h.component.render(100).join("\n"), /↑ 18 more tasks/);
 });
 
-test("a new completion re-anchors the viewport to the latest completed task", () => {
+test("a new completion re-anchors the viewport on the current task", () => {
 	let current = manyTasksGoal();
 	const { tui } = createMockTUI();
 	const component = new GoalWidgetComponent({
@@ -962,21 +962,21 @@ test("a new completion re-anchors the viewport to the latest completed task", ()
 		getOpenGoalCount: () => 1,
 		getSettings: () => ({}),
 	});
-	// anchored to t20 → compact window t16..t20
-	assert.match(component.render(100).join("\n"), /↑ 15 more tasks/);
+	// anchored on t21 → compact window t19..t23
+	assert.match(component.render(100).join("\n"), /↑ 18 more tasks/);
 	// scroll to the top with the compact chord
 	assert.equal(component.handleCompactScrollKey("home"), true, "compact list overflows → chord consumed");
 	assert.doesNotMatch(component.render(100).join("\n"), /↑ \d+ more tasks/);
 	assert.match(component.render(100).join("\n"), /[✓▸·~] t1\s/, "the earliest task row is visible after scrolling up");
 	// a short list: the chord is inert
 	assert.equal(component.handleCompactScrollKey("down"), true, "still overflows → consumed");
-	// a new completion (t9, later than t20) arrives → re-anchor to t9
+	// a new completion (t9, later than t20) arrives → re-anchor on the current task
 	const tasks = (current.taskList!.tasks as GoalTask[]).map((t) => ({ ...t }));
 	tasks[8] = { ...tasks[8]!, status: "complete", completedAt: "2026-01-01T12:00:00.000Z" };
 	current = { ...current, taskList: { tasks, blockCompletion: false, proposedAt: testProposedAt } };
 	const text = component.render(100).join("\n");
-	assert.match(text, /↑ 4 more tasks/, "re-anchored window shows the new completion (offset 4)");
-	assert.match(text, /Task number 9/, "the newest completion is visible at the bottom of the window");
+	assert.match(text, /↑ 18 more tasks/, "re-anchored window returns to the current task");
+	assert.match(text, /▸ t21 /);
 });
 
 // ── terminal-height bound (spec 2026-08-10-widget-height-bound-scrollback-fix) ──
@@ -1186,10 +1186,10 @@ test("applyStableHeightBound: latches at the first render and holds (fits or cap
 	const natural25 = Array.from({ length: 25 }, (_, i) => `n${i}`);
 	const natural30 = Array.from({ length: 30 }, (_, i) => `n${i}`);
 
-	// first render above the cap: latches at the cap, head slice
+	// first render above the cap: latches at the cap, keeping the last line
 	const out = applyStableHeightBound(natural25, 24, state, "regime");
 	assert.equal(out.length, cap);
-	assert.deepEqual(out, natural25.slice(0, cap));
+	assert.deepEqual(out, [...natural25.slice(0, cap - 1), natural25.at(-1)]);
 	assert.equal(state.stickyCap, cap);
 
 	// still above: constant
@@ -1210,10 +1210,10 @@ test("applyStableHeightBound: fits case latches at the first-render natural and 
 	assert.deepEqual(applyStableHeightBound(natural13, 30, state, "regime"), natural13);
 	assert.equal(state.stickyCap, 13, "fits case latches at the natural height");
 
-	// growth past the committed height: head slice, height never changes
+	// growth past the committed height: cut above the footer, height never changes
 	const grown = applyStableHeightBound(natural16, 30, state, "regime");
-	assert.equal(grown.length, 13, "growth is head-sliced to the committed height");
-	assert.deepEqual(grown, natural16.slice(0, 13));
+	assert.equal(grown.length, 13, "growth is cut to the committed height");
+	assert.deepEqual(grown, [...natural16.slice(0, 12), natural16.at(-1)]);
 
 	// shrink: blank padding, height never changes
 	const shrunk = applyStableHeightBound(natural10, 30, state, "regime");

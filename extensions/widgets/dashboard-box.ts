@@ -168,7 +168,8 @@ export class Box {
 
 	/** One shaded row: edge, a space, the content cut and padded to the inner width, a space. */
 	row(content: string, kind: PanelShade = "panel"): string {
-		const text = fit(content, this.inner);
+		// Truncation closes colours with a full reset, which would also drop the row's shading.
+		const text = fit(content, this.inner).replaceAll("\x1b[0m", "\x1b[22;23;24;27;39m");
 		const pad = " ".repeat(Math.max(0, this.inner - visibleWidth(text)));
 		if (this.style === "box") {
 			const side = this.edgeColor("│");

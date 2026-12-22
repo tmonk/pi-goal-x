@@ -247,16 +247,16 @@ test("compact: top-level task list is shown by default with '+N more' overflow",
 	assert.ok(model);
 	// Medium (80): four rows + overflow for the fifth.
 	const medium = renderCompactDashboard(model, theme, 80).join("\n");
-	assert.match(medium, /▌ ✓ t1 +Review reports page and data source/);
-	assert.match(medium, /… \+1 more task/);
+	assert.match(medium, /▌ ✓ t2 +Implement filtered CSV export/);
+	assert.match(medium, /↑ 1 more task/);
 	// Wide (100): all five top-level rows fit, no overflow.
 	const wide = renderCompactDashboard(model, theme, 100).join("\n");
 	assert.match(wide, /~ t5 +Add and run tests/);
 	assert.doesNotMatch(wide, /\+[0-9]+ more task/);
-	// Minimal (40): only the first two rows fit, the rest overflow.
+	// Minimal (40): two rows from the current task, the rest overflow.
 	const minimal = renderCompactDashboard(model, theme, 40).join("\n");
-	assert.match(minimal, /\+3 more tasks/);
-	assert.match(minimal, /✓ t1 /);
+	assert.match(minimal, /↑ 2 more tasks/);
+	assert.match(minimal, /▸ t3 /);
 	// No tasks → no task section at all.
 	const emptyModel = modelFor(record());
 	assert.ok(emptyModel);
@@ -320,19 +320,19 @@ test("compact: the auditor indicator is a bottom-right border dot, green on / gr
 	}
 });
 
-test("compact: the default viewport anchors to the most recently completed tasks (§9.6)", () => {
+test("compact: the default viewport keeps the current task in the middle (§9.6)", () => {
 	const model = modelFor(withTasks(manyTaskTree(), { currentTaskId: "t21" }));
 	assert.ok(model);
-	// Wide (100): 5 rows; anchor t20 → window t16..t20, indicator on both sides.
+	// Wide (100): 5 rows around t21 → window t19..t23, indicator on both sides.
 	const wide = renderCompactDashboard(model, theme, 100).join("\n");
-	assert.match(wide, /↑ 15 more tasks/);
+	assert.match(wide, /↑ 18 more tasks/);
 	assert.match(wide, /Task number 20/);
 	assert.doesNotMatch(wide, /[✓▸·~] t1\s/, "the earliest task row is hidden");
-	assert.match(wide, /… \+10 more tasks/);
-	// Minimal (40): 2 rows; the anchor stays the last visible row.
+	assert.match(wide, /… \+7 more tasks/);
+	// Minimal (40): 2 rows from the current task.
 	const minimal = renderCompactDashboard(model, theme, 40).join("\n");
-	assert.match(minimal, /↑ 18 more tasks/);
-	assert.match(minimal, /Task number 20/);
+	assert.match(minimal, /↑ 20 more tasks/);
+	assert.match(minimal, /Task number 21/);
 });
 
 test("compact: an explicit scrollOffset windows the list and clamps at both ends", () => {
@@ -474,8 +474,8 @@ test("expanded: current nested subtask shows its depth in the tree", () => {
 	const model = modelFor(withTasks(fiveTaskTree(), { currentTaskId: "t3.3" }));
 	assert.ok(model);
 	const text = renderExpandedDashboard(model, theme, 100).join("\n");
-	assert.match(text, /▸ t3\.3 +Add error handling/);
-	assert.match(text, /▌ Current task/);
+	assert.match(text, /▸ +t3\.3 +Add error handling/);
+	assert.doesNotMatch(text, /▌ Current task/, "no second block when it adds nothing");
 });
 
 test("expanded: no task sections when tasks are disabled (§9.5)", () => {

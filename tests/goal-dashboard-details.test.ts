@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { buildGoalHistoryBlock, goalDetails, renderGoalResult } from "../extensions/goal-format.ts";
 import { countOrderedSteps, sisyphusStepProgress } from "../extensions/goal-policy.ts";
 import { renderGoalWidgetLines } from "../extensions/widgets/goal-widget.ts";
+import { wrapTaskLine } from "../extensions/goal-task-confirmation.ts";
+import { deriveGoalDashboardModel } from "../extensions/widgets/goal-dashboard-model.ts";
+import { fitExpandedDashboard, renderExpandedDashboard } from "../extensions/widgets/goal-dashboard-renderer.ts";
 import { createMockTheme } from "./support/tui-test-utils.ts";
 import { createGoal } from "../extensions/goal-record.ts";
 import type { Theme } from "@earendil-works/pi-coding-agent";
@@ -120,5 +123,55 @@ describe("tool result details", () => {
 		assert.equal(details.goal?.status, goal.status);
 		const text = renderGoalResult({ content: [{ type: "text", text: "Goal updated." }], details }, undefined, theme).render(200).join("\n").trim();
 		assert.match(text, /^Goal running - Big goal$/);
+	});
+});
+
+describe("easier task panel", () => {
+	const at = "2026-01-01T00:00:00.000Z";
+	const goal = (overrides: Record<string, unknown> = {}) => ({
+		...createGoal({ objective: "Ship it", autoContinue: true, sisyphus: false }),
+		...overrides,
+	}) as ReturnType<typeof createGoal>;
+	const tasks = (count: number) => ({
+		tasks: Array.from({ length: count }, (_, i) => ({ id: `t${i + 1}`, title: `Task ${i + 1}`, status: "pending" as const })),
+		blockCompletion: false,
+		proposedAt: at,
+	});
+
+	it("says why a goal is blocked and how to continue, in both views", () => {
+		const blocked = goal({ status: "blocked", autoContinue: false, pauseReason: "The package name is taken, ".repeat(4) });
+		for (const expanded of [false, true]) {
+			const text = renderGoalWidgetLines(blocked, createMockTheme(), 60, { expanded }).join("\n");
+			assert.match(text, /The package name is taken/);
+			assert.match(text, /\/goal-resume to continue\./);
+			assert.doesNotMatch(text, /taken, …/, "the reason wraps rather than being cut after one line");
+		}
+	});
+
+	it("shrinks the expanded view so a short terminal keeps the current task and the footer", () => {
+		const model = deriveGoalDashboardModel(goal({ currentTaskId: "t30", taskList: tasks(40) }), { focused: true, otherOpenGoals: 0 })!;
+		const theme = createMockTheme();
+		const fitted = fitExpandedDashboard(model, theme, 100, {}, 24);
+		const lines = renderExpandedDashboard(model, theme, 100, fitted);
+		assert.ok(lines.length <= 24, `${lines.length} lines`);
+		assert.match(lines.join("\n"), /▸ t30 /);
+		assert.match(lines.join("\n"), /↑↓: scroll · .*collapse/);
+	});
+
+	it("keeps the row shading after a title is cut", () => {
+		const theme = { fg: (_c: string, v: string) => v, bold: (v: string) => v, bg: (_c: string, v: string) => `\x1b[48;5;1m${v}\x1b[49m` } as unknown as Theme;
+		const long = goal({ taskList: { tasks: [{ id: "t1", title: "x".repeat(200), status: "pending" }], blockCompletion: false, proposedAt: at } });
+		const row = renderGoalWidgetLines(long, theme, 60).find((line) => line.includes("…"))!;
+		assert.ok(!row.includes("\x1b[0m"), JSON.stringify(row));
+	});
+});
+
+describe("readable task proposals", () => {
+	it("lines continuations up under the title and puts the contract on its own row", () => {
+		const { lead, rows } = wrapTaskLine("  [ ] t1.1: " + "word ".repeat(20) + "contract: the tests pass", 40);
+		assert.equal(lead, "  [ ] ");
+		assert.ok(rows.length > 2);
+		assert.ok(rows.every((row) => row.indent === "      " && row.text.length <= 34));
+		assert.deepEqual(rows.filter((row) => row.contract).map((row) => row.text), ["contract: the tests pass"]);
 	});
 });

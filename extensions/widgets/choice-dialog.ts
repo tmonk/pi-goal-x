@@ -7,7 +7,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { goalDialogControls } from "../goal-dialog-controls.ts";
-import { truncateToWidth } from "./text-cache.ts";
+import { truncateToWidth, wrapTextWithAnsi } from "./text-cache.ts";
 import { t } from "../i18n/index.ts";
 
 interface ChoiceOption<T> {
@@ -18,7 +18,7 @@ interface ChoiceOption<T> {
 
 interface ChoiceDialog<T> {
 	/** Content above the options. Each group is separated by a rule. */
-	sections(theme: Theme, innerWidth: number): string[][];
+	sections(theme: Theme, innerWidth: number, terminalRows?: number): string[][];
 	options: readonly ChoiceOption<T>[];
 	initialIndex: number;
 	/** Theme color of the selected label. */
@@ -27,6 +27,8 @@ interface ChoiceDialog<T> {
 	/** Footer text after "<cancel key> = ". */
 	cancelHint: string;
 	maxHeight: `${number}%`;
+	/** Widest the box gets, in columns. Defaults to 64. */
+	maxWidth?: number;
 }
 
 /** Resolves undefined when the host cannot show a custom component. */
@@ -56,22 +58,22 @@ export async function showChoiceDialog<T>(ctx: ExtensionContext, dialog: ChoiceD
 				},
 				invalidate() {},
 				render(width: number): string[] {
-					const innerWidth = Math.max(4, Math.min(width, 64) - 2);
+					const innerWidth = Math.max(4, Math.min(width, dialog.maxWidth ?? 64) - 2);
 					const line = (content: string) => borderedLine(accent, innerWidth, content);
 					const rule = (left: string, right: string) => accent(left + "─".repeat(innerWidth) + right);
 					const pad = "  ";
 					const lines = [rule("┌", "┐")];
-					for (const section of dialog.sections(theme, innerWidth)) {
+					for (const section of dialog.sections(theme, innerWidth, (tui as { terminal?: { rows?: number } }).terminal?.rows)) {
 						lines.push(...section.map(line), rule("├", "┤"));
 					}
 					dialog.options.forEach((option, i) => {
 						const selected = i === selectedIndex;
 						const label = selected ? theme.fg(dialog.highlight, option.label) : option.label;
 						lines.push(line(pad + (selected ? "▸ " : "  ") + truncateToWidth(label, innerWidth - 6, "…")));
-						if (selected) lines.push(line(pad + "    " + truncateToWidth(dim(option.description), innerWidth - 10, "…")));
+						if (selected) lines.push(...wrapTextWithAnsi(option.description, Math.max(8, innerWidth - 8)).map((part) => line(pad + "    " + dim(part))));
 					});
 					const footer = dim(t("{confirm} to select  ·  {nav} to navigate  ·  {cancel} = {cancelHint}", { confirm: controls.hint("confirm"), nav: controls.navigationHint(), cancel: controls.hint("cancel"), cancelHint: dialog.cancelHint }));
-					lines.push(rule("├", "┤"), line(pad + truncateToWidth(footer, innerWidth - 2, "…")), rule("└", "┘"));
+					lines.push(rule("├", "┤"), ...wrapTextWithAnsi(footer, Math.max(8, innerWidth - 4)).map((part) => line(pad + part)), rule("└", "┘"));
 					// A terminal narrower than the box would otherwise get lines wider than itself.
 					return lines.map((row) => (visibleWidth(row) > width ? truncateToWidth(row, Math.max(1, width), "") : row));
 				},

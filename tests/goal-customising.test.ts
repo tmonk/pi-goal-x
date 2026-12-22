@@ -85,7 +85,7 @@ describe("dashboard settings", () => {
 
 	it("maxTaskRows limits the list and 0 keeps only the counts", () => {
 		const two = renderCompactDashboard(model(), theme, 100, { dashboard: { maxTaskRows: 2 } }).join("\n");
-		assert.equal((two.match(/^▌ [✓▸·~] /gm) ?? []).length, 3, "two list rows plus the current task, which is outside the window");
+		assert.equal((two.match(/^▌ [✓▸·~] /gm) ?? []).length, 2, "two list rows, one of them the current task");
 		const none = renderCompactDashboard(model(), theme, 100, { dashboard: { maxTaskRows: 0 } }).join("\n");
 		assert.match(none, /2 of 5/);
 		assert.equal((none.match(/^▌ [✓▸·~] /gm) ?? []).length, 1, "only the current task stays");

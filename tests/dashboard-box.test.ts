@@ -79,17 +79,17 @@ test("scrollBy clamps at both ends and pages by one viewport", () => {
 	assert.equal(scrollBy("home", 5, 10, 4), 0);
 });
 
-test("TaskScroll anchors to the latest completion and keeps manual scrolling until the next one", () => {
+test("TaskScroll anchors on the current task and keeps manual scrolling until it moves on", () => {
 	const scroll = new TaskScroll();
 	const model = deriveGoalDashboardModel(goalWithTasks(12, 8), { focused: true, otherOpenGoals: 0 });
 	scroll.reanchor(model, 100);
-	assert.equal(scroll.compactOffset, 3, "compact window of 5 ends on the 8th task");
+	assert.equal(scroll.compactOffset, 6, "compact window of 5 centres the 9th, current, task");
 	assert.equal(scroll.scrollCompact("up", model, 100), true);
-	assert.equal(scroll.compactOffset, 2);
+	assert.equal(scroll.compactOffset, 5);
 	scroll.reanchor(model, 100);
-	assert.equal(scroll.compactOffset, 2, "same completion: manual position survives");
+	assert.equal(scroll.compactOffset, 5, "same task: manual position survives");
 	scroll.reanchor(deriveGoalDashboardModel(goalWithTasks(12, 9), { focused: true, otherOpenGoals: 0 }), 100);
-	assert.equal(scroll.compactOffset, 4, "a new completion re-anchors");
+	assert.equal(scroll.compactOffset, 7, "a new current task re-anchors");
 });
 
 test("TaskScroll ignores the compact keys for a short list and reports a held expanded tree", () => {

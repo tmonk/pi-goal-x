@@ -1,5 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { wrapTaskLine } from "../goal-task-confirmation.ts";
 
 /** Where the context renderer sends its lines; the dialog renderer supplies one that wraps and truncates for its width. */
 interface ContextOutput {
@@ -14,6 +15,15 @@ interface ContextOutput {
 
 /** Render a question's context block with per-line styling. No truncation. */
 export function renderContextLines(context: string, out: ContextOutput, theme: Theme, safeWidth: number): void {
+	// A task row: coloured checkbox, continuations under the title, contract dimmed on its own row.
+	const task = (frame: string, line: string) => {
+		const { lead, rows } = wrapTaskLine(line, safeWidth - visibleWidth(frame));
+		const color = lead.includes("[x]") ? "success" : "warning";
+		rows.forEach((row, i) => {
+			const start = i === 0 ? lead.replace(/\[.\]/, (box) => theme.fg(color, box)) : row.indent;
+			out.line(frame + start + theme.fg(row.contract ? "dim" : "muted", row.text));
+		});
+	};
 	const rawLines = context.split("\n");
 	for (const rawLine of rawLines) {
 		const trimmed = rawLine.trim();
@@ -35,7 +45,7 @@ export function renderContextLines(context: string, out: ContextOutput, theme: T
 			const sectionName = sectionMatch[1];
 			const namePart = ` ${sectionName} `;
 			const left = "┌─";
-			const right = "─┐";
+			const right = "──";
 			const fill = Math.max(0, safeWidth - 2 - visibleWidth(left + namePart + right));
 			out.line(theme.fg("accent", left + namePart + "─".repeat(fill) + right));
 			continue;
@@ -48,15 +58,8 @@ export function renderContextLines(context: string, out: ContextOutput, theme: T
 			// "[x] t1: ..." being misinterpreted as a key-value pair.
 			const pipeTaskMatch = afterPipe.match(/^(\[.\])(\s+)(.+)$/);
 			if (pipeTaskMatch) {
-				const bracket = pipeTaskMatch[1]!;
-				const sep = pipeTaskMatch[2]!;
-				const rest = pipeTaskMatch[3]!;
 				// Preserve inner whitespace between │ and the task marker (e.g. "   " in "│   [x]...")
-				const pipeContent = trimmed.slice(1);
-				const innerWs = pipeContent.slice(0, pipeContent.length - pipeContent.trimStart().length);
-				const linePrefix = "│" + innerWs;
-				const color = bracket === "[x]" ? "success" : "warning";
-				out.wrappedPipe(linePrefix + theme.fg(color, bracket) + sep + theme.fg("muted", rest));
+				task("│", trimmed.slice(1));
 				continue;
 			}
 			// 3b. Key-value content (e.g. "│   Mode: Normal goal", "│   Auto-continue: yes")
@@ -93,12 +96,7 @@ export function renderContextLines(context: string, out: ContextOutput, theme: T
 		// 6. Task checkbox item — "[ ] ...", "[x] ...", or "[~] ..." (with optional indent)
 		const checkMatch = trimmed.match(/^(\[.\])(\s+)(.+)$/);
 		if (checkMatch) {
-			const bracket = checkMatch[1]!;
-			const sep = checkMatch[2]!;
-			const rest = checkMatch[3]!;
-			const indent = rawLine.slice(0, rawLine.length - trimmed.length);
-			const color = bracket === "[x]" ? "success" : "warning";
-			out.wrapped(indent + theme.fg(color, bracket) + sep + theme.fg("muted", rest));
+			task("", rawLine.trimEnd());
 			continue;
 		}
 
