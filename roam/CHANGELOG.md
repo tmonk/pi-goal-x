@@ -19,3 +19,5 @@ Typed `/goal` commands work in the chat. Fixed: "Continue the draft" started a n
 Shell hooks, sinks and your own module hear goal events. A module's decision hooks (such as `beforeComplete`) work.
 
 Goal settings in the Goal view, saved for this project or for all your projects.
+
+The blocker Oracle works. As in pi, tool calls are refused during a draft and after a goal stops, and the agent gets the auditor's rejection, stall notes and what compaction dropped. Fixed: a task could not be marked done in the run that added the task list, and other tools' work was not counted. An auditor or Oracle provider can be named as in pi.

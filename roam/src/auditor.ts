@@ -3,6 +3,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { configure, type AssistantMessage, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { roamModel } from "./models.ts";
 // @ts-ignore built by scripts/build-roam.mjs from core.ts, which gives it its types.
 import * as built from "../dist/core.js";
 
@@ -27,7 +28,7 @@ export async function runAudit(args: Args): Promise<{ approved: boolean; disappr
 		await configure(tx, child.id, {
 			instructions: AUDITOR_SYSTEM_PROMPT,
 			tools,
-			...(provider && model ? { model: { provider, modelId: model } } : {}),
+			...(provider && model ? { model: roamModel(api, provider, model) } : {}),
 			...(thinkingLevel ? { thinkingLevel: thinkingLevel as never } : {}),
 			...(auditorMaxToolCalls ? { maxTurns: auditorMaxToolCalls } : {}),
 		});

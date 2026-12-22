@@ -237,3 +237,18 @@ it("lets your module hold back completion", { skip: !!process.env.PI_GOAL_X_TEST
 		await rm(out, { recursive: true, force: true });
 	}
 });
+
+it("asks the Oracle before a goal is blocked", async () => {
+	script(call("create_goal", { objective: "Open the door." }), say("Created."), say("Tried."));
+	await ask("Make this a goal: open the door.");
+	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
+	await writeFile(join(location!.folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ oracle: { enabled: true, provider: "faux", model: "faux-1" } }));
+	const advice = { diagnosis: "The key is under the mat.", alternatives: [{ title: "Lift the mat", rationale: "Keys hide there.", steps: ["Lift it."], expectedEvidence: ["A key."] }], recommendedIndex: 0, unresolvedQuestions: [], disposition: "actionable" };
+	script(call("update_goal", { status: "blocked", reason: "No key." }), say(JSON.stringify(advice)), say("Trying the mat."), say("Done for now."), say("Spare."), say("Spare."), say("Spare."));
+	await ask("Is it blocked?");
+	// The Oracle is a conversation of its own: it sees the blocker, not this chat.
+	assert.match(requests[1]!, /No key/);
+	assert.doesNotMatch(requests[1]!, /Is it blocked/);
+	assert.match(requests[2]!, /Lift the mat/);
+	assert.doesNotMatch(await goalFile(), /"status": "blocked"/);
+});
