@@ -35,7 +35,9 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { GoalRemote } from "../../src/contract.ts";
 
+type Snapshot = { goal?: { status: { code: string } } } | null;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 let t: TestServer;
 let folder: FolderPath;
@@ -131,4 +133,23 @@ it("keeps the tasks when the person says so, also across a server restart", { ti
 	await until_(async () => asOwner(async (ctx) => (await (await ctx.get(RequestInbox, {})).count({}, ctx)) === 0));
 	await new Promise((next) => setTimeout(next, 2000));
 	assert.doesNotMatch(await goalFile(), /A haiku about sun/);
+});
+
+it("shows the goal to the page and runs its controls without the model", { timeout: 60_000 }, async () => {
+	const session = await sessionWith([callAnswer("create_goal", { objective: "Write one haiku." }), "Created.", "Later.", "Resumed.", "Spare."]);
+	await send(session, "Make this a goal.");
+	const shown = (status: string) =>
+		asOwner(async (ctx) => {
+			const goal = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+			await until(goal.snapshot, (now) => (now as Snapshot)?.goal?.status.code === status, within(`the ${status} goal`, ctx));
+		});
+	const press = (name: string, params?: unknown) =>
+		asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name, params }, ctx));
+	await shown("running");
+	assert.deepEqual(await press("pause"), { notices: ["Goal paused."] });
+	await shown("paused");
+	assert.match(await goalFile(), /"status": "paused"/);
+	await press("resume");
+	// Resuming starts a run of its own.
+	await until_(async () => /"status": "active"/.test(await goalFile()));
 });

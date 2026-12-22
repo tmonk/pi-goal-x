@@ -1,5 +1,5 @@
 // What the Roam plugin's facets share. Data only.
-import { arr, obj, opt, participant, str } from "@earendil-works/pi-roam/v1";
+import { arr, method, obj, opt, participant, Session, SessionId, str, unknown } from "@earendil-works/pi-roam/v1";
 import { goalPlugin } from "./plugin.ts";
 
 /**
@@ -17,7 +17,28 @@ export const DIALOGS = Array.from({ length: 12 }, (_, index) =>
 		notice: false,
 		answeredBy: { atLeast: participant },
 		title: "Goal",
-		describe: ({ question }) => question,
+		// The card's heading; the form shows the rest.
+		describe: ({ question }) => question.split("\n")[0]!,
 		waiting: "Waiting for an answer",
 	}),
 );
+
+/**
+ * A session's goal, served by its worker to the page: `snapshot` is pi's goal dashboard model (`GoalRpcSnapshot`), and
+ * `action` runs one of its controls, without a model request.
+ */
+export const GoalRemote = goalPlugin.remote("goal", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { snapshot: unknown() },
+	methods: {
+		/** A goal-rpc action (`pause`, `resume`, `auditor.on`, `command`...), answered with what it said. */
+		action: method(obj({ name: str(), params: opt(unknown()) }), unknown()),
+	},
+	ticks: { read: { gives: ["snapshot"] }, send: { gives: ["action"] } },
+});
+
+/** What `action` answers: what went wrong, if anything, and what the command said. */
+export type ActionAnswer = { readonly error?: string; readonly notices: string[] };

@@ -162,7 +162,7 @@ const fail = (code: GoalRpcErrorCode, message: string): ActionResult => ({ ok: f
  * rules apply here too. Nothing here opens a dialog; controls that need one
  * (drafting, tweaking, clearing, settings) are not available.
  */
-async function runAction(core: GoalCore, ctx: ExtensionContext, name: unknown, params: Record<string, unknown>): Promise<ActionResult> {
+export async function runAction(core: GoalCore, ctx: ExtensionContext, name: unknown, params: Record<string, unknown>): Promise<ActionResult> {
 	if (typeof name !== "string" || !(GOAL_RPC_ACTIONS as readonly string[]).includes(name)) return fail("unknown_action", `Unknown goal action: ${String(name)}`);
 	const action = name as GoalRpcAction;
 	const goal = core.state.goal;

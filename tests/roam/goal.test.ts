@@ -55,7 +55,7 @@ it("creates a goal, shows it to the model, continues while it works, and pauses 
 	assert.match(await goalFile(), /Write a haiku about rain/);
 	assert.match(requests[1]!, /PI GOAL ACTIVE/);
 	// The run used a tool, so it goes on once; an answer alone ends it.
-	assert.match(requests[2]!, /pi_goal_continuation/);
+	assert.match(requests[2]!, /Continue the goal\./);
 	assert.equal(requests.length, 3);
 
 	script(call("update_goal", { status: "paused", reason: "Need a key." }), say("Paused."));
