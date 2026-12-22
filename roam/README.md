@@ -22,9 +22,10 @@ What works today:
 - Task lists (`set_goal_tasks`, `update_goal_task`). A new task list is shown on a card and applied once you confirm it. The card can wait, also across a server restart.
 - The agent keeps working until the goal stops, on the same rules as pi: the idle-turn pause, run allowance, token budget, time limit and quiet hours. Stop pauses the goal.
 - Waits (with `strictExecutionContract`). The wait is a stored sleep, so it outlasts a server restart.
-- A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off.
+- A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off. The Goal view is also in the "+" menu of the side tabs.
+- Drafting: **Draft it together**, **Draft in steps** (Sisyphus) and **Draft the change** work like `/goal`, `/sisyphus` and `/goal-tweak`. The agent asks what it needs on cards and creates the goal once you confirm.
 
-Not there yet: typed `/goal` commands, drafting, hooks, sinks and the settings screen.
+Not there yet: typed `/goal` commands, hooks, sinks and the settings screen.
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
 

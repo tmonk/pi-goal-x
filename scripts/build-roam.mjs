@@ -5,10 +5,13 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 /** pi's packages, and the files that draw in the terminal or load a module of the user's by path. */
-const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render|goal-user-module)[^/]*(\.ts)?$/;
+const LEFT_OUT = /^@earendil-works\/|(\/widgets\/|questionnaire\/(context|keys|render|state)|questionnaire|dialog|settings-menu|terminal-input|key-match|goal-render|goal-user-module)[^/]*(\.ts)?$/;
 
-/** Dashboard files that only work things out, which the Roam panel shares. */
-const KEPT = /\/(goal-dashboard-model|dashboard-format)\.ts$/;
+/**
+ * Dashboard files that only work things out, which the Roam panel shares, and the drafting questions, which fall back
+ * from the terminal dialog to plain questions.
+ */
+const KEPT = /\/(goal-dashboard-model|dashboard-format|goal-questionnaire|basic-dialogs)\.ts$/;
 
 await build({
 	absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),

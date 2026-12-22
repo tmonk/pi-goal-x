@@ -32,6 +32,7 @@ import { Machine } from "./machine.ts";
 import { goalPlugin } from "./plugin.ts";
 
 const {
+	activeDraft,
 	archiveCompletedGoal,
 	assistantTurnTokens,
 	buildGoalRpcSnapshot,
@@ -40,7 +41,9 @@ const {
 	goalPrompt,
 	loadGoalSettings,
 	registerCoreTools,
+	registerDraftingTools,
 	registerTaskTools,
+	rehydrateDraft,
 	runGoalAction,
 	runGoalCompletionFlow,
 	runVerifyCommand,
@@ -50,7 +53,7 @@ const {
 const CONTINUE = "Continue the goal.";
 
 /** The commands the page may run. It asks the person first where one destroys something. */
-const PAGE_COMMANDS = new Set(["goal-direct", "sisyphus-direct", "goal-clear"]);
+const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-direct", "sisyphus-direct", "goal-clear"]);
 
 type Context = typeof BACKGROUND_CONTEXT;
 type Entry = { type: "custom"; customType: string; data: unknown };
@@ -189,6 +192,7 @@ function createSession() {
 	const core = createGoalCore(host as never, { runCompletionAuditor: runAudit as never, runVerify });
 	registerCoreTools(core, { runGoalCompletionFlow });
 	registerTaskTools(core);
+	registerDraftingTools(core);
 	// The dashboard is terminal drawing. A tool call has someone to ask (`hasUI`), but nothing to draw on.
 	core.view.update = changed;
 	core.view.clear = changed;
@@ -285,6 +289,7 @@ function createSession() {
 			const saved = await harness()?.durable.snapshot(SessionDoc, MAIN, context);
 			if (saved) entries.push(...(JSON.parse(JSON.stringify(saved.entries)) as Entry[]));
 			await core.focus.load(ctx() as never);
+			rehydrateDraft(core as never, ctx() as never);
 			core.scheduler.attach(ctx() as never);
 		})());
 		core.reconcileFocusedGoalFromDisk(ctx() as never);
@@ -383,6 +388,7 @@ function createSession() {
 			const unsaved = await saved();
 			changed();
 			const park = dialogs.parked();
+			if (!park && dialogs.failed()) throw dialogs.failed()!.error;
 			if (park || !result) return park!;
 			return {
 				output: [...(result.content as { type: "text"; text: string }[]), ...(unsaved ? [{ type: "text" as const, text: unsaved }] : [])],
@@ -399,8 +405,9 @@ function createSession() {
 	const snapshot = async (context: Context): Promise<JsonValue> => {
 		const is = await ready(context);
 		if (!is) return null;
-		const made = JSON.parse(JSON.stringify(buildGoalRpcSnapshot(core as never, ctx() as never))) as JsonValue;
-		return made;
+		const draft = activeDraft(core);
+		const drafting = draft && { mode: draft.mode, topic: draft.originalTopic };
+		return JSON.parse(JSON.stringify({ ...buildGoalRpcSnapshot(core as never, ctx() as never), drafting })) as JsonValue;
 	};
 
 	/** A control pressed on the page. */

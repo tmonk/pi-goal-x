@@ -12,6 +12,8 @@ import { GoalSide } from "./contract.web.ts";
 const READ = ["snapshot"] as const;
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
+/** The page's model: pi's, and the draft under way. */
+type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string } };
 
 const TONE = {
 	running: "positive",
@@ -100,7 +102,7 @@ function Pane({ session }: { session: SessionId }) {
 	if (hold.kind === "loading") return <Text>Loading…</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
-	const snapshot = hold.held.data.snapshot as GoalRpcSnapshot | null;
+	const snapshot = hold.held.data.snapshot as Shown | null;
 	if (!snapshot) return <Text>Goals need a session that works in a folder.</Text>;
 	const send = hold.held.can.send;
 	const press = (name: string, params?: Record<string, unknown>) =>
@@ -114,10 +116,26 @@ function Pane({ session }: { session: SessionId }) {
 		</Button>
 	);
 	const goal = snapshot.goal;
+	const drafting = snapshot.drafting;
+	const command = (id: string) => {
+		const args = objective.trim();
+		if (!args) return;
+		press("command", { id, args });
+		setObjective("");
+	};
 	const others = snapshot.openGoals.filter((item) => item.id !== goal?.id);
 	const stopped = goal && (goal.status.code === "paused" || goal.status.code === "blocked" || goal.status.code === "budget_limited");
 	return (
 		<Stack gap="medium" style={{ overflowY: "auto", padding: 16 }}>
+			{drafting && (
+				<Stack align="start" gap="small">
+					<Notice.Root live={false} semantic="information">
+						<Notice.Icon />
+						<Notice.Title>{`${drafting.mode === "tweak" ? "Drafting a change" : "Drafting a goal"}${drafting.topic ? `: ${drafting.topic}` : ""}. Answer in the chat.`}</Notice.Title>
+					</Notice.Root>
+					{button("Cancel draft", () => press("command", { id: "goal-cancel" }), "tertiary")}
+				</Stack>
+			)}
 			{goal ? (
 				<>
 					<Stack align="center" direction="row" gap="small" wrap="wrap">
@@ -140,6 +158,12 @@ function Pane({ session }: { session: SessionId }) {
 							? button("Yes, clear the goal", () => (setClearing(false), press("command", { id: "goal-clear" })), "secondary", "negative")
 							: button("Clear…", () => setClearing(true), "tertiary")}
 					</Stack>
+					{!drafting && (
+						<Stack align="stretch" gap="small">
+							<TextArea aria-label="Change to the goal" placeholder="What should change?" value={objective} onChange={(event) => setObjective(event.currentTarget.value)} />
+							<Stack direction="row">{button("Draft the change", () => command("goal-tweak"), "tertiary")}</Stack>
+						</Stack>
+					)}
 					{goal.budget && (
 						<Progress label="Token budget" said={`${count(goal.budget.used)} of ${count(goal.budget.total)}`} semantic={goal.budget.percentage >= 100 ? "negative" : goal.budget.percentage >= 80 ? "warning" : undefined} value={goal.budget.percentage} />
 					)}
@@ -175,7 +199,9 @@ function Pane({ session }: { session: SessionId }) {
 						</EmptyState.Copy>
 						<TextArea aria-label="New goal" placeholder="What should be done?" value={objective} onChange={(event) => setObjective(event.currentTarget.value)} />
 						<EmptyState.Actions>
-							{button("Start goal", () => objective.trim() && (press("command", { id: "goal-direct", args: objective.trim() }), setObjective("")), "primary")}
+							{button("Draft it together", () => command("goal"), "primary")}
+							{button("Draft in steps", () => command("sisyphus"))}
+							{button("Start as written", () => command("goal-direct"), "tertiary")}
 						</EmptyState.Actions>
 					</EmptyState.Body>
 				</EmptyState.Root>

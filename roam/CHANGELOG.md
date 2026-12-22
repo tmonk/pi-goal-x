@@ -9,3 +9,5 @@ First version, on the same goal logic as the pi extension. See the README for wh
 Works in sessions on other machines, on a copy of the goal files. A goal made in pi can be resumed and finished in Roam, and taken back, with its budget, wait and runs used. On another machine, your own settings, templates, trusted verify commands and `goalsRoot` goals are used.
 
 The Goal chip and view use Pi Roam's own parts: a status chip, task list and progress bars, notices and buttons, on desktop and phone, light and dark.
+
+Drafting from the Goal view: goals, Sisyphus goals and changes to a goal, confirmed on cards.
