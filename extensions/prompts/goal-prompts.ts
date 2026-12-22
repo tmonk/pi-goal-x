@@ -178,17 +178,32 @@ function sisyphusDisciplineBlock(goal: GoalRecord): string {
 	].join("\n");
 }
 
+/** The lines of the policy that depend on where the goal runs. The defaults are Pi's. */
+export interface GoalHostPolicy {
+	runs: string;
+	controls: string;
+	objective: string;
+	continuing: string;
+}
+
+const PI_POLICY: GoalHostPolicy = {
+	runs: '- Automatic runs default to unlimited. maxAutonomousRuns in .pi/pi-goal-x-settings.json caps runs; 0 disables (agents may set it). Only creation or user /goal-resume renews usage.',
+	controls: '- update_goal({status: "paused", reason: "…"}) pauses immediately. User controls: /goal-pause, /goal-resume, /goal-clear.',
+	objective: '- The objective is immutable: never edit it yourself; ask the user to run /goal-tweak.',
+	continuing: '- Continue pursuing the goal automatically after each execution; no scheduling declaration is required. New waits require user opt-in to strictExecutionContract; do not enable it merely to continue.',
+};
+
 /** Shared outcome/blocker policy for active goals (bounded). */
-function lifecyclePolicyBlock(autonomous: boolean, strict: boolean, commands?: GoalCommands): string {
+function lifecyclePolicyBlock(autonomous: boolean, strict: boolean, commands?: GoalCommands, host: GoalHostPolicy = PI_POLICY): string {
 	return commandInstructions([
 		"[OUTCOMES]",
-		'- Automatic runs default to unlimited. maxAutonomousRuns in .pi/pi-goal-x-settings.json caps runs; 0 disables (agents may set it). Only creation or user /goal-resume renews usage.',
+		host.runs,
 		...(autonomous && strict ? ['- End execution with update_goal: ready for runnable work, wait for an external condition, or a status below. Saved decisions terminate; further work invalidates them. Missing decisions allow one repair. Never busy-poll.'] : []),
-		...(autonomous && !strict ? ['- Continue pursuing the goal automatically after each execution; no scheduling declaration is required. New waits require user opt-in to strictExecutionContract; do not enable it merely to continue.'] : []),
+		...(autonomous && !strict ? [host.continuing] : []),
 		'- update_goal({status: "complete"}) only when every requirement is satisfied; the independent completion auditor checks actual evidence. Approval archives; rejection requires rework.',
 		'- update_goal({status: "blocked"}) only after the SAME blocker recurs on three consecutive goal turns; keep trying concrete steps before then.',
-		'- update_goal({status: "paused", reason: "…"}) pauses immediately. User controls: /goal-pause, /goal-resume, /goal-clear.',
-		'- The objective is immutable: never edit it yourself; ask the user to run /goal-tweak.',
+		host.controls,
+		host.objective,
 		'- Use work tools directly. Do not call get_goal repeatedly when the needed state is already visible.',
 		'- Retrieve omitted requirements before acting on them. Re-read changed requirements and details lost after compaction. Full objective/contracts: get_goal(section="objective"); tasks: get_goal(section="tasks").',
 		].join("\n"), commands);
@@ -233,8 +248,9 @@ function retainedTaskChars(task: GoalTask): number {
  *   scheduling instructions are cleared by omission, which is safe because
  *   nothing stale is left behind.
  */
-export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, contextUsage?: GoalContextUsage, stable = false): { state: string; counters: string; ephemeral: string } {
-	const fixed = cachedPrompt(goal, settings, "goal", () => buildGoalPrompt(goal, settings));
+export function goalPromptParts(goal: GoalRecord, settings?: GoalSettings, contextUsage?: GoalContextUsage, stable = false, host?: GoalHostPolicy): { state: string; counters: string; ephemeral: string } {
+	// A host has one policy for good, so the cache need not be keyed on it.
+	const fixed = cachedPrompt(goal, settings, "goal", () => buildGoalPrompt(goal, settings, host));
 	const { runs, instructions, standing } = schedulerSummaryParts(goal.scheduler, settings?.maxAutonomousRuns, settings?.showAutonomousRuns, settings?.idleContinuationBackoff === true, settings?.commands);
 	const limits = `Limits: lifetime tokens=${goal.tokenBudget ?? "none"}; runs=${settings?.maxAutonomousRuns ?? "unlimited"}.`;
 	const own = settings?.instructions?.goal;
@@ -254,12 +270,12 @@ export function goalPrompt(goal: GoalRecord, settings?: GoalSettings): string {
 	return [state, counters, ephemeral].filter(Boolean).join("\n");
 }
 
-function buildGoalPrompt(goal: GoalRecord, settings?: GoalSettings): string {
+function buildGoalPrompt(goal: GoalRecord, settings?: GoalSettings, host?: GoalHostPolicy): string {
 	// Stable policy comes first; changing counters are appended by goalPrompt.
 	// Bound individual data fields so essential rules can never be sliced off.
 	return [
 		`[PI GOAL ACTIVE goalId=${goal.id}]`,
-		lifecyclePolicyBlock(settings?.maxAutonomousRuns !== 0, settings?.strictExecutionContract === true || !!goal.scheduler?.wait, settings?.commands), sisyphusDisciplineBlock(goal),
+		lifecyclePolicyBlock(settings?.maxAutonomousRuns !== 0, settings?.strictExecutionContract === true || !!goal.scheduler?.wait, settings?.commands, host), sisyphusDisciplineBlock(goal),
 		`Status: ${statusLabel(goal)}\nMode: ${goal.sisyphus ? "sisyphus" : "regular"}`,
 		untrustedObjectiveBlock(goal), verificationContractBlock(goal, settings),
 		].filter(Boolean).join("\n\n");
