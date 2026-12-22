@@ -4,6 +4,17 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/agents.md`: how to drive pi-goal-x from a script or another AI.
+- RPC and JSON runs get a `pi-goal-state` entry with the goal's status and whether another turn is coming. Nothing is sent to the model.
+
+### Changed
+
+- `pi -p` and `--mode json -p` now keep running until the goal stops, say how it ended and exit with a matching code. Before, `/goal-direct` created the goal and exited without doing any work.
+- Goal commands show their messages in `-p` and JSON runs.
+- In the terminal, "Clear goal?" starts on "Keep goal".
+
 ## [0.39.6] — 2026-12-22
 
 ### Changed

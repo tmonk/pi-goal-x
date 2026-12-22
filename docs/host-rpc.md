@@ -6,6 +6,8 @@ The terminal dashboard is a component that a real terminal draws. Pi's RPC mode 
 
 Nothing is added to a request, a tool or a prompt, so this has no effect on the prompt cache. The code loads when the first request arrives.
 
+For a script or agent that runs Pi as a process, see [driving pi-goal-x](agents.md).
+
 ## Request and reply
 
 ```js

@@ -102,6 +102,11 @@ export function canContinueAfterTurn(ctx: { mode?: string }): boolean {
 	return ctx.mode !== "print" && ctx.mode !== "json";
 }
 
+/** A `pi -p` or `--mode json` command line run, which ends when the agent stops. An SDK host also reports "print" but lives on; Pi's command line names its process. */
+export function isOneShotRun(ctx: { mode?: string }): boolean {
+	return !canContinueAfterTurn(ctx) && process.title === "pi";
+}
+
 /** A plain text tool result carrying the goal state; `terminate` is included only when given. */
 export function goalTextResult(text: string, goal: GoalRecord | null, terminate?: boolean) {
 	return { content: [{ type: "text" as const, text }], details: goalDetails(goal), ...(terminate === undefined ? {} : { terminate }) };

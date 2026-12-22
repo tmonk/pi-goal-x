@@ -7,7 +7,7 @@ import { goalStoragePath, goalStorageRoot } from "./storage/goal-root.ts";
 import { existsSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { extractVerificationContract, sisyphusObjectiveSufficient } from "./goal-contract.ts";
-import { detailedSummary, oneLineSummary } from "./goal-format.ts";
+import { isOneShotRun, detailedSummary, oneLineSummary } from "./goal-format.ts";
 import {
 	buildGoalListText,
 	unfocusedOpenGoalsNotice,
@@ -48,6 +48,7 @@ import type { GoalDraftingCore } from "./goal-draft-start.ts";
 type GoalCommandsCore = SettingsMenuCore &
 	GoalDraftingCore &
 	GoalCommandInvoker &
+	{ headless?: import("./goal-headless.ts").GoalHeadless } &
 	GoalControlWarnings &
 	GoalContinuationControl &
 	GoalRunControl &
@@ -427,9 +428,13 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		// requires an interactive confirmation (follow-up Stage 2).
 		if (!ctx.hasUI) {
 			ctx.ui.notify(t("Run {command} in an interactive session to confirm clearing: {summary}", { command: uiCommandHint("goal-clear", core.loadedCommands), summary: oneLineSummary(target) }), "warning");
+			if (isOneShotRun(ctx)) process.exitCode = 1;
 			return;
 		}
-		const confirmed = await ctx.ui.confirm(t("Clear goal?"), oneLineSummary(target));
+		// Pi's confirm dialog starts on Yes, so a stray Enter would clear the goal. In the terminal, start on keeping it.
+		const confirmed = ctx.mode === "tui"
+			? await ctx.ui.select(`${t("Clear goal?")}\n\n${oneLineSummary(target)}`, [t("Keep goal"), t("Clear goal")]) === t("Clear goal")
+			: await ctx.ui.confirm(t("Clear goal?"), oneLineSummary(target));
 		if (!confirmed) {
 			ctx.ui.notify(t("Goal clear cancelled."), "info");
 			return;
@@ -574,7 +579,10 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		const action = actions.get(id);
 		if (!action) return;
 		core.state.enterModal();
-		try { await action.handler(args, ctx); }
+		try {
+			if (core.headless) await core.headless.command(id, args, ctx, action.handler);
+			else await action.handler(args, ctx);
+		}
 		finally { core.state.exitModal(); }
 	};
 
