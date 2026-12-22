@@ -34,13 +34,49 @@ import { showTaskConfirmation, type TaskConfirmationResult } from "./goal-task-c
 import { SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL } from "./goal-tool-defs.ts";
 import { normalizeTaskProgress, type TaskProgressInput } from "./goal-tool-inputs.ts";
 export type { TaskProgressInput } from "./goal-tool-inputs.ts";
-import { nowIso } from "./goal-record.ts";
-import { taskProgressSpec, withTaskList } from "./goal-transitions.ts";
-import { convertFlatTasks, countTasks, renderTaskLines, type FlatTaskInput } from "./goal-task-tree.ts";
+import { nowIso, currentTaskIdIsPending, type GoalTask } from "./goal-record.ts";
+import { convertFlatTasks, countTasks, mergeTasksWithExisting, renderTaskLines, type FlatTaskInput } from "./goal-task-tree.ts";
 
-/** `update_goal_task` and the host RPC share the step; this adds the settings and the focus it applies to. */
+/** The checks and the change for one task progress step. `update_goal_task` and the host RPC share it. */
 export function progressSpec(input: TaskProgressInput, core: TaskToolsCore, ctx: ExtensionContext): GoalTaskUpdateSpec {
-	return { ...taskProgressSpec(input, loadGoalSettings(ctx.cwd).disableContracts), focusToken: core.state.focusToken(core.state.goal!.id) };
+	const settings = loadGoalSettings(ctx.cwd);
+	const now = nowIso();
+	const evidence = input.evidence?.trim().slice(0, 200) || undefined;
+	const reason = input.reason?.trim();
+	return {
+		taskId: input.task_id, focusToken: core.state.focusToken(core.state.goal!.id),
+		...(input.status === "start" ? {setCurrentTaskId: input.task_id} : {}),
+		validate: task => {
+			if (input.status === "start" && task.status !== "pending") return {ok: false, message: `Task "${task.id}" is ${task.status}; only pending tasks can be started.`};
+			if (input.status !== "start" && task.status === "complete") return {ok: false, message: `Task "${task.id}" is already complete and cannot be reopened.`};
+			if (input.status === "complete") {
+				if (task.status === "skipped") return {ok: false, message: `Task "${task.id}" was already skipped.`};
+				if (!settings.disableContracts && task.verificationContract && !evidence) return {ok: false, message: `Task "${task.id}" has a verification contract; provide evidence to complete it.`};
+				const gate = checkSubtasksComplete(task);
+				if (gate) return {ok: false, message: gate};
+			}
+			if (input.status === "skipped" && !reason) return {ok: false, message: "status=skipped requires a non-empty reason."};
+			if (input.status === "pending" && task.status !== "skipped") return {ok: false, message: "Only skipped tasks can be reopened with status=pending."};
+			return {ok: true};
+		},
+		update: task => {
+			if (input.status === "start") return task;
+			if (input.status === "complete") return {...task, status: "complete", completedAt: now, evidence};
+			if (input.status === "skipped") {
+				const next: GoalTask = {...task, status: "skipped", skippedAt: now, skipReason: reason};
+				return task.subtasks?.length && !task.lightweightSubtasks ? skipAllSubtasks(next, now, reason!) : next;
+			}
+			const {skippedAt, skipReason, ...rest} = task;
+			return {...rest, status: "pending"};
+		},
+		ledger: written => {
+			const base = {goalId: written.id, taskId: input.task_id, at: written.updatedAt};
+			if (input.status === "start") return [{...base, type: "task_started"}];
+			if (input.status === "complete") return [{...base, type: "task_complete", evidence}];
+			if (input.status === "skipped") return [{...base, type: "task_skipped", reason: reason!}];
+			return [{...base, type: "task_reopened"}];
+		},
+	};
 }
 
 // ── Tool registration ─
@@ -92,7 +128,14 @@ export function registerTaskTools(core: TaskToolsCore): void {
 				// Merge the confirmed structural input against the disk-refreshed
 				// clone so a concurrent external edit is preserved unless the
 				// requested operation changes the same task.
-				mutate: (g) => withTaskList(g, converted.tasks, blockCompletion, now),
+				mutate: (g) => {
+					const merged = mergeTasksWithExisting(g.taskList?.tasks, converted.tasks);
+					// Keep currentTaskId only when the same id remains pending;
+					// otherwise clear it. Dashboard state recomputes on the next render.
+					const currentTaskId =
+						g.currentTaskId && currentTaskIdIsPending(merged, g.currentTaskId) ? g.currentTaskId : undefined;
+					return { ...g, currentTaskId, taskList: { tasks: merged, blockCompletion, proposedAt: now }, updatedAt: now };
+				},
 				ledger: (written) => [{
 					type: "task_list_set",
 					goalId: written.id,

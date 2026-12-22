@@ -2,10 +2,10 @@ import { planUpdateGoal } from "./goal-tool-inputs.ts";
 import { commandHint } from "./goal-controls.ts";
 import { schedulerSummary } from "./goal-scheduler-state.ts";
 import { goalDetailPage, type GoalDetailSection } from "./goal-detail.ts";
-import { compactGoalLines } from "./goal-summary.ts";
+import { taskIndex } from "./goal-task-index.ts";
 import { CREATE_GOAL_TOOL, GET_GOAL_TOOL, UPDATE_GOAL_TOOL } from "./goal-tool-defs.ts";
 import { defineTool, type AgentToolResult, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { formatDuration, formatTokenValue, statusLabel } from "./goal-display.ts";
+import { formatDuration, formatTokenValue, statusLabel, truncateText } from "./goal-display.ts";
 import { extractVerificationContract } from "./goal-contract.ts";
 import { buildGoalHistoryBlock, buildGoalTaskDetailBlock, detailedSummary, canContinueAfterTurn, goalDetails, goalTextResult } from "./goal-format.ts";
 import { modelBudgetLine } from "./goal-accounting.ts";
@@ -14,7 +14,7 @@ import { buildUnfocusedOpenGoalsSummary, otherOpenGoalCount } from "./goal-pool.
 import { readGoalLedger } from "./goal-ledger.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import { deriveTasksFromObjective } from "./goal-task-derive.ts";
-import { type GoalRecord, validateTokenBudgetInput } from "./goal-record.ts";
+import { type GoalRecord, type GoalTask, validateTokenBudgetInput } from "./goal-record.ts";
 import type { GoalCompletionCore } from "./goal-completion.ts";
 import type {
 	GoalDiskSync,
@@ -43,6 +43,15 @@ type CoreToolsCore = GoalCompletionCore &
 	SchedulerSlice<"declare"> &
 	ViewSlice<"goalForDisplay">;
 import { runGoalAgentPauseFlow, runGoalBlockedFlow } from "./goal-update-flows.ts";
+
+/** Current + first-pending (excluding current) task pointers for concise get_goal. */
+function conciseTaskPointers(goal: GoalRecord): { findCurrentTask?: GoalTask; firstPendingTask?: GoalTask } {
+	if (!goal.taskList) return {};
+	const index = taskIndex(goal.taskList.tasks);
+	const firstPendingTask = index.pending.find(task => task.id !== goal.currentTaskId);
+	const findCurrentTask = goal.currentTaskId ? index.byId.get(goal.currentTaskId) : undefined;
+	return { findCurrentTask, firstPendingTask };
+}
 
 /** The first two lines of every get_goal state read: identity and scheduler. */
 function goalHeaderLines(core: CoreToolsCore, ctx: ExtensionContext, view: GoalRecord): string[] {
@@ -96,8 +105,27 @@ function verboseGoalLines(core: CoreToolsCore, ctx: ExtensionContext, view: Goal
 }
 
 /** Compact state read; full requirements remain available through detail pages. */
-function compactLines(core: CoreToolsCore, ctx: ExtensionContext, view: GoalRecord, includeHistory: boolean): string[] {
-	const lines = compactGoalLines(goalHeaderLines(core, ctx, view), view);
+function compactGoalLines(core: CoreToolsCore, ctx: ExtensionContext, view: GoalRecord, includeHistory: boolean): string[] {
+	const lines = goalHeaderLines(core, ctx, view);
+	lines.push(`Objective: ${truncateText(view.objective, 180)}${view.objective.length > 180 ? " (full: get_goal section=objective)" : ""}`);
+	if (view.taskList) {
+		const { findCurrentTask, firstPendingTask } = conciseTaskPointers(view);
+		if (findCurrentTask) {
+			const contract = findCurrentTask.verificationContract ? ` — contract: ${truncateText(findCurrentTask.verificationContract, 240)}` : "";
+			lines.push(`Current task: ${findCurrentTask.id} — ${truncateText(findCurrentTask.title, 180)}${contract}`);
+		}
+		if (firstPendingTask) {
+			lines.push(`Next pending: ${firstPendingTask.id} — ${truncateText(firstPendingTask.title, 180)}`);
+		}
+		lines.push(`Tasks: ${buildTaskSummary(view.taskList)}`);
+	} else if (view.currentTaskId) {
+		lines.push(`Current task: ${view.currentTaskId}`);
+	}
+	const budget = modelBudgetLine(view);
+	if (budget) lines.push(`Budget: ${budget}`);
+	if ((view.status === "paused" || view.status === "blocked") && view.pauseReason) {
+		lines.push(`Blocker: ${view.pauseReason}`);
+	}
 	if (includeHistory) {
 		const history = buildGoalHistoryBlock(view, readGoalLedger(ctx).events);
 		if (history) lines.push(history);
@@ -139,7 +167,7 @@ export function registerCoreTools(
 			if (params.cursor || taskId) return goalTextResult("Use section=objective, tasks, or history for detail retrieval; task_id requires tasks.", view);
 			const lines = verbose && !params.section
 				? verboseGoalLines(core, ctx, view, params.include_history === true || verbose)
-				: compactLines(core, ctx, view, Boolean(params.include_history));
+				: compactGoalLines(core, ctx, view, Boolean(params.include_history));
 			return goalTextResult(lines.join("\n"), view);
 		},
 	}));
@@ -198,7 +226,7 @@ export function registerCoreTools(
 			const plan = planned.plan;
 			switch (plan.action) {
 				case "continuation": return core.scheduler.declare(ctx, plan.continuation);
-				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions);
+				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions, signal);
 				case "paused": return runGoalAgentPauseFlow(core, ctx, plan.reason, plan.suggestedAction);
 				case "complete": return deps.runGoalCompletionFlow(core, ctx, plan.completionSummary, signal);
 			}

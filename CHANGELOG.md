@@ -4,9 +4,7 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
-### Added
-
-- A plugin for [Pi Roam](https://pi.dev), which cannot load pi extensions. The agent creates a goal when you ask, keeps working on it, tracks tasks, and has an independent auditor check the result. It shares the goal rules, prompts and tools with the extension. There is no panel and no `/goal` commands yet; see [docs/pi-roam.md](docs/pi-roam.md).
+## [0.39.6] — 2026-12-22
 
 ### Changed
 
@@ -19,6 +17,16 @@ All notable changes to pi-goal-x are documented here.
 
 - A cut-off title left a gap in the panel's shading.
 - The task-list confirmation cut off long tasks and contracts. They now wrap, and the draft confirmation keeps wrapped lines indented with each contract on its own line.
+- An objective with its own `## Progress` heading was cut off there, and the rest was lost at the next save.
+- A goal file edited by hand, or replaced by `git pull` or a copy, while pi was closed was not seen when the goal was opened again: the old text overwrote a hand edit, or every change was refused as a conflict.
+- A model that copied a task from `get_goal` back into `set_goal_tasks` silently dropped its verification contract, because the two named the field differently.
+- After a crash left half a line in the event ledger, the next event was lost with it.
+- `pi-goal-x-recover` did nothing when run as an installed command.
+- Pausing while the blocker Oracle was thinking could end with the goal marked blocked. Stopping the turn now stops the Oracle too.
+- Stopping a turn from RPC or another extension did not stop the completion audit, and the goal could still complete.
+- A provider error during the audit was recorded as the auditor rejecting the work. It is now recorded as an audit error, and the Oracle reports a provider error.
+- After `/goal-focus` away from a goal and back, it showed as active but never continued.
+- Escape during a verify command said the goal remained active when it was paused.
 
 ## [0.39.5] — 2026-12-22
 

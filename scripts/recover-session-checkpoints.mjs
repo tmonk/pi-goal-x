@@ -284,6 +284,12 @@ function main(argv) {
 	return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename ?? "")) {
+// An installed command is a symlink to this file, so compare the real paths.
+function invokedDirectly() {
+	try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename); }
+	catch { return false; }
+}
+
+if (invokedDirectly()) {
 	process.exit(main(process.argv.slice(2)));
 }

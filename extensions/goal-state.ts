@@ -222,7 +222,10 @@ export function createGoalCore(
 		},
 		armFocusedContinuation: ctx => {
 			progress.begin();
-			if (session.goal?.status === "active" && session.goal.autoContinue) scheduler.schedule(ctx);
+			if (session.goal?.status !== "active" || !session.goal.autoContinue) return;
+			// Moving focus away left the goal idle, and schedule() sends nothing for an idle goal.
+			if (session.goal.scheduler?.phase === "idle") scheduler.kickoff(ctx);
+			else scheduler.schedule(ctx);
 		},
 		pauseActiveGoal: ctx => lifecycle.pause(ctx),
 		reconcileFocusedGoalFromDisk: (ctx, opts) => goalService.reconcileFocused(ctx, opts),

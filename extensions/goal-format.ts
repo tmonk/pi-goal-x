@@ -1,9 +1,14 @@
 import { t } from "./i18n/index.ts";
 import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Text, type Component } from "@earendil-works/pi-tui";
+import { commandInstructions, type GoalCommands } from "./goal-controls.ts";
 import {
+	formatDuration,
+	formatTokenValue,
+	statusLabel,
 	truncateText,
 } from "./goal-display.ts";
+import { buildTaskSummary } from "./goal-policy.ts";
 import { countTaskSubtree } from "./goal-task-count.ts";
 import { latestAuditorResultForGoal, latestAuditForGoal, latestEventsForGoal, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { extractGoalIdFromInjectedMessage } from "./goal-messages.ts";
@@ -22,7 +27,6 @@ import {
 export { STATE_ENTRY, FOCUS_ENTRY, GOAL_EVENT_ENTRY, GOAL_AUDIT_ENTRY } from "./goal-startup.ts";
 import { GOAL_EVENT_ENTRY } from "./goal-startup.ts";
 
-import { detailedSummary } from "./goal-summary.ts";
 export { oneLineSummary, renderGoalResult } from "./goal-render.ts";
 
 // Reading injected goal messages and assistant turns lives in goal-messages.ts;
@@ -42,7 +46,46 @@ export {
 
 // ---------- summaries ----------
 
-export { detailedSummary };
+function usageLines(goal: GoalRecord): string[] {
+	return [
+		`Time spent: ${formatDuration(goal.usage.activeSeconds)}`,
+		`Tokens used: ${formatTokenValue(goal.usage.tokensUsed)}`,
+	];
+}
+
+export function detailedSummary(goal: GoalRecord | null, commands?: GoalCommands): string {
+	if (!goal) return commandInstructions("No goal is set. Use /goal <objective> or /sisyphus <objective> to start immediately.", commands);
+	const lines = [
+		`Goal: ${goal.objective}`,
+		`Status: ${statusLabel(goal)}`,
+		`Auto-continue: ${goal.autoContinue ? "on" : "off"}`,
+		...usageLines(goal),
+	];
+	if (goal.sisyphus) {
+		lines.push("Mode: Sisyphus (prompt/criteria variant; shared goal lifecycle)");
+	}
+	if (goal.taskList) {
+		const taskSummary = buildTaskSummary(goal.taskList);
+		lines.push(`Tasks: ${taskSummary}`);
+		// Find first pending task at any depth (BFS)
+		const queue = [...(goal.taskList.tasks ?? [])];
+		let firstPending: { id: string; title: string } | undefined;
+		while (queue.length > 0 && !firstPending) {
+			const t = queue.shift()!;
+			if (t.status === "pending") firstPending = t;
+			else if (t.subtasks) queue.push(...t.subtasks);
+		}
+		if (firstPending) {
+			lines.push(`Next pending task: ${firstPending.id} — ${firstPending.title}`);
+		}
+	}
+	if (goal.activePath) lines.push(`File: ${goal.activePath}`);
+	if (goal.archivedPath) lines.push(`Archive: ${goal.archivedPath}`);
+	if (goal.stopReason) lines.push(`Stop reason: ${goal.stopReason}`);
+	if (goal.pauseReason) lines.push(`Agent pause reason: ${goal.pauseReason}`);
+	if (goal.pauseSuggestedAction) lines.push(`Agent suggests: ${goal.pauseSuggestedAction}`);
+	return lines.join("\n");
+}
 
 // ---------- entry / render helpers ----------
 

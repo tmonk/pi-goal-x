@@ -4,7 +4,6 @@ import { goalDetails, goalTextResult } from "./goal-format.ts";
 import { validateGoalAgentPause, validateGoalBlock } from "./goal-policy.ts";
 import { goalOracleState, type GoalLedgerEvent } from "./goal-ledger.ts";
 import { nowIso } from "./goal-record.ts";
-import { agentPausedGoal, blockedGoal } from "./goal-transitions.ts";
 import type {
 	GoalDiskSync,
 	GoalFocusedGoalAccess,
@@ -52,7 +51,7 @@ function appendBestEffort(core: GoalUpdateFlowsCore, ctx: ExtensionContext, even
  * the opt-in Oracle (issue #26) the blocker is consulted once per fingerprint
  * before the goal is actually blocked.
  */
-export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: ExtensionContext, reasonInput?: string, attemptedActions: string[] = []): Promise<AgentToolResult<unknown>> {
+export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: ExtensionContext, reasonInput?: string, attemptedActions: string[] = [], signal?: AbortSignal): Promise<AgentToolResult<unknown>> {
 	core.reconcileFocusedGoalFromDisk(ctx);
 	const gate = validateGoalBlock({ goal: core.state.goal, runningGoalId: core.runningGoalId });
 	if (!gate.ok) return goalTextResult(gate.message, core.state.goal);
@@ -69,7 +68,13 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		const result = core.goalService.apply(ctx, {
 			reconcile: false,
 			refreshFromDisk: true,
-			mutate: (g) => blockedGoal(g, reason),
+			mutate: (g) => ({
+				...g,
+				status: "blocked" as const,
+				stopReason: "agent" as const,
+				pauseReason: reason,
+				updatedAt: nowIso(),
+			}),
 			ledger: (written) => [{
 				type: "goal_blocked",
 				goalId: written.id,
@@ -144,6 +149,7 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		attemptedActions: attemptedActions.slice(0, 8),
 		settings: oracleSettings as ResolvedGoalOracleSettings,
 		recentEvidence: "",
+		signal,
 	});
 	// The consultation spent real tokens, whatever its outcome.
 	if (core.state.goal?.id === goalAtBlock.id) core.progress.chargeTokens(ctx, run.tokens ?? 0);
@@ -167,6 +173,12 @@ export async function runGoalBlockedFlow(core: GoalUpdateFlowsCore, ctx: Extensi
 		}
 		const retryable = consult.failedAttempts + 1 < oracleSettings.maxFailedAttemptsPerBlocker;
 		return goalTextResult(`Oracle consultation failed (${run.errorCode}): ${run.message.slice(0, 200)}${retryable ? " The goal remains active; try again or continue working." : ""}`, goalAtBlock, false);
+	}
+
+	// The user may have paused (or changed) the goal while the Oracle was thinking. Their choice stands.
+	core.reconcileFocusedGoalFromDisk(ctx);
+	if (core.state.goal?.status !== "active") {
+		return goalTextResult(`The goal is ${core.state.goal?.status ?? "gone"}, so it was not marked blocked.`, core.state.goal, false);
 	}
 
 	// Persist bounded result + arm/remind per disposition.
@@ -212,7 +224,15 @@ export async function runGoalAgentPauseFlow(core: GoalUpdateFlowsCore, ctx: Exte
 	const result = core.goalService.apply(ctx, {
 		reconcile: false,
 		refreshFromDisk: true,
-		mutate: (g) => agentPausedGoal(g, trimmedReason, trimmedAction || undefined),
+		mutate: (g) => ({
+			...g,
+			status: "paused" as const,
+			autoContinue: false,
+			stopReason: "agent" as const,
+			pauseReason: trimmedReason,
+			pauseSuggestedAction: trimmedAction || undefined,
+			updatedAt: nowIso(),
+		}),
 		ledger: (written) => [{
 			type: "goal_paused" as const,
 			goalId: written.id,

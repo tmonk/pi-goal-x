@@ -110,18 +110,3 @@ export function buildGoalAuditorPrompt(args: {
 		] : []),
 	].join("\n");
 }
-
-export const AUDITOR_SYSTEM_PROMPT = [
-	"You are a read-only completion auditor running in an isolated pi agent session.",
-	"Inspect the repository and decide whether the claimed goal completion is genuinely satisfied.",
-	"Never modify files. Never approve unless the actual user objective is complete.",
-].join("\n");
-
-export function parseAuditorDecision(output: string): { approved: boolean; disapproved: boolean } {
-	// The prompt contract: the verdict marker must be the FINAL line of the
-	// report. Matching anywhere lets a prose mention of the marker (e.g. "I
-	// would only emit <approved/> if ...") be misread as the verdict.
-	const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
-	const marker = lines[lines.length - 1];
-	return { approved: marker === "<approved/>", disapproved: marker === "<disapproved/>" };
-}

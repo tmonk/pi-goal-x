@@ -5,7 +5,6 @@ import {auditorReportText, buildCompletionReport, buildTaskSummary, taskCompleti
 import { loadGoalSettings } from "./settings/resolve.ts";
 import type {GoalAuditorResult} from "./goal-auditor.ts";
 import {nowIso, type GoalRecord} from "./goal-record.ts";
-import {completedGoal} from "./goal-transitions.ts";
 import {latestEventsForGoal, latestSettledAuditorResultForGoal, goalRuntimeEvents, type GoalLedgerEvent} from "./goal-ledger.ts";
 import {mergeGoalPromptFromDisk} from "./storage/goal-files.ts";
 import {extractVerifyCommand, isVerifyCommandTrusted, runVerifyCommand, settingsVerify} from "./goal-verify-command.ts";
@@ -65,7 +64,7 @@ function commitCompletion(core: GoalCompletionCore, ctx: ExtensionContext, opts:
 	try {
 		result = core.goalService.apply(ctx, {
 			reconcile: false, focusToken: opts.focus,
-			mutate: completedGoal,
+			mutate: current => ({...current, status: "complete", stopReason: "agent", updatedAt: nowIso()}),
 			});
 	} catch (error) {result = {ok: false as const, message: error instanceof Error ? error.message : String(error)};}
 	if (!result.ok) return {
@@ -123,7 +122,11 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 	const check = async (command: string): Promise<AgentToolResult<unknown> | undefined> => {
 		ctx.ui.notify(`Running verify command: ${command}`, "info");
 		const result = await runVerifyCommand(ctx.cwd, command, undefined, signal);
-		if (signal?.aborted) return {content: [{type: "text", text: "Verify command cancelled. The goal remains active."}], details: goalDetails(core.state.goal)};
+		if (signal?.aborted) {
+			// With the default key, Escape also pauses the goal, so say what is true now.
+			const status = core.state.goal?.status ?? "active";
+			return {content: [{type: "text", text: `Verify command cancelled. ${status === "active" ? "The goal remains active." : `The goal is ${status}.`}`}], details: goalDetails(core.state.goal)};
+		}
 		checks.push({command, ok: result.ok, exitCode: result.exitCode, timedOut: result.timedOut, output: result.output});
 		if (!result.ok) {
 			const how = result.timedOut ? "timed out" : `exited with code ${result.exitCode}`;
@@ -199,11 +202,15 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		}
 	}
 	core.state.activeAudit = run;
+	// A stop that does not come through the Escape key (RPC, another extension) reaches only the tool signal.
+	const stopAudit = () => run.cancel("Audit aborted with the turn. The goal remains active.");
+	signal?.addEventListener("abort", stopAudit, { once: true });
 	try {
 		if (!append({type: "audit_started", auditId, goalId: target.id, provider: config.provider, model: config.model, thinkingLevel: config.thinkingLevel, at: nowIso()})) {
 			run.cancel("Audit could not start because its ledger entry failed.");
 			return persistenceError();
 		}
+		if (signal?.aborted) { stopAudit(); return cancelled(); }
 		message("started", `Auditor: I am starting the independent completion audit.\nGoal id: ${target.id}\nAuditor model: ${label}`);
 		const startedAt = Date.now();
 		core.view.clearAuditResult();
@@ -276,6 +283,7 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		if (isStaleExtensionContextError(error)) return cancelled();
 		throw error;
 	} finally {
+		signal?.removeEventListener("abort", stopAudit);
 		// Covers a dialog/host exception as well as late cancellation; settlement is claimed once.
 		if (run.phase !== "settled") run.cancel("Completion audit ended without a terminal result.");
 	}

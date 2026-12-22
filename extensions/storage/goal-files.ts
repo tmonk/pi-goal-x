@@ -355,6 +355,20 @@ export function refreshActiveGoalPool(ctx: GoalFileContext): Map<string, GoalRec
 }
 
 /**
+ * The pool snapshot misses a goal file that was edited or replaced in place (by
+ * hand, git pull or a copy). Before a session works on a goal, read its own file
+ * again so the old text is not written back over the new one.
+ */
+export function rereadPooledGoal(ctx: GoalFileContext, pool: Map<string, GoalRecord>, id: string): void {
+	const relPath = pool.get(id)?.activePath;
+	if (!relPath || !isSafeActivePath(ctx, relPath)) return;
+	const disk = poolEntry(ctx, parseGoalFile(resolveGoalPath(ctx, GOALS_DIR, relPath)), relPath);
+	if (disk?.id !== id) return;
+	pool.set(id, disk);
+	goalPoolCache.get(goalStoragePath(ctx, GOALS_DIR))?.set(id, disk);
+}
+
+/**
  * Async pool read for session startup (loadState). Serves the zero-op pool
  * cache when present; a cold read fills it, so the sync reads that follow
  * (reconcile, get_goal, prompts) cost nothing.
