@@ -1,6 +1,6 @@
 // The plugin on a real Pi Roam server with a scripted model.
 import assert from "node:assert/strict";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -163,4 +163,25 @@ it("stops at the token budget", async () => {
 	await ask("Make this a goal with a small budget.");
 	assert.doesNotMatch(await goalFile(), /"status": "active"/);
 	assert.ok(requests.length < 3);
+});
+
+it("runs a command typed in the chat", async () => {
+	script(say("Started."), say("One."), say("Two."), say("Three."), say("Four."), say("never used"));
+	await ask("/goal-direct Write a haiku about frost.");
+	assert.match(requests[0]!, /has just run \/goal-direct/);
+	assert.match(await goalFile(), /haiku about frost/);
+	script(say("Paused."), say("never used"));
+	await ask("/goal-pause");
+	assert.equal(requests.length, 1);
+	assert.match(await goalFile(), /"status": "paused"/);
+});
+
+it("continues a draft the project keeps", async () => {
+	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
+	const drafts = join(location!.folder, ".pi/goals/drafts");
+	await mkdir(drafts, { recursive: true });
+	await writeFile(join(drafts, "draft-1.json"), JSON.stringify({ mode: "goal", originalTopic: "a haiku about hail", startedAt: "2026-01-01T00:00:00.000Z", auditorEnabled: true }));
+	script(say("Starting."), say("What tone?"), say("never used"));
+	await ask("/goal");
+	assert.match(requests[1]!, /a haiku about hail/);
 });

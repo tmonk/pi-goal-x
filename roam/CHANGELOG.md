@@ -13,3 +13,5 @@ The Goal chip and view use Pi Roam's own parts: a status chip, task list and pro
 Drafting from the Goal view: goals, Sisyphus goals and changes to a goal, confirmed on cards.
 
 ⌘K commands to open, pause, resume, draft and start a goal.
+
+Typed `/goal` commands work in the chat. Fixed: "Continue the draft" started a new draft instead.
