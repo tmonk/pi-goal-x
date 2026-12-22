@@ -160,7 +160,7 @@ function pi(action: "create" | "work" | "look") {
 	const script = join(process.env.PI_GOAL_X_ROOT!, "tests/support/pi-side.ts");
 	const out = execFileSync(process.execPath, [script, folder, action], { encoding: "utf8" });
 	return JSON.parse(out.split("\nGOAL ")[1]!) as {
-		goal: { id: string; status: string; scheduler?: { owner: string }; taskList?: { tasks: Array<{ id: string; status: string }> } };
+		goal: { id: string; status: string; scheduler?: { owner: string }; tokenBudget?: number; usage: { tokensUsed: number }; taskList?: { tasks: Array<{ id: string; status: string }> } };
 	};
 }
 const tasksOf = (side: ReturnType<typeof pi>) => side.goal.taskList?.tasks.map((task) => [task.id, task.status]);
@@ -186,6 +186,9 @@ it("carries a goal from pi to Roam and back", { timeout: 60_000 }, async () => {
 	await until_(async () => /"status": "paused"/.test(await goalFile()));
 
 	const back = pi("look");
+	// The budget is the goal's, and what Roam used counts against it too.
+	assert.equal(back.goal.tokenBudget, 100_000);
+	assert.ok(back.goal.usage.tokensUsed > inPi.goal.usage.tokensUsed);
 	assert.deepEqual(tasksOf(back), [["rain", "complete"], ["sun", "complete"]]);
 	assert.notEqual(back.goal.scheduler?.owner, "a-pi-session");
 	// And pi takes it back.

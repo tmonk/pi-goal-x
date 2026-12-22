@@ -6,11 +6,13 @@ const [cwd, action] = process.argv.slice(2) as [string, "create" | "work" | "loo
 const pi = createExtensionHarness({ cwd, sessionId: "a-pi-session", hasUI: true, ui: { select: async (_title: string, options: string[]) => options[0] } });
 await pi.sessionStart();
 
-if (action === "create") await pi.runCommand("goal-direct", "Write three haiku about the weather.");
+if (action === "create") await pi.callTool("create_goal", { objective: "Write three haiku about the weather.", token_budget: 100_000 });
 if (action === "work") {
 	await pi.runCommand("goal-resume");
+	await pi.emit("turn_start", { turnIndex: 0 });
 	await pi.callTool("set_goal_tasks", { tasks: [{ id: "rain", title: "A haiku about rain" }, { id: "sun", title: "A haiku about sun" }] });
 	await pi.callTool("update_goal_task", { task_id: "rain", status: "complete", evidence: "Written in pi." });
+	await pi.emit("turn_end", { message: { role: "assistant", content: [], stopReason: "stop", usage: { input: 500, output: 100 } } });
 }
 
 // A new session has no focus of its own, so look at the pool.
