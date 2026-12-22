@@ -226,7 +226,7 @@ export function registerCoreTools(
 			const plan = planned.plan;
 			switch (plan.action) {
 				case "continuation": return core.scheduler.declare(ctx, plan.continuation);
-				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions);
+				case "blocked": return runGoalBlockedFlow(core, ctx, plan.reason, plan.attemptedActions, signal);
 				case "paused": return runGoalAgentPauseFlow(core, ctx, plan.reason, plan.suggestedAction);
 				case "complete": return deps.runGoalCompletionFlow(core, ctx, plan.completionSummary, signal);
 			}

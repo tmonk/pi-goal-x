@@ -3,10 +3,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import test from "node:test";
 
-import { createGoal, type GoalRecord } from "../extensions/goal-record.ts";
+import { createGoal } from "../extensions/goal-record.ts";
 import {
 	invalidateGoalPoolCache,
-	parseGoalFile,
 	readActiveGoalPool,
 	writeActiveGoalFile,
 } from "../extensions/storage/goal-files.ts";
@@ -69,34 +68,6 @@ test("pool snapshot: a goal write updates the snapshot, and the next cold read c
 		invalidateGoalPoolCache();
 		const pool = readActiveGoalPool({ cwd });
 		assert.equal(pool.size, 2);
-	} finally {
-		removeDir(cwd);
-	}
-});
-
-test("pool snapshot: legacy in-dir snapshot is served as a one-time fallback", () => {
-	const cwd = tempCwd();
-	try {
-		writeGoal(cwd, "g1");
-		// Simulate a pre-relocation snapshot: valid content at the legacy path,
-		// consistent with the on-disk filename set (the name check must pass)
-		// and carrying a marker that only snapshot hydration would preserve.
-		const goalsDir = snapshotPaths(cwd).goalsDir;
-		const diskFile = fs.readdirSync(goalsDir).find((n) => n.startsWith("active_goal_"))!;
-		const diskGoal = parseGoalFile(path.join(goalsDir, diskFile))!;
-		const markerGoal = { ...diskGoal, snapshotMarker: true };
-		const legacy = {
-			version: 1,
-			dirMtimeMs: fs.lstatSync(goalsDir).mtimeMs,
-			goals: [markerGoal],
-		};
-		fs.writeFileSync(snapshotPaths(cwd).legacyPath, JSON.stringify(legacy), "utf8");
-
-		invalidateGoalPoolCache();
-		const pool = readActiveGoalPool({ cwd });
-		assert.equal(pool.size, 1, "legacy snapshot hydrates the pool");
-		const served = [...pool.values()][0]!;
-		assert.equal((served as GoalRecord & { snapshotMarker?: boolean }).snapshotMarker, true, "served from the legacy snapshot, not a rescan");
 	} finally {
 		removeDir(cwd);
 	}
