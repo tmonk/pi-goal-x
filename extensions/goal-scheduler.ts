@@ -117,7 +117,7 @@ export class GoalScheduler {
 	private allowanceReason(ctx: ExtensionContext): { reason: string; notice: string } {
 		const commands = this.core.loadedCommands;
 		return this.limit(ctx) === 0
-			? { reason: commandInstructions("Automatic continuation disabled by maxAutonomousRuns=0. Change the setting in /goal-settings, then use /goal-resume.", commands), notice: commandInstructions(t("Automatic continuation disabled by maxAutonomousRuns=0. Change the setting in /goal-settings, then use /goal-resume."), commands) }
+			? { reason: commandInstructions("Automatic continuation disabled by maxAutonomousRuns=0, which allows no runs. Delete the key in /goal-settings, then use /goal-resume.", commands), notice: commandInstructions(t("Automatic continuation disabled by maxAutonomousRuns=0, which allows no runs. Delete the key in /goal-settings, then use /goal-resume."), commands) }
 			: { reason: commandInstructions("Autonomous-run allowance exhausted. Increase or remove maxAutonomousRuns, or use /goal-resume to renew.", commands), notice: commandInstructions(t("Autonomous-run allowance exhausted. Increase or remove maxAutonomousRuns, or use /goal-resume to renew."), commands) };
 	}
 	private pauseForAllowance(ctx: ExtensionContext): void {

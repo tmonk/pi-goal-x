@@ -232,7 +232,7 @@ export function effectiveSettingsReport(cwd: string, env: NodeJS.ProcessEnv = pr
 		{ key: "hideUnfocusedPrompt", label: t("hide unfocused prompt"), format: () => String(snapshot.value.hideUnfocusedPrompt) },
 		{ key: "idleContinuationBackoff", label: t("slow repeated idle replies (opt-in)"), format: () => String(snapshot.value.idleContinuationBackoff) },
 		{ key: "strictExecutionContract", label: t("explicit execution contracts (opt-in)"), format: () => String(snapshot.value.strictExecutionContract) },
-		{ key: "maxAutonomousRuns", label: t("autonomous run allowance"), format: () => snapshot.value.maxAutonomousRuns === 0 ? t("0 (disabled)") : String(snapshot.value.maxAutonomousRuns ?? t("unlimited (default)")) },
+		{ key: "maxAutonomousRuns", label: t("autonomous run allowance"), format: () => snapshot.value.maxAutonomousRuns === 0 ? t("0 (no runs: goal pauses)") : String(snapshot.value.maxAutonomousRuns ?? t("unlimited (default)")) },
 		{ key: "stallTimeoutMinutes", label: t("stall timeout (minutes)"), format: () => String(snapshot.value.stallTimeoutMinutes) },
 		{ key: "maxIdleTurns", label: t("pause after idle turns (0 = never)"), format: () => String(snapshot.value.maxIdleTurns) },
 		{ key: "maxGoalMinutes", label: t("goal time limit (minutes, 0 = none)"), format: () => String(snapshot.value.maxGoalMinutes) },

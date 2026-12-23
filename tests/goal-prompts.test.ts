@@ -386,6 +386,8 @@ test("allowance configuration refreshes cached guidance without bloating disable
 	const current = goal();
 	const off = goalPrompt(current, { maxAutonomousRuns: 0 });
 	assert.match(off, /agents may set it/);
+	assert.match(off, /0 allows no runs and pauses the goal/);
+	assert.doesNotMatch(off, /0 disables/, "the hint must not read as disabling the cap");
 	assert.doesNotMatch(off, /Saved decisions terminate/);
 	const on = goalPrompt(current, { maxAutonomousRuns: 4 });
 	assert.match(on, /no scheduling declaration is required/);

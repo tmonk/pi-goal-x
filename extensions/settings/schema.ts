@@ -480,7 +480,7 @@ export function parseSettingsLayer(
 			}
 			case "maxAutonomousRuns": {
 				const n = typeof value === "number" ? value : typeof value === "string" && /^[0-9]+$/.test(value.trim()) ? Number(value) : NaN;
-				if (!Number.isSafeInteger(n) || n < 0) fail("invalid_value", "maxAutonomousRuns must be a nonnegative safe integer (0 disables automatic continuation)", key);
+				if (!Number.isSafeInteger(n) || n < 0) fail("invalid_value", "maxAutonomousRuns must be a nonnegative safe integer (0 allows no runs, so the goal pauses on the next continuation; delete the key for unlimited)", key);
 				else layer.maxAutonomousRuns = n;
 				break;
 			}

@@ -3,6 +3,9 @@
 All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
+### Changed
+
+- `maxAutonomousRuns: 0` now says what it does everywhere it is written. The agent-facing hint read "caps runs; 0 disables", which an agent can read as "0 disables the cap" and write in order to raise it; the setting allows zero runs, so writing it pauses the running goal on its next continuation. The hint, the settings validation message, the JSON-schema description, the allowance menu label, the README row and the pause reason now say that 0 allows no runs and pauses the goal, and that deleting the key is what removes the cap. Behaviour is unchanged.
 
 ## [0.37.1] — 2026-12-19
 

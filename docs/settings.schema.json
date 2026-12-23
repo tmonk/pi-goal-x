@@ -195,7 +195,7 @@
     "maxAutonomousRuns": {
       "type": "integer",
       "minimum": 0,
-      "description": "Extension-started runs per creation or resume; 0 disables continuation, unset is unlimited."
+      "description": "Extension-started runs per creation or resume; 0 allows no runs and pauses the goal on the next continuation, unset is unlimited."
     },
     "showAutonomousRuns": {
       "type": "boolean",
