@@ -166,6 +166,11 @@
       "minimum": 0,
       "description": "Stall detector timeout; 0 is off."
     },
+    "maxIdleProbeRuns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "With idleContinuationBackoff, pause after this many automatic runs in a row that changed no file, goal, or task; 0 never pauses, unset is 12."
+    },
     "maxIdleTurns": {
       "type": "integer",
       "minimum": 0,

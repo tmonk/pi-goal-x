@@ -3,6 +3,13 @@
 All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
+### Added
+
+- `maxIdleProbeRuns` (default 12, `0` = never) pauses a goal after this many automatic runs in a row that changed no file, goal, or task. `idleContinuationBackoff` deliberately slows idle turns and never stops them, and the no-tool-call breaker only fires when a run makes **zero** tool calls, so an agent that polls an external system with one read per turn continues forever: measured on the box, 110 automatic runs in one hour, all of them `gh pr view` / Jenkins reads, with the goal's last real work four hours earlier. Backoff paces the ladder; the probe cap is what bounds it.
+
+### Changed
+
+- The pause reason names the awaited-work cure (a background task that wakes the session) instead of only telling the person to resume.
 ### Changed
 
 - `maxAutonomousRuns: 0` now says what it does everywhere it is written. The agent-facing hint read "caps runs; 0 disables", which an agent can read as "0 disables the cap" and write in order to raise it; the setting allows zero runs, so writing it pauses the running goal on its next continuation. The hint, the settings validation message, the JSON-schema description, the allowance menu label, the README row and the pause reason now say that 0 allows no runs and pauses the goal, and that deleting the key is what removes the cap. Behaviour is unchanged.

@@ -102,6 +102,8 @@ export interface GoalSettingsLayer {
 	stallTimeoutMinutes?: number;
 	/** Pause after this many automatic turns in a row with no tool call (default 4; 0 = never). */
 	maxIdleTurns?: number;
+	/** With idle backoff on, pause after this many automatic runs in a row that changed no file, goal, or task (default 12; 0 = never). */
+	maxIdleProbeRuns?: number;
 	/** Pause a goal after this many minutes of active time (0 or unset = no limit). */
 	maxGoalMinutes?: number;
 	/** Stop a completion audit that runs longer than this many minutes (0 or unset = no limit). */
@@ -486,6 +488,7 @@ export function parseSettingsLayer(
 			}
 			case "stallTimeoutMinutes":
 			case "maxIdleTurns":
+			case "maxIdleProbeRuns":
 			case "maxGoalMinutes":
 			case "auditorTimeoutMinutes":
 			case "auditorMaxToolCalls":

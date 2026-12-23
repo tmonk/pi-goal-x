@@ -192,5 +192,6 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
 	// Raised from 530,000 for the customising settings (dashboard, texts, instructions, module), which are read with the settings.
 	// Raised from 540,000 for the compaction-abort latch in goal-events.ts: 900 bytes, no new file.
-	assert.ok(bytes < 541_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 528 KiB)`);
+	// Raised to 543,000 for the probe cap (maxIdleProbeRuns): 1,595 bytes measured against 880632e, no new file.
+	assert.ok(bytes < 543_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 528 KiB)`);
 });

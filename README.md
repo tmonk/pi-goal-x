@@ -119,6 +119,7 @@ Open `/goal-settings` to change these options. You can save defaults for all pro
 | Autonomous run allowance (`maxAutonomousRuns`) | Positive whole number of extension-started runs per creation or `/goal-resume` period. **Unset means unlimited; zero allows no runs, so the goal pauses as soon as it tries to continue** (delete the key for unlimited). Settings edits change the limit without resetting usage. |
 | Autonomous runs line (`showAutonomousRuns`) | Controls the `Autonomous runs: N/limit` line that appears for a finite allowance. Defaults to `true`. |
 | Idle turns (`maxIdleTurns`) | Pause after this many automatic turns in a row with no tool call. Defaults to `4`; `0` turns it off. |
+| Idle probe runs (`maxIdleProbeRuns`) | With `idleContinuationBackoff` on, pause after this many automatic runs in a row that changed no file, goal, or task. Reads and status probes count. Defaults to `12`; `0` turns it off. Backoff paces idle turns; this is what stops them. |
 | Task tracking (`disableTasks`) | Turn task lists on or off. Set to `true` to disable them. |
 | Subtask depth (`subtaskDepth`) | Limit how many levels of subtasks the agent can create. |
 | Completion requirements (`disableContracts`) | Turn explicit goal and task completion requirements on or off. Set to `true` to disable them. |

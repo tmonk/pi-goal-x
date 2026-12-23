@@ -1052,6 +1052,52 @@ test("idle-turn breaker: a tool call resets the streak, and get_goal-free turns 
 	assert.equal(h.sent.length, 13);
 });
 
+test("probe cap: opted-in idle backoff stops a run of probe-only automatic runs after maxIdleProbeRuns", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false, true);
+	writeProjectSettings(h.cwd, { idleContinuationBackoff: true, maxIdleProbeRuns: 3 });
+	invalidateGoalSettingsCache();
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin();
+	// Backoff paces each idle run, so the ladder's saved delay has to elapse before the next one is admitted.
+	for (const [index, delay] of [0, 30_000, 60_000, 120_000].entries()) {
+		h.core.scheduler.settled(h.ctx);
+		if (delay) { h.core.scheduler.schedule(h.ctx); t.mock.timers.tick(delay - 1); }
+		t.mock.timers.tick(1);
+		if (index < 3) {
+			h.admit();
+			assert.equal(h.core.state.goal?.status, "active", `still active after probe run ${index + 1}`);
+			assert.equal(h.sent.length, index + 1, `probe run ${index + 1} was delivered`);
+		}
+	}
+	assert.equal(h.core.state.goal?.status, "paused", "a run of reads is not progress forever");
+	assert.match(h.core.state.goal?.pauseReason ?? "", /no file, goal, or task change in 3 automatic runs/i);
+});
+
+test("probe cap: a world-changing call resets the streak, so real work never trips it", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false, true);
+	writeProjectSettings(h.cwd, { idleContinuationBackoff: true, maxIdleProbeRuns: 3 });
+	invalidateGoalSettingsCache();
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin();
+	for (let run = 0; run < 9; run++) {
+		h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+		h.core.scheduler.noteTool();
+		if (run % 2 === 1) h.core.scheduler.recordWork();
+		h.admit();
+	}
+	assert.equal(h.core.state.goal?.status, "active");
+});
+
+test("probe cap: 0 never pauses", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false, true);
+	writeProjectSettings(h.cwd, { idleContinuationBackoff: true, maxIdleProbeRuns: 0 });
+	invalidateGoalSettingsCache();
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin();
+	for (let run = 0; run < 20; run++) { h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1); h.core.scheduler.noteTool(); h.admit(); }
+	assert.equal(h.core.state.goal?.status, "active");
+});
+
 test("idle-turn breaker: maxIdleTurns 0 never pauses", async t => {
 	const h = await fixture(t, undefined, "owner", undefined, false);
 	writeProjectSettings(h.cwd, { strictExecutionContract: false, maxIdleTurns: 0 });

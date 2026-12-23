@@ -45,6 +45,7 @@ const settingRows = (): SettingRow[] => [
 	{ key: "showContextUsage", label: t("show context usage line"), section: t("Goal behavior"), kind: "boolean" },
 	{ key: "stallTimeoutMinutes", label: t("stall timeout (minutes)"), section: t("Goal behavior"), kind: "positiveInteger" },
 	{ key: "maxIdleTurns", label: t("pause after idle turns (0 = never)"), section: t("Goal behavior"), kind: "positiveInteger" },
+	{ key: "maxIdleProbeRuns", label: t("pause after idle probe runs (0 = never)"), section: t("Goal behavior"), kind: "positiveInteger" },
 	{ key: "maxGoalMinutes", label: t("goal time limit (minutes, 0 = none)"), section: t("Goal behavior"), kind: "positiveInteger" },
 	{ key: "draftStyle", label: t("draft style"), section: t("Goal behavior"), kind: "choice", choices: ["ask", "propose"],
 		help: t("ask: the drafter asks questions first. propose: it drafts straight away and you tweak it.") },
@@ -74,7 +75,7 @@ const BOOLEAN_KEYS = new Set<string>([
 ]);
 
 /** Integer settings whose minimum is 0; every other integer setting starts at 1. */
-const ZERO_ALLOWED_KEYS = new Set<string>(["stallTimeoutMinutes", "objectiveMaxChars", "maxAutonomousRuns", "maxIdleTurns", "maxGoalMinutes", "auditorTimeoutMinutes", "auditorMaxToolCalls"]);
+const ZERO_ALLOWED_KEYS = new Set<string>(["stallTimeoutMinutes", "objectiveMaxChars", "maxAutonomousRuns", "maxIdleTurns", "maxIdleProbeRuns", "maxGoalMinutes", "auditorTimeoutMinutes", "auditorMaxToolCalls"]);
 
 function settingsValue(config: GoalSettings, key: keyof GoalSettings | string): string {
 	if (BOOLEAN_KEYS.has(key)) return (config as Record<string, unknown>)[key] === true ? "true" : "false";
@@ -82,6 +83,7 @@ function settingsValue(config: GoalSettings, key: keyof GoalSettings | string): 
 	if (key === "maxAutonomousRuns") return config.maxAutonomousRuns === 0 ? t("0 (no runs: goal pauses)") : String(config.maxAutonomousRuns ?? t("unlimited (default)"));
 	if (key === "stallTimeoutMinutes") return config.stallTimeoutMinutes !== undefined ? String(config.stallTimeoutMinutes) : "0";
 	if (key === "maxIdleTurns") return String(config.maxIdleTurns ?? 4);
+	if (key === "maxIdleProbeRuns") return String(config.maxIdleProbeRuns ?? 12);
 	if (key === "auditorTimeoutMinutes") return String(config.auditorTimeoutMinutes ?? 0);
 	if (key === "auditorMaxToolCalls") return String(config.auditorMaxToolCalls ?? 0);
 	if (key === "maxGoalMinutes") return String(config.maxGoalMinutes ?? 0);

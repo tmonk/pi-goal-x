@@ -38,6 +38,8 @@ export class GoalScheduler {
 	private runTools = 0;
 	private runWasDispatch = false;
 	private idleStreak = 0;
+	// Automatic runs in a row that changed nothing the harness can see (reads, status probes).
+	private probeStreak = 0;
 	private runPacingEnabled = false;
 	private denied = false;
 	// Background work that other extensions report with "pi-goal:busy", by source. While any is running, no continuation is queued.
@@ -156,7 +158,7 @@ export class GoalScheduler {
 
 	restore(ctx: ExtensionContext): void {
 		this.attach(ctx);
-		this.idleStreak = 0;
+		this.idleStreak = 0; this.probeStreak = 0;
 		this.inRun = false; this.declared = false; this.runGoalId = undefined; this.denied = false;
 		this.cancelTimer();
 		this.safe(ctx, () => {
@@ -190,7 +192,7 @@ export class GoalScheduler {
 
 	/** Only explicit user resume resets spent allowance, including while already active/waiting. */
 	resume(ctx: ExtensionContext): boolean {
-		this.idleStreak = 0;
+		this.idleStreak = 0; this.probeStreak = 0;
 		invalidateGoalSettingsCache();
 		if (this.limit(ctx) === 0) { ctx.ui.notify(this.allowanceReason(ctx).notice, "warning"); return false; }
 		try {
@@ -210,7 +212,7 @@ export class GoalScheduler {
 		} catch (error) { ctx.ui.notify(String(error), "warning"); return false; }
 	}
 	kickoff(ctx: ExtensionContext): void {
-		this.idleStreak = 0;
+		this.idleStreak = 0; this.probeStreak = 0;
 		// A goal created in ordinary user work can finish in that run. Replacing
 		// another run's goal needs its own saved kickoff and fresh attribution.
 		if (this.inRun && (!this.runGoalId || this.runGoalId === this.core.state.goal?.id)) return;
@@ -307,7 +309,7 @@ export class GoalScheduler {
 		this.takeover(ctx);
 	}
 	takeover(ctx: ExtensionContext): void {
-		this.idleStreak = 0;
+		this.idleStreak = 0; this.probeStreak = 0;
 		this.cancelTimer(); this.core.runtime.clearContinuationState();
 		this.declared = false;
 		const s = this.core.state.goal?.scheduler;
@@ -337,8 +339,17 @@ export class GoalScheduler {
 			if (!strict) {
 				// Idle-turn breaker: an automatic turn with no tool call is idle. A few in a row means the agent is only talking.
 				this.idleStreak = this.runWasDispatch && this.runTools === 0 ? this.idleStreak + 1 : 0;
-				// Users who opted into idle backoff chose to slow idle turns, not stop them.
+				// Backoff paces idle turns; a run of pure reads and status probes is not progress, so cap it instead of paying forever.
 				const settings = loadGoalSettings(ctx.cwd);
+				this.probeStreak = settings.idleContinuationBackoff && this.runPacingEnabled && this.runWasDispatch && !this.runHadWork ? this.probeStreak + 1 : 0;
+				const maxProbe = settings.maxIdleProbeRuns ?? 12;
+				if (maxProbe > 0 && this.probeStreak >= maxProbe) {
+					this.probeStreak = 0;
+					const reason = commandInstructions(`The agent made no file, goal, or task change in ${maxProbe} automatic runs in a row (reads and status probes only), so the goal was paused. Use /goal-resume to continue, raise "pause after idle probe runs" in /goal-settings, or watch the awaited work with a background task that wakes this session.`, this.core.loadedCommands);
+					this.pause(ctx, reason, commandInstructions(t("No file, goal, or task change in {n} automatic runs in a row. Goal paused. Use /goal-resume to continue.", { n: maxProbe }), this.core.loadedCommands));
+					return;
+				}
+				// Users who opted into idle backoff chose to slow idle turns, not stop them.
 				const maxIdle = settings.idleContinuationBackoff ? 0 : settings.maxIdleTurns ?? 4;
 				if (maxIdle > 0 && this.idleStreak >= maxIdle) {
 					this.idleStreak = 0;
