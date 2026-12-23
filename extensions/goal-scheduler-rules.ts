@@ -27,7 +27,8 @@ export function markImplicitReady(s: GoalSchedulerState): void {
 /**
  * Idle pacing after a run that did nothing. One immediate reasoning-only
  * continuation, then 30s, 60s, 120s, 240s and 300s. The streak saturates to keep
- * long-running state bounded. A run with work, or a changed goal, resets it.
+ * long-running state bounded. A run that changed the goal record, or ran a tool that can change state,
+ * resets it; a run of probes (bash, read, gh) does not, so polling a build lets the ladder engage.
  */
 export function nextIdlePacing(previous: GoalSchedulerState["idle"], progressed: boolean, now: number): GoalSchedulerState["idle"] {
 	if (progressed) return undefined;

@@ -274,6 +274,7 @@ export class GoalScheduler {
 	/** Work in any tool turn counts until the entire logical execution settles. */
 	/** Any tool call except get_goal means the turn did something. Counts toward the idle-turn breaker. */
 	noteTool(): void { if (this.inRun) this.runTools++; }
+	/** Pacing work means a tool that could change the world, so a run of probes cannot reset the ladder. */
 	recordWork(): void { if (this.inRun && this.runPacingEnabled) this.runHadWork = true; }
 	turn(ctx: ExtensionContext): void {
 		if (!this.declared) return;

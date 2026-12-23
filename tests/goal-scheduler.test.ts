@@ -1125,3 +1125,31 @@ test("goal time limit: an automatic turn is not queued once the goal has used it
 	assert.equal(h.core.state.goal?.status, "paused");
 	assert.match(h.core.state.goal?.pauseReason ?? "", /time limit of 30 minutes/);
 });
+
+test("a run of probes paces the heartbeat, and only the goal record resets it", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false, true);
+	const idle = () => h.core.state.goal?.scheduler?.idle;
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin(); h.core.scheduler.noteTool(); h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1); h.admit();
+	assert.equal(idle()?.runs, 1, "the first reasoning-only run paces immediately");
+	h.begin(); h.core.scheduler.noteTool(); h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	const paced = idle();
+	assert.equal(paced?.runs, 2, "a run of probes is still an idle run");
+	assert.ok(paced && paced.nextAt - Date.now() >= 29_000, `expected the 30s ladder step, got ${paced ? paced.nextAt - Date.now() : "no pacing"}`);
+	h.begin(); h.core.scheduler.noteTool();
+	h.core.goalService.apply(h.ctx, { mutate: g => ({ ...g, objective: "Progress the goal record can show" }) });
+	h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	assert.equal(idle(), undefined, "a goal record changed inside the run renews the heartbeat");
+});
+
+test("a run that only polled an external build is idle, so the ladder engages", async t => {
+	const h = await fixture(t, undefined, "owner", undefined, false, true);
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	h.begin(); h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1); h.admit();
+	h.begin(); h.core.scheduler.noteTool();
+	await h.handlers.tool_call!({ toolName: "bash", input: { command: "gh pr view 336 --json state" } }, h.ctx);
+	h.core.scheduler.settled(h.ctx); t.mock.timers.tick(1);
+	const paced = h.core.state.goal?.scheduler?.idle;
+	assert.equal(paced?.runs, 2, "the poll run changed nothing, so it is an idle run");
+	assert.ok(paced && paced.nextAt - Date.now() >= 29_000, `expected the 30s ladder step, got ${paced ? paced.nextAt - Date.now() : "no pacing"}`);
+});

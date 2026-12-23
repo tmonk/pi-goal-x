@@ -143,6 +143,13 @@ export function assistantTurnTokens(message: unknown): number {
 	return usageChannelTokens(usage.input) + usageChannelTokens(usage.output);
 }
 
+// Probes (bash, read, gh) are not pacing work: counting them held the idle ladder at its zero-delay step.
+export const GOAL_MUTATING_TOOLS = new Set(["write", "edit", "multiedit", "apply_patch", "notebook-edit"]);
+
+export function isGoalMutatingToolCall(toolName: string): boolean {
+	return GOAL_MUTATING_TOOLS.has(toolName);
+}
+
 export function isMeaningfulProgressToolCall(toolName: string, args: unknown): boolean {
 	if (!GOAL_PROGRESS_TOOL_SET.has(toolName)) return false;
 	if (toolName === "read") {

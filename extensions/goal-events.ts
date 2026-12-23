@@ -14,6 +14,7 @@ import {
 	hasNetworkErrorAssistantMessage,
 	isAbortedAssistantMessage,
 	isErrorAssistantMessage,
+	isGoalMutatingToolCall,
 	isMeaningfulProgressToolCall,
 } from "./goal-format.ts";
 import { invalidateGoalLedgerCache, type GoalLedgerEvent } from "./goal-ledger.ts";
@@ -317,9 +318,7 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		// Track Oracle work attempts; this does not authorize scheduling.
 		if (isMeaningfulProgressToolCall(event.toolName, event.input)) {
 			core.state.goalWorkToolCalledThisTurn = true;
-			// Goal mutations are measured by content changes at settlement. A
-			// ready declaration or an unchanged task update is only bookkeeping.
-			if (event.toolName !== "update_goal" && event.toolName !== "update_goal_task") core.scheduler.recordWork();
+			if (isGoalMutatingToolCall(event.toolName)) core.scheduler.recordWork();
 			// Issue #26: record a meaningful work attempt against armed Oracle
 			// advice. get_goal / echo-only reads are excluded upstream by
 			// isMeaningfulProgressToolCall.

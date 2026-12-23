@@ -39,6 +39,7 @@ export {
 	hasNetworkErrorAssistantMessage,
 	isAbortedAssistantMessage,
 	isErrorAssistantMessage,
+	isGoalMutatingToolCall,
 	isMeaningfulProgressToolCall,
 	isNetworkErrorAssistantMessage,
 	providerErrorText,
