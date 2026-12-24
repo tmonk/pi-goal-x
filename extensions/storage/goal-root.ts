@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { loadSettingsSnapshot } from "../settings/resolve.ts";
+import { defaultGoalPoolRoot } from "./goal-pool-cwd.ts";
 
 export interface GoalStorageContext {
 	cwd: string;
@@ -10,6 +11,8 @@ export interface GoalStorageContext {
 	sessionManager?: { getSessionId(): string | undefined };
 }
 
+
+
 // Host contexts change between hooks; the session manager owns their lifetime.
 const roots = new WeakMap<object, { id: string | undefined; cwd: string; root: string }>();
 
@@ -17,7 +20,7 @@ export function goalStorageRoot(ctx: GoalStorageContext): string {
 	if (ctx.goalStorageRoot !== undefined) return ctx.goalStorageRoot;
 	// Low-level cwd-only callers retain the original zero-settings-I/O contract.
 	// Host sessions resolve configuration once; detached readers take a snapshot.
-	return ctx.sessionManager ? configuredGoalRoot(ctx) : path.resolve(ctx.cwd, ".pi/goals");
+	return ctx.sessionManager ? configuredGoalRoot(ctx) : defaultGoalPoolRoot(ctx.cwd);
 }
 
 function configuredGoalRoot(ctx: GoalStorageContext): string {
@@ -32,7 +35,7 @@ function configuredGoalRoot(ctx: GoalStorageContext): string {
 	const invalid = settings.diagnostics.find(d => d.settingPath === "goalsRoot" && source !== "environment" && (d.scope === "project" || source !== "project"));
 	if (invalid) throw new Error(`Invalid goalsRoot: ${invalid.message}`);
 	const configured = settings.value.goalsRoot;
-	let root = path.resolve(ctx.cwd, ".pi/goals");
+	let root = defaultGoalPoolRoot(ctx.cwd);
 	if (configured !== undefined) {
 		const expanded = configured === "~" ? os.homedir() : configured.startsWith("~/") ? path.join(os.homedir(), configured.slice(2)) : configured;
 		if (!path.isAbsolute(expanded) || expanded.includes("\0")) throw new Error("goalsRoot / PI_GOAL_ROOT must be an absolute path or ~/path; reload after correcting it.");
@@ -65,12 +68,12 @@ export function goalStoragePath(ctx: GoalStorageContext, logical: string): strin
 }
 
 export function isExternalGoalStorage(ctx: GoalStorageContext): boolean {
-	return goalStorageRoot(ctx) !== path.resolve(ctx.cwd, ".pi/goals");
+	return goalStorageRoot(ctx) !== defaultGoalPoolRoot(ctx.cwd);
 }
 
 export function goalPoolSnapshotPath(ctx: GoalStorageContext): string {
 	const root = goalStorageRoot(ctx);
-	return root === path.resolve(ctx.cwd, ".pi/goals")
+	return root === defaultGoalPoolRoot(ctx.cwd)
 		? path.join(path.dirname(root), ".goals-pool-snapshot.json")
 		: path.join(root, ".metadata", ".goals-pool-snapshot.json");
 }
@@ -79,7 +82,7 @@ export function goalPoolSnapshotPath(ctx: GoalStorageContext): string {
 export function ensureGoalStorageDirectory(ctx: GoalStorageContext, logical: string, verifyDefault = true): void {
 	const root = goalStorageRoot(ctx);
 	const target = goalStoragePath(ctx, logical);
-	if (root === path.resolve(ctx.cwd, ".pi/goals")) {
+	if (root === defaultGoalPoolRoot(ctx.cwd)) {
 		// Usually the folder is already there: one lstat answers both questions.
 		try {
 			const stat = fs.lstatSync(target);

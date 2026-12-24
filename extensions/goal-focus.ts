@@ -1,4 +1,3 @@
-import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { GoalInterruption } from "./goal-interruption.ts";
 import { FOCUS_ENTRY, STATE_ENTRY } from "./goal-format.ts";
@@ -21,6 +20,7 @@ import { mergeGoalPromptFromDisk, readActiveGoalPoolAsync, sanitizeGoalPaths } f
 import { claimGoal, claimIdentity, claimStanding, describeClaim, releaseGoalClaim, type GoalClaim } from "./storage/goal-claim-store.ts";
 import { readSessionFocus, writeSessionFocus } from "./storage/goal-focus-store.ts";
 import { goalStorageContext, type GoalStorageContext } from "./storage/goal-root.ts";
+import { defaultGoalPoolRoot } from "./storage/goal-pool-cwd.ts";
 
 interface GoalFocusDeps {
 	pi: ExtensionAPI;
@@ -170,10 +170,10 @@ export class GoalFocus {
 		if (revision !== session.focusRevision) return;
 		// The host may invalidate a context while disk I/O is pending.
 		ctx.sessionManager.getSessionId?.();
-		const defaultRoot = path.resolve(ctx.cwd, ".pi/goals");
+		const defaultRoot = defaultGoalPoolRoot(ctx.cwd);
 		session.focusStorageRoot = storage.goalStorageRoot;
 		session.focusStore = { ...storage, sessionManager: { getSessionId: () => ctx.sessionManager.getSessionId() ?? "unknown-session" } };
-		session.externalFocusRoot = session.focusStorageRoot !== path.resolve(storage.cwd, ".pi/goals");
+		session.externalFocusRoot = session.focusStorageRoot !== defaultGoalPoolRoot(storage.cwd);
 		session.goalsById = pool;
 		session.tasksEnabled = !loadGoalSettings(ctx.cwd).disableTasks;
 		session.assignFocusedGoalId(null);

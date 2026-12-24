@@ -1,6 +1,7 @@
 /** Two pi sessions, one shared goal pool: what leaked between them. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -178,4 +179,35 @@ test("a goal that stays paused does not keep writing pause events", () => {
 	assert.deepEqual(pausedLedger(paused, moved), [], "bookkeeping while paused adds nothing");
 	const repaused = { ...paused, pauseReason: "Idle for 20 minutes" } as unknown as GoalRecord;
 	assert.equal(pausedLedger(paused, repaused)[0]?.type, "goal_paused", "a new pause reason is a new event");
+});
+
+test("a worktree session works on the repository's goals, not a second pool", async () => {
+	const repo = mkdtempSync("/tmp/goal-worktree-");
+	try {
+		const git = (args: string[], cwd: string = repo) => execFileSync("git", args, { cwd, stdio: "pipe" });
+		git(["init", "-q"]);
+		git(["config", "user.email", "test@example.com"]);
+		git(["config", "user.name", "Test"]);
+		fs.writeFileSync(path.join(repo, "README.md"), "project\n");
+		git(["add", "README.md"]);
+		git(["commit", "-qm", "base"]);
+		const worktree = path.join(repo, ".worktrees", "agent");
+		git(["worktree", "add", "-q", worktree, "-b", "wt/agent"]);
+
+		const primary = harness(repo, "session-primary");
+		await primary.sessionStart();
+		await primary.callTool("create_goal", { objective: OBJECTIVE });
+		const goalId = primary.core.state.goal!.id;
+
+		const inWorktree = harness(worktree, "session-worktree");
+		await inWorktree.sessionStart();
+		await inWorktree.callTool("set_goal_tasks", { goal_id: goalId, tasks: [{ id: "task-1", title: "Work the same goal from the worktree" }] });
+
+		const poolFiles = fs.readdirSync(path.join(repo, ".pi", "goals"));
+		assert.ok(poolFiles.some(f => f.endsWith(`_${goalId}.md`)), `the goal did not stay in the repository pool: ${goalId} not in ${JSON.stringify(poolFiles)}`);
+		assert.equal(poolFiles.filter(f => f.startsWith("active_goal_")).length, 1, "the worktree opened a second pool");
+		assert.equal(fs.existsSync(path.join(worktree, ".pi", "goals")), false, "the worktree created its own goal folder");
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
 });

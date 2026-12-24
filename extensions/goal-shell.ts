@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { runGoalCompletionAuditor } from "./goal-auditor.ts";
 import { commandProblems, registerCommandRoots, type GoalCommandId } from "./goal-command-table.ts";
@@ -9,6 +8,7 @@ import {
 import {
 	CREATE_GOAL_TOOL, GET_GOAL_TOOL, PROPOSE_DRAFT_TOOL, QUESTIONNAIRE_TOOL, SET_GOAL_TASKS_TOOL, UPDATE_GOAL_TASK_TOOL, UPDATE_GOAL_TOOL, lateRender,
 } from "./goal-tool-defs.ts";
+import { defaultGoalPoolRoot } from "./storage/goal-pool-cwd.ts";
 import { configureLocale } from "./i18n/index.ts";
 import { startupSettings, type StartupSettings } from "./goal-startup.ts";
 import type { GoalEngine } from "./goal-engine.ts";
@@ -29,7 +29,7 @@ function hasGoalWork(ctx: ExtensionContext, startup: StartupSettings): boolean {
 	if (startup.customGoalsRoot) return true;
 	try {
 		if (ctx.sessionManager.getBranch().some(entry => String((entry as { customType?: unknown }).customType ?? "").startsWith("pi-goal"))) return true;
-		return fs.readdirSync(path.resolve(ctx.cwd, ".pi/goals")).some(isActiveGoalFileName);
+		return fs.readdirSync(defaultGoalPoolRoot(ctx.cwd)).some(isActiveGoalFileName);
 	} catch (error) {
 		return (error as NodeJS.ErrnoException).code !== "ENOENT";
 	}
