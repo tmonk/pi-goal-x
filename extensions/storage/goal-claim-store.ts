@@ -164,6 +164,28 @@ export function releaseGoalClaim(ctx: GoalStorageContext, goalId: string, sessio
 	}
 }
 
+export function isClaimLive(claim: GoalClaim): boolean {
+	return claimIsHeld(claim);
+}
+
+export function listGoalClaims(ctx: GoalStorageContext): GoalClaim[] {
+	try {
+		const dir = goalStoragePath(ctx, CLAIM_DIR);
+		return fs.readdirSync(dir)
+			.filter(name => name.endsWith(".claim.json"))
+			.map(name => {
+				try {
+					return asClaim(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")), name.slice(0, -".claim.json".length));
+				} catch {
+					return null;
+				}
+			})
+			.filter((claim): claim is GoalClaim => !!claim);
+	} catch {
+		return [];
+	}
+}
+
 export function describeClaim(claim: GoalClaim): string {
 	return `session ${claim.sessionId} (pid ${claim.pid}, host ${claim.host}, cwd ${claim.cwd}, last active ${claim.heartbeatAt})`;
 }

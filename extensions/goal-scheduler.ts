@@ -2,6 +2,7 @@ import { commandInstructions } from "./goal-controls.ts";
 import { randomUUID } from "node:crypto";
 import type { ExtensionContext, AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { asRecord, type GoalRecord } from "./goal-record.ts";
+import type { GoalLedgerEvent } from "./goal-ledger-events.ts";
 import { goalDetails } from "./goal-format.ts";
 import { budgetReached } from "./goal-accounting.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
@@ -18,6 +19,13 @@ import { GOAL_BUSY_EVENT } from "./goal-startup.ts";
 
 /** The longest background work can hold continuation before one normal turn goes out anyway. */
 const BUSY_HOLD_FALLBACK_MS = 60 * 60_000;
+
+/** A goal already paused stays paused: only the transition into paused earns a ledger line. */
+export function pausedLedger(before: GoalRecord | null, after: GoalRecord): GoalLedgerEvent[] {
+	if (after.status !== "paused") return [];
+	if (before && before.id === after.id && before.status === "paused" && before.pauseReason === after.pauseReason) return [];
+	return [{ type: "goal_paused", goalId: after.id, reason: after.pauseReason ?? "Scheduling paused", source: "agent", at: new Date().toISOString() }];
+}
 
 /**
  * Scheduling intent is durable; timers only arrange an opportunity to claim it.
@@ -75,9 +83,8 @@ export class GoalScheduler {
 		if (error || this.core.goalService.isTurnBuffered()) throw new Error(error || "Goal changes have not reached disk.");
 		const id = this.core.state.goal?.id;
 		if (!id) throw new Error("No focused goal.");
-		const result = this.core.goalService.apply(ctx, { expectedGoalId: id, mutate: change,
-			ledger: g => g.status === "paused" ? [{ type: "goal_paused", goalId: g.id, reason: g.pauseReason ?? "Scheduling paused", source: "agent", at: new Date().toISOString() }] : [],
-		});
+		const before = this.core.state.goal;
+		const result = this.core.goalService.apply(ctx, { expectedGoalId: id, mutate: change, ledger: g => pausedLedger(before, g) });
 		if (!result.ok) throw new Error(result.message);
 		this.core.updateUI(ctx);
 		return result.goal;

@@ -15,6 +15,8 @@ import {
 	otherOpenGoalCount,
 } from "./goal-pool.ts";
 import { clearGoalCommandMessage } from "./goal-policy.ts";
+import { describeClaim, isClaimLive, listGoalClaims, readGoalClaim } from "./storage/goal-claim-store.ts";
+import { listSessionFocus } from "./storage/goal-focus-store.ts";
 import { invalidateGoalLedgerCache, readGoalLedger } from "./goal-ledger.ts";
 import { invalidateGoalSettingsCache } from "./settings/files.ts";
 import { loadGoalSettings, effectiveSettingsReport } from "./settings/resolve.ts";
@@ -327,6 +329,39 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 		return JSON.stringify(loadGoalSettings(ctx.cwd));
 	}
 
+	/** A goal pool is shared, so the status names who holds the focused goal, not just its state. */
+	function ownerReport(ctx: ExtensionContext): string {
+		const goalId = core.state.focusedGoalId;
+		if (!goalId) return t("goal owner: no focused goal");
+		const claim = readGoalClaim(goalStore(ctx), goalId);
+		return t("goal owner: {owner}", { owner: claim ? describeClaim(claim) : t("unclaimed") });
+	}
+
+	function goalStore(ctx: ExtensionContext) {
+		return { cwd: ctx.cwd, sessionManager: ctx.sessionManager };
+	}
+
+	/** Who is working in this pool: every goal claim and every session focus record, with liveness. */
+	function showGoalSessions(ctx: ExtensionContext): void {
+		const store = goalStore(ctx);
+		const claims = listGoalClaims(store);
+		const focuses = listSessionFocus(store);
+		const me = ctx.sessionManager.getSessionId() ?? "unknown-session";
+		const lines: string[] = [t("Goal pool: {path}", { path: goalStorageRoot(ctx) }), ""];
+		lines.push(t("Goal claims ({n}):", { n: claims.length }));
+		for (const claim of claims) {
+			const mine = claim.sessionId === me ? t(" (this session)") : "";
+			lines.push(`  ${claim.goalId} -> ${describeClaim(claim)}${mine}${claim.sessionId === me || isClaimLive(claim) ? "" : t(" (holder gone, the goal is free)")}`);
+			if (claim.takenFrom) lines.push(t("    taken from session {id} (pid {pid}) on {at}", { id: claim.takenFrom.sessionId, pid: claim.takenFrom.pid, at: claim.takenFrom.at }));
+		}
+		lines.push("", t("Session focus records ({n}):", { n: focuses.length }));
+		for (const focus of focuses) {
+			lines.push(`  ${focus.sessionId}${focus.sessionId === me ? t(" (this session)") : ""} -> ${focus.focusedGoalId ?? t("no goal")} (${focus.at})`);
+		}
+		if (claims.length === 0 && focuses.length === 0) lines.push(t("No goal in this pool is claimed, and no session has recorded focus."));
+		ctx.ui.notify(lines.join("\n"), "info");
+	}
+
 	async function showGoalStatus(rawArgs: string, ctx: ExtensionContext): Promise<void> {
 		core.reconcileFocusedGoalFromDisk(ctx);
 		if (core.state.goal) core.lifecycle.syncPromptFromDisk(ctx);
@@ -358,7 +393,7 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			checkpointSessionFile: sessionFileOf(ctx),
 			// Settings and their provenance are shown only in verbose mode.
 			cacheLine: verbose ? [core.state.cacheStats.line(), sharedLiveRetention().restartNote(), sharedRequestTrace().note()].filter(Boolean).join("\n") || undefined : undefined,
-			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) })] : [],
+			settingsReport: verbose ? [...effectiveSettingsReport(ctx.cwd), t("effective goal pool: {path}", { path: goalStorageRoot(ctx) }), ownerReport(ctx)] : [],
 		});
 		ctx.ui.notify(text, "info");
 		core.updateUI(ctx);
@@ -529,6 +564,11 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 	define("goal-focus", {
 		handler: async (_rawArgs, ctx) => {
 			await focusGoalCommand(ctx);
+		},
+	});
+	define("goal-sessions", {
+		handler: async (_rawArgs, ctx) => {
+			showGoalSessions(ctx);
 		},
 	});
 	define("goal-unfocus", {

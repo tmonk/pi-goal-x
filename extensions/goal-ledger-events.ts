@@ -1,5 +1,13 @@
 /** Every event that can be appended to the goal ledger (one JSON object per line). */
-export type GoalLedgerEvent =
+export interface GoalLedgerSession {
+	id: string;
+	pid: number;
+	cwd: string;
+}
+
+export type GoalLedgerEvent = GoalLedgerVariants & { session?: GoalLedgerSession };
+
+type GoalLedgerVariants =
 	| { type: "goal_created"; goalId: string; objective: string; sisyphus: boolean; autoContinue: boolean; at: string }
 	| { type: "goal_focused"; goalId: string; reason: string; at: string }
 	| { type: "goal_unfocused"; reason: string; at: string }

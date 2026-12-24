@@ -1,6 +1,7 @@
 /** Two pi sessions, one shared goal pool: what leaked between them. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createGoal, goalFocusDetails, type GoalRecord } from "../extensions/goal-record.ts";
@@ -8,6 +9,8 @@ import { FOCUS_ENTRY, STATE_ENTRY } from "../extensions/goal-startup.ts";
 import { invalidateGoalSettingsCache } from "../extensions/settings/files.ts";
 import { invalidateGoalPoolCache, writeActiveGoalFile } from "../extensions/storage/goal-files.ts";
 import type { GoalServiceContext } from "../extensions/goal-service-types.ts";
+import { readGoalLedger } from "../extensions/goal-ledger.ts";
+import { pausedLedger } from "../extensions/goal-scheduler.ts";
 import { createExtensionHarness, type ExtensionHarness } from "./support/extension-harness.ts";
 import { tempDir } from "./support/fs.ts";
 
@@ -119,4 +122,60 @@ test("a goal written outside any session has no owner and stays available", asyn
 	await a.sessionStart();
 
 	assert.equal(a.core.state.focusedGoalId, goal.id, "an unclaimed goal is focusable by the first session that picks it");
+});
+
+test("every ledger event names the session that recorded it", async () => {
+	const cwd = mkdtempSync("/tmp/goal-isolation-ledger-");
+	try {
+		const h = harness(cwd, "session-a");
+		await h.sessionStart();
+		await h.callTool("create_goal", { objective: OBJECTIVE });
+		await h.callTool("update_goal_task", { task_id: "task-1", status: "complete", evidence: "inspected" });
+
+		const events = readGoalLedger({ cwd } as any).events;
+		assert.ok(events.length > 0, "the walk recorded nothing");
+		for (const event of events) {
+			assert.equal((event as any).session?.id, "session-a", `${event.type} was recorded without naming its session`);
+			assert.ok(typeof (event as any).session?.pid === "number", `${event.type} was recorded without a pid`);
+		}
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test("/goal-sessions and /goal-status say who holds the goal", async () => {
+	const cwd = mkdtempSync("/tmp/goal-isolation-view-");
+	try {
+		const h = harness(cwd, "session-a");
+		await h.sessionStart();
+		await h.callTool("create_goal", { objective: OBJECTIVE });
+		const goalId = h.core.state.goal!.id;
+
+		await h.runCommand("goal-sessions");
+		const view = h.notices.at(-1)!.message;
+		assert.match(view, new RegExp(goalId), "the sessions view does not name the goal");
+		assert.match(view, /session-a/, "the sessions view does not name the holder session");
+
+		await h.runCommand("goal-status", "verbose");
+		assert.match(h.notices.at(-1)!.message, /goal owner:.*session-a/, "status does not name the owner");
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+function harness(cwd: string, sessionId: string) {
+	return createExtensionHarness({ cwd, sessionId, hasUI: true });
+}
+
+
+test("a goal that stays paused does not keep writing pause events", () => {
+	const base = { id: "g1", status: "paused", pauseReason: "Waiting for a decision", scheduler: { used: 1 } } as unknown as GoalRecord;
+	const paused = base;
+
+	assert.deepEqual(pausedLedger(null, paused).map(e => e.type), ["goal_paused"], "the first pause is recorded");
+	assert.deepEqual(pausedLedger(paused, paused), [], "a scheduler tick that changes nothing adds nothing");
+	const moved = { ...paused, scheduler: { used: 3 } } as unknown as GoalRecord;
+	assert.deepEqual(pausedLedger(paused, moved), [], "bookkeeping while paused adds nothing");
+	const repaused = { ...paused, pauseReason: "Idle for 20 minutes" } as unknown as GoalRecord;
+	assert.equal(pausedLedger(paused, repaused)[0]?.type, "goal_paused", "a new pause reason is a new event");
 });

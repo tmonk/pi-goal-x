@@ -65,6 +65,7 @@ const EXPECTED_REGISTERED_COMMANDS = [
 	"goal-refresh",
 	"goal-recovery",
 	"goal-focus",
+	"goal-sessions",
 	"goal-unfocus",
 	"goal-settings",
 	"goal-tweak",
@@ -79,7 +80,7 @@ test("baseline: execution and drafting tools are registered in pinned order", ()
 	assert.deepEqual(registeredTools, [...EXPECTED_REGISTERED_TOOLS]);
 });
 
-test("baseline: exactly 16 slash commands are registered, in pinned order", () => {
+test("baseline: exactly 17 slash commands are registered, in pinned order", () => {
 	const { registeredCommands } = loadExtension();
 
 	assert.deepEqual(registeredCommands, [...EXPECTED_REGISTERED_COMMANDS]);

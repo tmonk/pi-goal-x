@@ -53,6 +53,7 @@ The settings keys below are stable action IDs, even after renaming an invocation
 | `goal-refresh` | Read state and settings again |
 | `goal-recovery` | Recovery report; also accepts `repair` |
 | `goal-focus` | Choose a goal |
+| `goal-sessions` | Show which session holds each goal |
 | `goal-unfocus` | Detach this session |
 | `goal-settings` | Settings and controls |
 | `goal-cancel` | Cancel a draft |

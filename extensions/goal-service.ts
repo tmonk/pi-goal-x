@@ -233,7 +233,11 @@ export class GoalService {
 	}
 
 	private appendLedger(ctx: GoalServiceContext, events: GoalLedgerEvent[]): boolean {
-		return appendLedgerEventsBestEffort(ctx, events, diagnostic => this.ref.onDiagnostic(diagnostic));
+		const sessionId = this.sessionId;
+		const stamped = sessionId
+			? events.map(event => ({ ...event, session: { id: sessionId, pid: process.pid, cwd: event.session?.cwd ?? ctx.cwd } }))
+			: events;
+		return appendLedgerEventsBestEffort(ctx, stamped, diagnostic => this.ref.onDiagnostic(diagnostic));
 	}
 
 	/** Safe focused record reconciliation from disk. */

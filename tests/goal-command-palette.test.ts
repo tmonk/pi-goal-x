@@ -14,7 +14,7 @@ import { activeGoalFiles, removeDir, tempDir } from "./support/fs.ts";
 
 const CURATED_COMMANDS = [
 	"goal", "sisyphus", "goal-direct", "sisyphus-direct", "goal-tweak", "goal-pause", "goal-resume",
-	"goal-clear", "goal-list", "goal-status", "goal-refresh", "goal-recovery", "goal-focus", "goal-unfocus", "goal-settings", "goal-cancel",
+	"goal-clear", "goal-list", "goal-status", "goal-refresh", "goal-recovery", "goal-focus", "goal-sessions", "goal-unfocus", "goal-settings", "goal-cancel",
 ];
 
 const REMOVED_COMMANDS = ["goals", "goals-set", "sisyphus-set", "goal-abort"];
@@ -24,7 +24,7 @@ function createHarness(cwd: string) {
 	return Object.assign(h, { messages: h.userMessages as string[], getActiveTools: () => h.activeTools });
 }
 
-test("exactly the fourteen curated commands are registered; legacy commands are absent", () => {
+test("exactly the fifteen curated commands are registered; legacy commands are absent", () => {
 	const cwd = tempDir("goal-palette-");
 	try {
 		const h = createHarness(cwd);
