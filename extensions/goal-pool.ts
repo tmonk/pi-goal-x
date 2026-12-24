@@ -34,6 +34,7 @@ export function resolveSessionFocus(args: {
 	focusEntry?: GoalFocusEntry | null;
 	legacyGoal?: GoalRecord | null;
 	autoSelectSingleGoal?: boolean;
+	diskFocus?: GoalFocusEntry | null;
 }): string | null {
 	const focusedGoalId = args.focusEntry?.focusedGoalId ?? null;
 	const focused = focusedGoalId ? focusedGoalFromPool(args.pool, focusedGoalId) : null;
@@ -47,6 +48,10 @@ export function resolveSessionFocus(args: {
 		if (args.pool.has(args.legacyGoal.id)) return args.legacyGoal.id;
 		args.pool.set(args.legacyGoal.id, cloneGoal(args.legacyGoal));
 		return args.legacyGoal.id;
+	}
+	if (args.diskFocus?.focusedGoalId) {
+		const mirrored = args.pool.get(args.diskFocus.focusedGoalId);
+		if (mirrored && mirrored.status !== "complete") return args.diskFocus.focusedGoalId;
 	}
 	// Auto-select single open goal only when explicitly enabled.
 	// Default (false): sessions start unfocused to prevent goals from

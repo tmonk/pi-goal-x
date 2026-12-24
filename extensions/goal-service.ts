@@ -11,6 +11,7 @@ import {
 	writeActiveGoalFile,
 } from "./storage/goal-files.ts";
 import { acquireGoalLock, type GoalLock } from "./storage/goal-lock.ts";
+import { claimGoal, claimIdentity, claimStanding, CLAIM_RENEW_MIN_INTERVAL_MS, describeClaim, releaseGoalClaim, renewGoalClaim, type GoalClaim } from "./storage/goal-claim-store.ts";
 import { appendLedgerEventsBestEffort } from "./goal-ledger-sink.ts";
 import { planReconcile } from "./goal-reconcile.ts";
 import { applyTaskBatch, applyTaskUpdate, withUpdatedTask } from "./goal-task-update.ts";
@@ -30,6 +31,10 @@ export type { GoalMutationOutcome, GoalServiceRef, GoalTaskUpdateSpec };
 
 const NO_FOCUSED_GOAL = "No focused goal to mutate.";
 const NO_TASK_LIST = "The goal has no task list.";
+
+function foreignOwnerMessage(claim: GoalClaim): string {
+	return `Goal ${claim.goalId} belongs to ${describeClaim(claim)}. A session that does not own the goal does not write it; ask that session to release it with /goal-release.`;
+}
 
 function staleFocusTokenMessage(token: { goalId: string }): string {
 	return `Mutation cancelled because goal ${token.goalId} is no longer focused in this session. The shared goal was not modified.`;
@@ -83,13 +88,49 @@ export class GoalService {
 	private readonly ref: GoalServiceRef;
 	private readonly usage = new UsageBaseline();
 	private readonly turn = new TurnBuffer();
+	private readonly standingCache = new Map<string, { at: number; claim: GoalClaim | null }>();
+	private readonly renewedAt = new Map<string, number>();
+	private sessionId: string | null = null;
 
 	constructor(ref: GoalServiceRef) {
 		this.ref = ref;
 	}
 
 	/** Open (or reopen) the per-turn transaction for the focused goal. */
+	private sessionIdFor(ctx: GoalServiceContext): string | null {
+		const id = ctx.sessionManager?.getSessionId();
+		if (id && id !== this.sessionId) this.standingCache.clear();
+		if (id) this.sessionId = id;
+		return this.sessionId ?? null;
+	}
+
+	private heldByOtherSession(ctx: GoalServiceContext, goalId: string): GoalClaim | null {
+		const cached = this.standingCache.get(goalId);
+		if (cached && Date.now() - cached.at < 1000) return cached.claim;
+		const sessionId = this.sessionIdFor(ctx);
+		// Storage-only contexts carry no session; without an identity nothing is refused.
+		if (!sessionId) return null;
+		const standing = claimStanding(ctx, goalId, { ...claimIdentity(ctx), sessionId });
+		const claim = standing.kind === "held" ? standing.claim : null;
+		this.standingCache.set(goalId, { at: Date.now(), claim });
+		return claim;
+	}
+
+	private forgetStanding(goalId: string): void {
+		this.standingCache.delete(goalId);
+	}
+
+	private renewClaim(ctx: GoalServiceContext, goalId: string): void {
+		const at = Date.now();
+		if (at - (this.renewedAt.get(goalId) ?? 0) < CLAIM_RENEW_MIN_INTERVAL_MS) return;
+		const sessionId = this.sessionIdFor(ctx);
+		if (!sessionId) return;
+		this.renewedAt.set(goalId, at);
+		renewGoalClaim(ctx, goalId, { ...claimIdentity(ctx), sessionId });
+	}
+
 	beginTurn(ctx: GoalServiceContext, goalId: string | null): void {
+		if (goalId) this.renewClaim(ctx, goalId);
 		if (this.turn.active) {
 			this.flushTurn(ctx);
 			// Lock contention must not discard the previous transaction. Keep it
@@ -113,6 +154,13 @@ export class GoalService {
 			this.turn.active = false;
 			return null;
 		}
+		const holder = this.heldByOtherSession(ctx, goal.id);
+		if (holder) {
+			this.turn.flushError = foreignOwnerMessage(holder);
+			this.turn.reject();
+			this.ref.onDiagnostic({ severity: "warning", source: "storage", goalId: goal.id, message: this.turn.flushError });
+			return null;
+		}
 		let lock: GoalLock;
 		try {
 			lock = acquireGoalLock(ctx, goal.id);
@@ -133,6 +181,8 @@ export class GoalService {
 			const written = this.turn.archive || next.status === "complete"
 				? archiveGoalFile(ctx, next)
 				: writeActiveGoalFile(ctx, next);
+			if (this.turn.archive || next.status === "complete") releaseGoalClaim(ctx, written.id, this.sessionIdFor(ctx) ?? "");
+			this.forgetStanding(written.id);
 			this.turn.active = false;
 			this.appendLedger(ctx, this.turn.ledger);
 			this.usage.track(written.id, written.usage);
@@ -257,6 +307,8 @@ export class GoalService {
 		}
 		const current = this.ref.getFocused();
 		if (!current) return { ok: false, message: NO_FOCUSED_GOAL };
+		const holder = this.heldByOtherSession(ctx, current.id);
+		if (holder) return { ok: false, message: foreignOwnerMessage(holder) };
 
 		// 2. expected goal id + focus revision validation.
 		if (spec.expectedGoalId != null && current.id !== spec.expectedGoalId) {
@@ -315,6 +367,8 @@ export class GoalService {
 			// 4. authoritative file write (active or archive). A failure here throws
 			//    and prevents any memory/ledger/focus/archive commit.
 			const written = spec.archive ? archiveGoalFile(ctx, mutated) : writeActiveGoalFile(ctx, mutated);
+			if (spec.archive || written.status === "complete") releaseGoalClaim(ctx, written.id, this.sessionIdFor(ctx) ?? "");
+			this.forgetStanding(written.id);
 
 			// 5. ledger append best effort.
 			this.appendLedger(ctx, ledgerEventsFor(spec, written));
@@ -381,6 +435,8 @@ export class GoalService {
 		if (!this.reconcileFocused(ctx)) return { ok: false, message: NO_FOCUSED_GOAL };
 		const current = this.ref.getFocused();
 		if (!current?.taskList) return { ok: false, message: NO_TASK_LIST };
+		const holder = this.heldByOtherSession(ctx, current.id);
+		if (holder) return { ok: false, message: foreignOwnerMessage(holder) };
 		let lock: GoalLock | undefined;
 		try {
 			let base = current;
@@ -409,6 +465,8 @@ export class GoalService {
 		}
 		const current = this.ref.getFocused();
 		if (!current) return { ok: false, message: NO_FOCUSED_GOAL };
+		const holder = this.heldByOtherSession(ctx, current.id);
+		if (holder) return { ok: false, message: foreignOwnerMessage(holder) };
 		if (spec.focusToken && !this.ref.isTokenCurrent(spec.focusToken)) {
 			return { ok: false, message: staleFocusTokenMessage(spec.focusToken) };
 		}
@@ -522,6 +580,9 @@ export class GoalService {
 	create(ctx: GoalServiceContext, spec: { goal: GoalRecord; ledger?: GoalLedgerEvent[] }): GoalMutationResult {
 		const previousGoalId = this.ref.getFocused()?.id ?? null;
 		const written = writeActiveGoalFile(ctx, spec.goal);
+		const sessionId = this.sessionIdFor(ctx);
+		claimGoal(ctx, written.id, sessionId ? { ...claimIdentity(ctx), sessionId } : undefined);
+		this.forgetStanding(written.id);
 		if (spec.ledger) this.appendLedger(ctx, spec.ledger);
 		this.ref.setFocused(written);
 		this.usage.track(written.id, written.usage);

@@ -3,7 +3,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createGoal, goalFocusDetails, type GoalRecord } from "../extensions/goal-record.ts";
 import { FOCUS_ENTRY, STATE_ENTRY } from "../extensions/goal-startup.ts";
 import { invalidateGoalSettingsCache } from "../extensions/settings/files.ts";
@@ -63,16 +62,24 @@ test("a legacy pi-goal-state entry does not adopt a goal from the shared pool", 
 	assert.equal(b.core.state.focusedGoalId, null, "a legacy state entry is not a claim on a shared goal");
 });
 
-test("a session that does not own the focused goal cannot mutate it", async t => {
+test("a session that does not own the goal cannot focus it or write it", async t => {
 	const { f, a, goal } = await owner(t);
 
 	const b = f.session("other", "session-b");
 	await b.sessionStart();
-	b.core.focus.setFocus(goal.id, b.ctx, "selected");
+	const focused = b.core.focus.setFocus(goal.id, b.ctx, "selected");
+
+	assert.equal(focused, false, "a live owner's goal is not focusable elsewhere");
+	assert.match(b.notices.map(notice => notice.message).join("\n"), /session-a/, "the refusal names the owning session");
+	assert.equal(b.core.state.focusedGoalId, null);
+
+	// The write boundary refuses on its own, for a focus that predates the claim.
+	b.core.state.goalsById.set(goal.id, goal);
+	b.core.state.assignFocusedGoalId(goal.id);
 	const outcome = b.core.goalService.apply(serviceCtx(b), { mutate: (g) => ({ ...g, objective: "hijacked by session b" }) });
 
 	assert.equal(outcome.ok, false, "the second writer must be refused, not merged");
-	assert.match(String(outcome.ok === true ? "" : outcome.message), /session-a/, "the refusal names the owning session");
+	assert.match(outcome.ok ? "" : outcome.message, /session-a/, "the refusal names the owning session");
 	assert.equal(a.core.state.goal?.objective, OBJECTIVE, "the owner's goal is untouched");
 });
 

@@ -62,7 +62,8 @@ test("an ordinary goal turn saves the goal file once", async () => {
 		const second = await countFsOps(turn);
 		const goalWrites = second.renames.filter(target => path.basename(target).startsWith("active_goal_"));
 		assert.equal(goalWrites.length, 1, `the goal file was written ${goalWrites.length} times in one turn`);
-		assert.ok(second.total <= 26, `a goal turn used ${second.total} file operations (bound 26)`);
+		// Raised from 26 for the goal claim: one cached read of .claims/<goal>.claim.json per turn, so a write can say whose goal it is.
+		assert.ok(second.total <= 27, `a goal turn used ${second.total} file operations (bound 27)`);
 	} finally {
 		removeDir(cwd);
 	}
@@ -188,10 +189,12 @@ test("a session with a goal does not load the Oracle or the drafting code", () =
 		assert.ok(!names.has(lazy), `${lazy} loads with the engine; load it on first use`);
 	}
 	// Warm, jiti needs about 1ms per file and 0.05ms per KB; cold it is about 3ms per KB.
-	assert.ok(loaded.size <= 75, `${loaded.size} files load with the engine (bound 75)`);
+	// Raised from 75 for storage/goal-claim-store.ts, which answers "whose goal is this" on the focus and write paths.
+	assert.ok(loaded.size <= 76, `${loaded.size} files load with the engine (bound 76)`);
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
 	// Raised from 530,000 for the customising settings (dashboard, texts, instructions, module), which are read with the settings.
 	// Raised from 540,000 for the compaction-abort latch in goal-events.ts: 900 bytes, no new file.
 	// Raised to 543,000 for the probe cap (maxIdleProbeRuns): 1,595 bytes measured against 880632e, no new file.
-	assert.ok(bytes < 543_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 528 KiB)`);
+	// Raised to 560,000 for goal ownership: storage/goal-claim-store.ts and storage/goal-focus-store.ts (9,388 bytes) plus the focus and service checks that read them.
+	assert.ok(bytes < 560_000, `${(bytes / 1024).toFixed(0)} KiB of source loads with the engine (bound 547 KiB)`);
 });

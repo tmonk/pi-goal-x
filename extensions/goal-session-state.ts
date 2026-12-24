@@ -3,6 +3,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { goalDetails } from "./goal-format.ts";
 import { focusedGoalFromPool, openGoalsFromPool } from "./goal-pool.ts";
 import type { GoalRecord } from "./goal-record.ts";
+import type { GoalStorageContext } from "./storage/goal-root.ts";
 
 /** A completion audit that is running, waiting for the user, or settling. */
 export interface ActiveGoalAudit {
@@ -32,6 +33,8 @@ export class GoalSessionState {
 	/** Where the session's focus entries say the goal files live. */
 	focusStorageRoot: string | undefined;
 	externalFocusRoot = false;
+	/** Plain storage snapshot for the focus and claim stores; never an ExtensionContext. */
+	focusStore: GoalStorageContext | null = null;
 	runningGoalId: string | null = null;
 	goalModalDepth = 0;
 	/** Whether the task tools are advertised; decided at session start from settings. */

@@ -28,7 +28,8 @@ async function previousSession(cwd: string, withDraft: boolean): Promise<Entry[]
 
 /** The same project in a new session, restored from the old session's entries. */
 async function restoredSession(cwd: string, entries: Entry[], confirmResume: boolean) {
-	const h = createExtensionHarness({ cwd, hasUI: true, mode: "tui", sessionId: "new", sessionEntries: () => entries, ui: { confirm: async () => confirmResume } });
+	// pi resume keeps the session id; a new id is a fork, and a fork does not inherit a goal.
+	const h = createExtensionHarness({ cwd, hasUI: true, mode: "tui", sessionId: "old", sessionEntries: () => entries, ui: { confirm: async () => confirmResume } });
 	await h.sessionStart("resume");
 	return h;
 }
