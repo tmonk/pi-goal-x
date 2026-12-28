@@ -23,6 +23,9 @@ export const DIALOGS = Array.from({ length: 12 }, (_, index) =>
 	}),
 );
 
+/** The drafting instructions sent to the agent, drawn in the chat as what was asked for. */
+export const Drafting = goalPlugin.entry<{ title: string }>("drafting");
+
 /**
  * A session's goal, served by its worker to the page: `snapshot` is pi's goal dashboard model (`GoalRpcSnapshot`), and
  * `action` runs one of its controls, without a model request.

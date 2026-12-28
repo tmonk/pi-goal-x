@@ -16,7 +16,7 @@ export function createDialogs(api: ToolExecutionApi, context: typeof BACKGROUND_
 		if (!type || park) return undefined;
 		const invocation = withRequestInvocation({ conversationId: api.conversationId, callId: api.callId, taskId: api.taskId }, context);
 		const input = { question, ...(choices ? { choices } : {}) };
-		const receipt = await raiseAsAgents(type, { input, why: "The goal is waiting for you." }, invocation);
+		const receipt = await raiseAsAgents(type, { input, why: "About the goal." }, invocation);
 		const settled = await api.readSignal(RequestSettled, receipt.request, context);
 		if (settled?.kind === "value") {
 			const { status, result } = settled.value;

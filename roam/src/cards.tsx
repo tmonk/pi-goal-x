@@ -1,7 +1,9 @@
 // The goal tools' steps in a chat, and what came of asking to complete a goal, shown in place.
-import { Notice, Stack } from "@earendil-works/elanor-react";
+import { Chip, Notice, Stack } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
-import { type ToolCall, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
+import { type CardArgs, type EntryRendererProps, entryRenderer, type ToolCall, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Drafting } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Prose } from "./prose.tsx";
 
@@ -37,15 +39,26 @@ function Outcome({ call }: { call: ToolCall }) {
 				<Notice.Title>{shown.title}</Notice.Title>
 			</Notice.Root>
 			{shown.body && (
-				<div style={{ maxHeight: 320, overflow: "auto" }}>
-					<Prose text={shown.body} />
-				</div>
+				<Prose text={shown.body} />
 			)}
 		</Stack>
 	);
 }
 
+/** The drafting instructions the goal core sends the agent: the chat shows what was asked for, not their words. */
+function DraftSent({ entry }: EntryRendererProps<{ title: string }>) {
+	return (
+		<Chip.Root density="compact" variant="soft">
+			<Chip.Icon>
+				<TaskAltIcon />
+			</Chip.Icon>
+			<Chip.Label>{entry.data.title}</Chip.Label>
+		</Chip.Root>
+	);
+}
+
 export function goalCards(self: FacetSelf): void {
+	entryRenderer(self, Drafting, DraftSent);
 	for (const [tool, done, doing] of STEPS) {
 		toolCard(self, tool, {
 			describe: () => ({ kind: "tool", verb: messages.message(`step-${done}`) }),
@@ -53,7 +66,11 @@ export function goalCards(self: FacetSelf): void {
 			running: () => ({ kind: "tool", verb: messages.message(`step-${doing}`) }),
 		});
 	}
-	const status = (args: Record<string, unknown>) => (args.status === "complete" || args.status === "blocked" ? args.status : "paused");
+	// Arguments cut short (a script's long call) say nothing about the status.
+	const status = (args: CardArgs) => {
+		const given = args.kind === "object" ? args.value.status : undefined;
+		return given === "complete" || given === "blocked" ? given : "paused";
+	};
 	toolCard(self, "update_goal", {
 		describe: ({ args }) => ({ kind: "tool", verb: messages.message(`step-${status(args)}`) }),
 		running: ({ args }) => ({ kind: "tool", verb: messages.message(status(args) === "complete" ? "step-checking" : `step-${status(args)}`) }),
