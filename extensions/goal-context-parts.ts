@@ -57,14 +57,12 @@ interface GoalContextParts {
 }
 
 /**
- * Providers that continue from the previous request instead of reading the
- * whole prompt again. pi-claude-bridge replays Pi's history into a session that
- * keeps every message it was sent (#213). Pi's Codex provider sends only the
- * new messages over its WebSocket, and only while the request starts with the
- * last request plus its reply (#256). A request-only tail is missing from the
- * next request in both cases, so the whole prompt is sent again.
+ * Providers that continue from the last request: claude-bridge (#213) and
+ * mistral-bridge (#324) keep every message sent to them, and Codex sends only
+ * the new ones over its WebSocket (#256). A request-only tail breaks this, and
+ * the whole prompt is sent again.
  */
-const REPLAYING_PROVIDERS: ReadonlySet<string> = new Set(["claude-bridge"]);
+const REPLAYING_PROVIDERS: ReadonlySet<string> = new Set(["claude-bridge", "mistral-bridge"]);
 const REPLAYING_APIS: ReadonlySet<string> = new Set(["openai-codex-responses"]);
 
 function replaysHistory(ctx: ExtensionContext): boolean {
