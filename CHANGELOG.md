@@ -19,6 +19,8 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- On `mistral-bridge`, as on `claude-bridge`, no request ends with goal text the next one drops, so the prompt cache holds. Reported and checked by @gr00v1n (#324).
+- Writing to a goal that is already paused no longer records another "paused" event or runs `goal_paused` hooks and sinks again. Reported by @gr00v1n (#325).
 - A blocked report no longer fails when the Oracle sends its expected evidence as a sentence instead of a list.
 - A verify command on its own line, outside the `Verification contract:` line, now runs. Before, it was silently skipped.
 - Pausing a goal now stops a running audit. Before, it kept calling the model and could still record a verdict.

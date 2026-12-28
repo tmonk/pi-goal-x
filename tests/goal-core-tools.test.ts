@@ -654,3 +654,18 @@ test("create_goal rejects fractional, zero, and unsafe token_budget values", asy
 		f.cleanup();
 	}
 });
+
+test("a write to a paused goal records no second goal_paused event (#325)", async () => {
+	const f = makeFixture();
+	try {
+		const h = createHarness({ cwd: f.cwd, sessionEntries: f.sessionEntries });
+		await start(h);
+		h.core.scheduler.pauseForError(h.ctx, "waiting on user input");
+		const paused = () => ledgerEvents(f.cwd).filter((e) => e.type === "goal_paused").length;
+		assert.equal(paused(), 1);
+		h.core.scheduler.releaseInterrupt(h.ctx);
+		assert.equal(paused(), 1);
+	} finally {
+		f.cleanup();
+	}
+});

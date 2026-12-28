@@ -73,8 +73,9 @@ export class GoalScheduler {
 		if (error || this.core.goalService.isTurnBuffered()) throw new Error(error || "Goal changes have not reached disk.");
 		const id = this.core.state.goal?.id;
 		if (!id) throw new Error("No focused goal.");
-		const result = this.core.goalService.apply(ctx, { expectedGoalId: id, mutate: change,
-			ledger: g => g.status === "paused" ? [{ type: "goal_paused", goalId: g.id, reason: g.pauseReason ?? "Scheduling paused", source: "agent", at: new Date().toISOString() }] : [],
+		let was = "";
+		const result = this.core.goalService.apply(ctx, { expectedGoalId: id, mutate: g => (was = g.status, change(g)),
+			ledger: g => g.status === "paused" && was !== "paused" ? [{ type: "goal_paused", goalId: g.id, reason: g.pauseReason ?? "Scheduling paused", source: "agent", at: new Date().toISOString() }] : [],
 		});
 		if (!result.ok) throw new Error(result.message);
 		this.core.updateUI(ctx);

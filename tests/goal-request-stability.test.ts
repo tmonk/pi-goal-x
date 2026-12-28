@@ -93,7 +93,7 @@ test("pausing, resuming and changing tasks never change the advertised tools", a
 
 // A provider that keeps everything it is sent (pi-claude-bridge) cannot take a request-only tail:
 // the next request lacks it, so the whole prompt is cached again (#213). Other providers can.
-for (const [provider, replays, api] of [[undefined, false, undefined], ["anthropic", false, undefined], ["claude-bridge", true, undefined], ["openai-codex", true, "openai-codex-responses"], ["openai", false, "openai-responses"]] as const) {
+for (const [provider, replays, api] of [[undefined, false, undefined], ["anthropic", false, undefined], ["claude-bridge", true, undefined], ["mistral-bridge", true, undefined], ["openai-codex", true, "openai-codex-responses"], ["openai", false, "openai-responses"]] as const) {
 	test(`requests keep a stable prefix on ${provider ?? "an unnamed provider"}${api ? ` (${api})` : ""}${replays ? ", with nothing sent for one request only" : ""}`, async () => {
 		const h = stabilizationHarness();
 		try {
