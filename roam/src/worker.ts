@@ -29,6 +29,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 // @ts-ignore
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
+import { COMMANDS } from "./names.ts";
 import { type ActionAnswer, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
@@ -67,7 +68,7 @@ const CONTINUE = "Continue the goal.";
 /** The commands the page may run. It asks the person first where one destroys something. */
 const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-direct", "sisyphus-direct", "goal-clear"]);
 /** The commands a person can type in the chat. Roam's `/` list is taken, so a short reply follows. */
-const TYPED = /^\/(goal|sisyphus|goal-direct|sisyphus-direct|goal-tweak|goal-cancel|goal-clear|goal-pause|goal-resume|goal-unfocus|goal-list|goal-status|goal-settings|goal-focus)(?:\s+([\s\S]*))?$/;
+const TYPED = new RegExp(`^/(${COMMANDS.join("|")})(?:\\s+([\\s\\S]*))?$`);
 const TYPED_ENTRY = "pi-goal-typed";
 
 type Context = typeof BACKGROUND_CONTEXT;
@@ -170,7 +171,7 @@ function createSession() {
 		getCommands: () => [],
 	};
 	const ui = {
-		notify: () => {},
+		notify: (_text: string, _type?: string) => {},
 		setStatus: () => {},
 		setWidget: () => {},
 		setWorkingVisible: () => {},
@@ -481,7 +482,12 @@ function createSession() {
 			if (!(await ready(context))) return refuse(unready);
 			calling = context;
 			const dialogs = createDialogs(api, context);
+			// What the core would have told the person is said under the step, where they can see it.
+			const warnings: string[] = [];
 			const call = ctx({ api, context, harness: harness()! }, dialogs);
+			call.ui.notify = (text, type) => {
+				if (type === "warning" || type === "error") warnings.push(text);
+			};
 			const result = await definition.execute(api.callId, args, context.abortSignal, undefined, call).catch((error: unknown) => {
 				if (!dialogs.parked()) throw error;
 				return undefined;
@@ -495,7 +501,7 @@ function createSession() {
 			if (!park && dialogs.failed()) throw dialogs.failed()!.error;
 			if (park || !result) return park!;
 			return {
-				output: [...(result.content as { type: "text"; text: string }[]), ...(unsaved ? [{ type: "text" as const, text: unsaved }] : [])],
+				output: [...(result.content as { type: "text"; text: string }[]), ...[...warnings, ...(unsaved ? [unsaved] : [])].map((text) => ({ type: "text" as const, text }))],
 				...(result.details === undefined ? {} : { details: JSON.parse(JSON.stringify(result.details)) as JsonValue }),
 				...(result.isError ? { isError: true } : {}),
 				...(result.terminate ? { control: { terminate: true } } : {}),

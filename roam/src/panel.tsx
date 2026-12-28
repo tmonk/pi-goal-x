@@ -1,6 +1,5 @@
 // The goal in the Pi Roam page: a chip under the composer, and the Goal side view, both drawing pi's dashboard model
 // with Pi Roam's own components.
-import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -11,18 +10,10 @@ import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
 import { type ActionAnswer, GoalRemote, type SettingField } from "./contract.ts";
 import { plain } from "./plain.ts";
+import { Prose } from "./prose.tsx";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
-
-/** What a person or a model wrote, as Markdown that keeps its line breaks. */
-function Prose({ text }: { text: string }) {
-	return (
-		<div style={{ overflowWrap: "anywhere" }}>
-			<Markdown breaks text={text} />
-		</div>
-	);
-}
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */

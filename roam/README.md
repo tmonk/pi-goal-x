@@ -24,7 +24,8 @@ What works today:
 - Waits (with `strictExecutionContract`). The wait is a stored sleep, so it outlasts a server restart.
 - A Goal chip under the message box shows the status and task count. It opens the Goal view, with the objective, tasks, last audit and recent activity. From there you can start, pause, resume, focus and clear goals, and turn the auditor on or off. The Goal view is also in the "+" menu of the side tabs.
 - Drafting: **Draft it together**, **Draft in steps** (Sisyphus) and **Draft the change** work like `/goal`, `/sisyphus` and `/goal-tweak`. The agent asks what it needs on cards and creates the goal once you confirm.
-- Typed commands such as `/goal-pause` work too. The agent answers with one short line.
+- Typed commands such as `/goal-pause` work too, and are listed as you type `/`. The agent answers with one short line.
+- Each goal step in the chat says what it did, and a completion shows its verdict and the auditor's report in place.
 - ⌘K: open, pause and resume the goal, or draft or start one from what you type.
 
 Shell hooks, sinks and your own module work from the same global settings file as in pi. An edited module is read again after Pi Roam restarts, and `dashboard` has no effect here. For a session on another machine, its shell hooks run there; its sinks and module are not used.
