@@ -109,6 +109,8 @@ async function goalFile(): Promise<string> {
 	return readFile(join(dir, name), "utf8");
 }
 
+type Ticking = { countedAt?: number; goal?: { usage: { activeSeconds: number } } };
+
 const planned = (...then: ReturnType<typeof callAnswer>[]) => [
 	callAnswer("create_goal", { objective: "Write one haiku." }),
 	"Created.",
@@ -273,4 +275,24 @@ it("changes a setting from the page", { timeout: 30_000 }, async () => {
 	assert.doesNotMatch(await readFile(join(folder, ".pi/pi-goal-x-settings.json"), "utf8"), /maxIdleTurns/);
 	const refused = (await act("settings.set", { scope: "project", path: ["maxIdleTurns"], value: "many" })) as { error?: string };
 	assert.ok(refused.error);
+});
+
+it("counts time while a command runs, and pause stops that command", { timeout: 60_000 }, async () => {
+	const session = await sessionWith([callAnswer("create_goal", { objective: "Wait." }), callAnswer("bash", { command: "touch started; sleep 8; touch finished" }), "never used"]);
+	await send(session, "Make waiting a goal.");
+	const shown = (ready: (now: Ticking) => boolean) =>
+		asOwner(async (ctx) => {
+			const goal = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+			return (await until(goal.snapshot, (now) => ready(now as Ticking), within("the goal view", ctx))) as Ticking;
+		});
+	const there = (name: string) => readdir(folder).then((files) => files.includes(name));
+	await until_(() => there("started"));
+	await new Promise((done) => setTimeout(done, 2500));
+	const now = await shown((now) => now?.countedAt !== undefined);
+	assert.ok(now.goal!.usage.activeSeconds + (Date.now() - now.countedAt!) / 1000 >= 2);
+	await asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "pause" }, ctx));
+	await shown((now) => now?.countedAt === undefined);
+	await new Promise((done) => setTimeout(done, 7000));
+	assert.equal(await there("finished"), false, "the command ran on");
+	assert.match(await goalFile(), /"status": "paused"/);
 });

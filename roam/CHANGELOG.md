@@ -23,3 +23,5 @@ Shell hooks, sinks and your own module hear goal events. A module's decision hoo
 Goal settings in the Goal view, saved for this project or for all your projects.
 
 The blocker Oracle works. As in pi, tool calls are refused during a draft and after a goal stops, and the agent gets the auditor's rejection, stall notes and what compaction dropped. Fixed: a task could not be marked done in the run that added the task list, and other tools' work was not counted. An auditor or Oracle provider can be named as in pi.
+
+Typed commands that only control or show the goal run without a model request, and pausing stops the command that is running. The Goal view's time counts up while a command runs.
