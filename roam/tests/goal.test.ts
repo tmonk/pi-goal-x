@@ -190,14 +190,26 @@ it("runs a command typed in the chat", async () => {
 	assert.match(await goalFile(), /"status": "paused"/);
 });
 
+it("gives a typed drafting command its instructions, with no reply about the command first", async () => {
+	script(say("Which haiku?"));
+	await ask("/goal a haiku");
+	assert.equal(requests.length, 1);
+	assert.match(requests[0]!, /GOAL CONFIRMATION focus=goal/);
+	assert.doesNotMatch(requests[0]!, /Tell them the outcome/);
+	script(say("Noted."));
+	await ask("About snow.");
+	// Still with the command it came with.
+	assert.match(requests[0]!, /GOAL CONFIRMATION focus=goal/);
+});
+
 it("continues a draft the project keeps", async () => {
 	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
 	const drafts = join(location!.folder, ".pi/goals/drafts");
 	await mkdir(drafts, { recursive: true });
 	await writeFile(join(drafts, "draft-1.json"), JSON.stringify({ mode: "goal", originalTopic: "a haiku about hail", startedAt: "2026-01-01T00:00:00.000Z", auditorEnabled: true }));
-	script(say("Starting."), say("What tone?"), say("never used"));
+	script(say("What tone?"), say("never used"));
 	await ask("/goal");
-	assert.match(requests[1]!, /a haiku about hail/);
+	assert.match(requests[0]!, /a haiku about hail/);
 });
 
 it("tells shell hooks, sinks and your module about goal events", async () => {

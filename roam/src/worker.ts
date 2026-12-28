@@ -71,6 +71,8 @@ const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", 
 /** The commands a person can type in the chat. Roam's `/` list is taken, so a short reply follows. */
 const TYPED = new RegExp(`^/(${COMMANDS.join("|")})(?:\\s+([\\s\\S]*))?$`);
 const TYPED_ENTRY = "pi-goal-typed";
+/** A typed command that has run, and what goes to the model with it from then on. */
+type Typed = { at: number | undefined; words?: string };
 
 type Context = typeof BACKGROUND_CONTEXT;
 type Entry = { type: "custom"; customType: string; data: unknown };
@@ -114,6 +116,8 @@ function createSession() {
 	let calling: Context | undefined;
 	let loaded: Promise<void> | undefined;
 	let writing: Promise<unknown> = Promise.resolve();
+	/** Set while a typed command runs: what the core would send then goes to the model with the typed message. */
+	let captured: string[] | undefined;
 	/** What the core sent to start the next run, until that run takes it. */
 	let dispatch: unknown;
 	/** Set while the core decides whether this run goes on, so it is continued rather than sent a message. */
@@ -171,7 +175,7 @@ function createSession() {
 			// The core's own words are a tag for pi, which hides it. Here the message shows in the chat.
 			if (!yielding) submit(CONTINUE);
 		},
-		sendUserMessage: (text: string) => submit(text),
+		sendUserMessage: (text: string) => void (captured ? captured.push(text) : submit(text)),
 		on: () => {},
 		events: {
 			on(channel: string, listener: (data: unknown) => void) {
@@ -321,7 +325,8 @@ function createSession() {
 		}
 		// The tests run everything a second time as if this computer were another machine.
 		if (env.id !== THIS_COMPUTER || process.env.PI_GOAL_X_TEST_COPY) {
-			const dir = join(tmpdir(), "pi-goal-x-machines", createHash("sha256").update(`${env.id}\n${location.folder}`).digest("hex").slice(0, 16));
+			// Each session has its own copy: one worker must not clear or send what another is writing.
+			const dir = join(tmpdir(), "pi-goal-x-machines", createHash("sha256").update(`${env.id}\n${location.folder}\n${sessionId}`).digest("hex").slice(0, 16));
 			if (machine?.dir !== dir) machine = await Machine.open(env, location.folder, dir, context);
 			// Reaching another machine needs a context that carries the worker's host: the tests ask for one as SSH would.
 			if (process.env.PI_GOAL_X_TEST_COPY) await chord(async () => {}, context);
@@ -397,6 +402,8 @@ function createSession() {
 		const notices: string[] = [];
 		const select = async (_title: string, options: string[]) => (params.args === "" ? options[0] : options.at(-1));
 		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select, confirm: async () => true } };
+		// The time up to now is the goal's, also when this stops it.
+		if (running) core.progress.charge(ctx() as never);
 		const result = await runGoalAction(core as never, call as never, name, params);
 		return { notices, error: result.ok ? undefined : result.error.message };
 	};
@@ -412,12 +419,33 @@ function createSession() {
 		const [, id, args = ""] = match;
 		// A worker that restarts asks again for the same message.
 		if (entries.some((entry) => entry.customType === TYPED_ENTRY && (entry.data as { at?: number }).at === last.timestamp)) return undefined;
-		host.appendEntry(TYPED_ENTRY, { at: last.timestamp });
+		const kept: Typed = { at: last.timestamp };
+		host.appendEntry(TYPED_ENTRY, kept);
 		// These two open a menu in pi. Here the Goal view is that menu.
 		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : undefined;
+		captured = [];
 		const { notices, error } = view ? { notices: [view], error: undefined } : await press("command", { id, args });
+		const words = captured.join("\n\n");
+		captured = undefined;
 		changed();
+		if (words) {
+			// The command drafts a goal: its instructions belong to the message the person typed.
+			kept.words = words;
+			save();
+			return undefined;
+		}
 		return [view ? `The user typed /${id}.` : `pi-goal-x has just run /${id} for the user.`, ...notices, ...(error ? [error] : []), "Tell them the outcome in one short sentence. Call no tools and start no work."].join("\n");
+	};
+
+	/** The messages as the model gets them: a typed drafting command carries its instructions, the same every time. */
+	const worded = <M extends { role: string; content?: unknown; timestamp?: number }>(messages: readonly M[]): M[] => {
+		const words = new Map(entries.flatMap((entry) => (entry.customType === TYPED_ENTRY && (entry.data as Typed).words ? [[(entry.data as Typed).at, (entry.data as Typed).words!] as const] : [])));
+		return messages.map((message) => {
+			const more = message.role === "user" ? words.get(message.timestamp) : undefined;
+			if (!more) return message;
+			const content = typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content as object[]);
+			return { ...message, content: [...content, { type: "text", text: more }] };
+		});
 	};
 
 	const hooks = [
@@ -448,15 +476,18 @@ function createSession() {
 				core.runtime.advanceTurn();
 				core.state.goalWorkToolCalledThisTurn = false;
 				core.progress.begin();
+				const messages = worded(request.messages as never) as typeof request.messages;
 				if (ran) {
 					await saved();
-					return { messages: [...request.messages, { role: "user" as const, content: ran, timestamp: 0 }] };
+					return { messages: [...messages, { role: "user" as const, content: ran, timestamp: 0 }] };
 				}
+				const unchanged = messages.every((message, at) => message === request.messages[at]);
 				// pi's own goal block, with its notes: an auditor's rejection, a stalled goal, what compaction dropped.
 				const parts = goalContextParts(core as never, ctx() as never);
-				if (!parts || parts.onlyIfSent) return undefined;
+				if (!parts || parts.onlyIfSent) return unchanged ? undefined : (await saved(), { messages });
 				const text = [parts.state, parts.counters, parts.ephemeral].filter(Boolean).join("\n");
-				return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: 0 }] };
+				await saved();
+				return { messages: [...messages, { role: "user" as const, content: text, timestamp: 0 }] };
 			},
 			afterResponse: async (message, api, context) => {
 				if (!main(api) || !(await ready(context))) return;

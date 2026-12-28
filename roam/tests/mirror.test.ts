@@ -52,6 +52,25 @@ it("copies goal files both ways, and leaves a file the machine changed meanwhile
 	}
 });
 
+it("does not bring back what was deleted on the machine while no worker was running", async () => {
+	const machine = await mkdtemp(join(tmpdir(), "machine-"));
+	const copy = await mkdtemp(join(tmpdir(), "copy-"));
+	try {
+		const env = new NodeExecutionEnv({ cwd: machine });
+		await put(machine, ".pi/goals/a.md", "one");
+		await new Mirror(env, machine, copy).pull(context);
+		await rm(join(machine, ".pi/goals/a.md"));
+		// The next worker finds the copy the last one left.
+		const next = new Mirror(env, machine, copy);
+		await next.pull(context);
+		await next.push(context);
+		await assert.rejects(get(machine, ".pi/goals/a.md"));
+	} finally {
+		await rm(machine, { recursive: true, force: true });
+		await rm(copy, { recursive: true, force: true });
+	}
+});
+
 const { isVerifyCommandTrusted, loadGoalSettings, trustVerifyCommand } = built as typeof import("../src/core.ts");
 
 it("reads a machine's own settings, trusted commands and goals root", async () => {
