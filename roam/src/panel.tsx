@@ -17,7 +17,7 @@ const READ = ["snapshot"] as const;
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */
-type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; form?: SettingField[]; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
+type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; form?: SettingField[]; countedAt?: number; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
 
 const TONE = {
 	running: "positive",
@@ -60,6 +60,20 @@ export function GoalPane({ session }: { session: SessionId }) {
 }
 
 /** `49h 12m`, `3m 5s`, `12s`. */
+/** The goal's time, counting on while the worker is still counting it, from when it last did. */
+function useSeconds(snapshot: Shown | undefined) {
+	const [now, setNow] = useState(() => Date.now());
+	const from = snapshot?.countedAt;
+	useEffect(() => {
+		if (from === undefined) return;
+		setNow(Date.now());
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [from]);
+	const counted = from === undefined ? 0 : Math.max(0, Math.floor((now - from) / 1000));
+	return (snapshot?.goal?.usage.activeSeconds ?? 0) + counted;
+}
+
 function duration(seconds: number) {
 	const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), Math.floor(seconds % 60)];
 	return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
@@ -112,6 +126,7 @@ function Pane({ session }: { session: SessionId }) {
 	useEffect(() => setSaid(""), [shownId]);
 	// Also here: the chip's ⌘K entries are out of reach while the focus is in this view.
 	useGoalCommands(session, shown?.status.code);
+	const seconds = useSeconds(hold.kind === "ready" ? ((hold.held.data.snapshot as Shown | null) ?? undefined) : undefined);
 	if (hold.kind === "loading") return <Text>Loading…</Text>;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <Text>{hold.why ?? "The goal is not available here."}</Text>;
@@ -173,7 +188,7 @@ function Pane({ session }: { session: SessionId }) {
 						<Chip.Root density="compact" semantic={TONE[goal.status.code]} variant="soft">
 							<Chip.Label>{goal.status.label}</Chip.Label>
 						</Chip.Root>
-						<Text>{`${duration(goal.usage.activeSeconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
+						<Text>{`${duration(seconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
 					</Stack>
 					<Prose text={goal.objective} />
 					{stopped && goal.status.reason && (

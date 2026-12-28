@@ -67,7 +67,7 @@ const {
 const CONTINUE = "Continue the goal.";
 
 /** The commands the page may run. It asks the person first where one destroys something. */
-const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-direct", "sisyphus-direct", "goal-clear"]);
+const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-pause", "goal-resume", "goal-unfocus", "goal-direct", "sisyphus-direct", "goal-clear"]);
 /** The commands a person can type in the chat. Roam's `/` list is taken, so a short reply follows. */
 const TYPED = new RegExp(`^/(${COMMANDS.join("|")})(?:\\s+([\\s\\S]*))?$`);
 const TYPED_ENTRY = "pi-goal-typed";
@@ -173,7 +173,9 @@ function createSession() {
 			if (!options?.triggerTurn) return;
 			if (message.customType === "pi-goal-event") dispatch = message.details;
 			// The core's own words are a tag for pi, which hides it. Here the message shows in the chat.
-			if (!yielding) submit(CONTINUE);
+			if (yielding) return;
+			if (captured) captured.push(CONTINUE);
+			else submit(CONTINUE);
 		},
 		sendUserMessage: (text: string) => void (captured ? captured.push(text) : submit(text)),
 		on: () => {},
@@ -401,11 +403,12 @@ function createSession() {
 	const press = async (name: string, params: Record<string, unknown>) => {
 		const notices: string[] = [];
 		const select = async (_title: string, options: string[]) => (params.args === "" ? options[0] : options.at(-1));
-		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select, confirm: async () => true } };
+		let stop = false;
+		const call = { ...ctx(), hasUI: true, ui: { ...ui, notify: (text: string) => void notices.push(text), select, confirm: async () => true }, abort: () => void (stop = running) };
 		// The time up to now is the goal's, also when this stops it.
 		if (running) core.progress.charge(ctx() as never);
 		const result = await runGoalAction(core as never, call as never, name, params);
-		return { notices, error: result.ok ? undefined : result.error.message };
+		return { notices, stop, error: result.ok ? undefined : result.error.message };
 	};
 
 	/** Runs a command the run started with, and says what to tell the model about it. */
@@ -493,6 +496,8 @@ function createSession() {
 				if (!main(api) || !(await ready(context))) return;
 				core.progress.charge(ctx() as never, { completedTurnTokens: assistantTurnTokens(message) });
 				await saved();
+				// The tools run next: the page counts their time from here.
+				changed();
 			},
 			onYield: async (_answer, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
@@ -579,7 +584,10 @@ function createSession() {
 		const shown = buildGoalRpcSnapshot(core as never, ctx() as never);
 		const kept = !shown.goal && !draft ? (savedDraft(ctx() as never, "goal") ?? savedDraft(ctx() as never, "sisyphus")) : undefined;
 		const unfinished = kept && { mode: kept.mode, topic: kept.originalTopic };
-		return JSON.parse(JSON.stringify({ ...shown, drafting, unfinished, form: settingsFields(cwd) })) as JsonValue;
+		// Time still being counted: the page goes on counting it, also while a command runs.
+		const ticking = running && !!active();
+		if (ticking && shown.goal) shown.goal.usage.activeSeconds += core.accounting.liveSeconds();
+		return JSON.parse(JSON.stringify({ ...shown, countedAt: ticking ? Date.now() : undefined, drafting, unfinished, form: settingsFields(cwd) })) as JsonValue;
 	};
 
 	/** A control pressed on the page. */
@@ -604,6 +612,8 @@ function createSession() {
 		}
 		notices.push(...result.notices);
 		const unsaved = await saved();
+		// pi's pause, clear and unfocus also stop the turn under way, a running command included.
+		if (result.stop) await (await harness()!.durable.conversation(MAIN, context))?.abort(context);
 		if (unsaved) notices.push(unsaved);
 		changed();
 		return result.error ? { error: result.error, notices } : { notices };
