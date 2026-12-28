@@ -65,6 +65,9 @@ const {
 
 /** What starts the next run of a goal. The goal itself is added to every request. */
 const CONTINUE = "Continue the goal.";
+/** Added to the next one after a pause cut a turn off: the agent sees only that its command was aborted. */
+const CUT_OFF = "The person stopped your last turn, so what it cut off did not fail by itself.";
+const CUT_ENTRY = "pi-goal-cut-off";
 
 /** The commands the page may run. It asks the person first where one destroys something. */
 const PAGE_COMMANDS = new Set(["goal", "sisyphus", "goal-tweak", "goal-cancel", "goal-pause", "goal-resume", "goal-unfocus", "goal-direct", "sisyphus-direct", "goal-clear"]);
@@ -143,12 +146,18 @@ function createSession() {
 		}
 	};
 
+	const cutOff = () => entries.findLast((entry) => entry.customType === CUT_ENTRY)?.data === true;
+
 	/** Puts a message of the plugin's own in front of the agent, which starts a run if none is under way. */
 	const submit = (text: string) => {
 		// The core's drafting instructions are pages long: the agent reads them, the chat says what was asked for.
 		const draft = text.startsWith("[GOAL ") ? activeDraft(core) : undefined;
 		const asked = draft && (draft.mode === "tweak" ? "Revise the goal" : draft.mode === "sisyphus" ? "Draft a goal done in order" : "Draft a goal");
 		const entry = draft && { kind: Drafting.kind, data: { title: [asked, draft.originalTopic].filter(Boolean).join(": ") } };
+		if (text === CONTINUE && cutOff()) {
+			text = `${CONTINUE} ${CUT_OFF}`;
+			host.appendEntry(CUT_ENTRY, false);
+		}
 		const author = { kind: "plugin" as const, plugin: goalPlugin.name, name: "Goal" };
 		void harness()
 			?.submit(conversationKey(MAIN), { text, author, requestId: randomUUID(), whenBusy: "followUp", ...(entry && { entry }) }, BACKGROUND_CONTEXT)
@@ -613,7 +622,10 @@ function createSession() {
 		notices.push(...result.notices);
 		const unsaved = await saved();
 		// pi's pause, clear and unfocus also stop the turn under way, a running command included.
-		if (result.stop) await (await harness()!.durable.conversation(MAIN, context))?.abort(context);
+		if (result.stop) {
+			await (await harness()!.durable.conversation(MAIN, context))?.abort(context);
+			host.appendEntry(CUT_ENTRY, true);
+		}
 		if (unsaved) notices.push(unsaved);
 		changed();
 		return result.error ? { error: result.error, notices } : { notices };

@@ -295,4 +295,9 @@ it("counts time while a command runs, and pause stops that command", { timeout: 
 	await new Promise((done) => setTimeout(done, 7000));
 	assert.equal(await there("finished"), false, "the command ran on");
 	assert.match(await goalFile(), /"status": "paused"/);
+	await asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "resume" }, ctx));
+	await asOwner(async (ctx) => {
+		const main = withTicks(await mainOf(session, ctx), "read")!;
+		await until(main.view, (view) => JSON.stringify(view ?? null).includes("did not fail by itself"), within("what the agent is told", ctx));
+	});
 });
