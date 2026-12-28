@@ -23,6 +23,7 @@ export class Mirror {
 	private readonly synced = new Map<string, Synced>();
 	/** One copy at a time: a pull must not run over a push. */
 	private queue: Promise<unknown> = Promise.resolve();
+	private started = false;
 
 	env: ExecutionEnv;
 	readonly folder: string;
@@ -42,6 +43,10 @@ export class Mirror {
 	/** Brings over what changed on the machine. Throws when the machine can't be read. */
 	pull(context: Context): Promise<void> {
 		return this.inTurn(async () => {
+			// A copy an earlier worker left says nothing about the machine now, and pushing it would bring back what was
+			// deleted there.
+			if (!this.started) for (const path of this.shared) await rm(join(this.dir, path), { recursive: true, force: true });
+			this.started = true;
 			const found = new Map<string, string>();
 			for (const path of this.shared) await this.list(path.replace(/\/$/, ""), path.endsWith("/"), found, context);
 			for (const [path, stamp] of found) {
