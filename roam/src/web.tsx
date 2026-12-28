@@ -5,11 +5,12 @@ import { type RequestFormProps, requestForm, TaskAltIcon } from "@earendil-works
 import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { DIALOGS } from "./contract.ts";
+import { goalCards } from "./cards.tsx";
 import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { plain } from "./plain.ts";
-import { SendGoalCommand } from "./send.tsx";
+import { CommandSource, SendGoalCommand } from "./send.tsx";
 import { GoalChip, GoalPane } from "./panel.tsx";
 import { goalPlugin } from "./plugin.ts";
 
@@ -47,6 +48,13 @@ function DialogForm({ input, mine, canAnswer, pending, answer, status }: Props) 
 export default defineFacet((_host, self) => {
 	for (const type of DIALOGS) requestForm(self, type, DialogForm);
 	goalCommands(self);
+	goalCards(self);
+	composerPart(self, {
+		slot: "suggestions",
+		part: goalPlugin.id("commands"),
+		trigger: { character: "/", position: "start" },
+		completes: { kind: "text", title: messages.message("goals"), source: CommandSource },
+	});
 	self.contribute(SessionParts, [sidePart({ token: GoalSide, title: messages.message("goal"), icon: TaskAltIcon, component: GoalPane })]);
 	composerPart(self, { slot: "below", part: goalPlugin.id("goal"), component: GoalChip });
 	composerPart(self, { slot: "below", part: goalPlugin.id("send"), component: SendGoalCommand });

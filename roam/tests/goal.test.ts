@@ -136,6 +136,16 @@ it("keeps a goal the auditor rejects", async () => {
 	assert.match(await goalFile(), /"status": "active"/);
 });
 
+it("says under the step what the core would have told the person", async () => {
+	script(call("create_goal", { objective: "Write a haiku about rain." }), say("Created."), say("Written."));
+	await ask("Make this a goal: write a haiku about rain.");
+	const location = await (await h.harness(context)).location(conversationKey(ROOT_CONVERSATION_ID), context);
+	await writeFile(join(location!.folder, ".pi/pi-goal-x-settings.json"), JSON.stringify({ verify: ["true"] }));
+	script(call("update_goal", { status: "complete" }), say("<disapproved/>"), say("So be it."));
+	await ask("Finish it.");
+	assert.match(requests[2]!, /were not confirmed on this machine, so they were not run/);
+});
+
 it("sleeps through a wait and comes back to check, also across a restart", { timeout: 60_000 }, async () => {
 	script(call("create_goal", { objective: "Watch the build." }), say("Created."));
 	await ask("Make this a goal: watch the build.");
