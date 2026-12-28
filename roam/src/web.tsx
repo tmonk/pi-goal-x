@@ -10,6 +10,7 @@ import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { plain } from "./plain.ts";
+import { Prose } from "./prose.tsx";
 import { CommandSource, SendGoalCommand } from "./send.tsx";
 import { GoalChip, GoalPane } from "./panel.tsx";
 import { goalPlugin } from "./plugin.ts";
@@ -19,15 +20,17 @@ type Props = RequestFormProps<{ question: string; choices?: string[] | undefined
 /** A choice is a sentence: it wraps where a button's label would be cut off. */
 const WRAP = { height: "auto", maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left", whiteSpace: "normal" } as const;
 
-function DialogForm({ input, mine, canAnswer, pending, answer, status }: Props) {
+function DialogForm({ input, canAnswer, pending, answer, status }: Props) {
 	const [text, setText] = useState("");
 	const disabled = !canAnswer || pending;
+	// Once answered, Pi Roam's card shows the answer, and the question has done its work.
+	if (status !== "open") return null;
+	// pi's questions head their parts with `=== Name ===`.
+	const question = plain(input.question.split("\n").slice(1).join("\n")).replace(/^=== (.+) ===$/gm, "**$1**");
 	return (
 		<Stack gap="small">
-			<Text style={{ whiteSpace: "pre-wrap" }}>{plain(input.question.split("\n").slice(1).join("\n"))}</Text>
-			{mine != null ? (
-				<Text>{mine.text}</Text>
-			) : status !== "open" ? null : input.choices ? (
+			<Prose text={question} />
+			{input.choices ? (
 				input.choices.map((choice) => (
 					<Button key={choice} disabled={disabled} onClick={() => void answer({ text: choice })} style={WRAP}>
 						{choice}

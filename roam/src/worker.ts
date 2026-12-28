@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, contribute, defineFacet, type RequestId, reportError, type SessionId, SessionRequestWrites, until, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, withCancel, type RequestId, reportError, type SessionId, SessionRequestWrites, until, type JsonValue } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	chord,
@@ -19,6 +19,7 @@ import {
 	ROOT_CONVERSATION_ID,
 	ToolTask,
 	WorkerRuntime,
+	withChordHost,
 	type ConversationId,
 	type Extension,
 	type TaskId,
@@ -30,7 +31,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { COMMANDS } from "./names.ts";
-import { type ActionAnswer, GoalRemote } from "./contract.ts";
+import { type ActionAnswer, Drafting, GoalRemote } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
 import { Machine } from "./machine.ts";
@@ -126,11 +127,27 @@ function createSession() {
 	const watchers = new Set<() => void>();
 	const changed = () => watchers.forEach((tell) => tell());
 
+	/** The worker's host, which the harness's own contexts carry and reaching another machine needs. */
+	let workerHost: Parameters<typeof withChordHost>[0];
+	/** Runs `run` with a context of that kind, for work no tool call or hook lends one to. */
+	const reaching = async <T>(run: (context: Context) => Promise<T>, from: Context = BACKGROUND_CONTEXT): Promise<T> => {
+		const { context, cancel } = withCancel(withChordHost(workerHost, from));
+		try {
+			return await run(context);
+		} finally {
+			cancel();
+		}
+	};
+
 	/** Puts a message of the plugin's own in front of the agent, which starts a run if none is under way. */
 	const submit = (text: string) => {
+		// The core's drafting instructions are pages long: the agent reads them, the chat says what was asked for.
+		const draft = text.startsWith("[GOAL ") ? activeDraft(core) : undefined;
+		const asked = draft && (draft.mode === "tweak" ? "Revise the goal" : draft.mode === "sisyphus" ? "Draft a goal done in order" : "Draft a goal");
+		const entry = draft && { kind: Drafting.kind, data: { title: [asked, draft.originalTopic].filter(Boolean).join(": ") } };
 		const author = { kind: "plugin" as const, plugin: goalPlugin.name, name: "Goal" };
 		void harness()
-			?.submit(conversationKey(MAIN), { text, author, requestId: randomUUID(), whenBusy: "followUp" }, BACKGROUND_CONTEXT)
+			?.submit(conversationKey(MAIN), { text, author, requestId: randomUUID(), whenBusy: "followUp", ...(entry && { entry }) }, BACKGROUND_CONTEXT)
 			.catch((error: unknown) => reportError("pi-goal-x: continuing the goal", error, BACKGROUND_CONTEXT));
 	};
 
@@ -306,6 +323,8 @@ function createSession() {
 		if (env.id !== THIS_COMPUTER || process.env.PI_GOAL_X_TEST_COPY) {
 			const dir = join(tmpdir(), "pi-goal-x-machines", createHash("sha256").update(`${env.id}\n${location.folder}`).digest("hex").slice(0, 16));
 			if (machine?.dir !== dir) machine = await Machine.open(env, location.folder, dir, context);
+			// Reaching another machine needs a context that carries the worker's host: the tests ask for one as SSH would.
+			if (process.env.PI_GOAL_X_TEST_COPY) await chord(async () => {}, context);
 			await machine.pull(env, context);
 			cwd = dir;
 			return true;
@@ -319,7 +338,7 @@ function createSession() {
 	const saved = async () => {
 		await writing;
 		// Also after a Stop, whose own context is already cancelled.
-		const kept = await machine?.push(BACKGROUND_CONTEXT).catch((error: unknown) => {
+		const kept = await reaching(async (context) => machine?.push(context)).catch((error: unknown) => {
 			reportError("pi-goal-x: writing the goal files to the session's machine", error, BACKGROUND_CONTEXT);
 			return ["(the machine could not be reached)"];
 		});
@@ -419,7 +438,10 @@ function createSession() {
 		hook(GenerationTask, {
 			beforeRequest: async (request, api, context) => {
 				if (!main(api) || !(await ready(context))) return undefined;
-				const ran = running ? undefined : await typed(request.messages.at(-1) as never);
+				// Also while the agent works: a command typed then reaches the run as a message.
+				const ran = await typed(request.messages.at(-1) as never);
+				// The time the last step's tools took is the goal's too, as in pi.
+				if (running) core.progress.charge(ctx() as never);
 				if (running) core.scheduler.turn(ctx() as never);
 				else begin();
 				// As pi does at each turn: a stop belongs to the request it happened in.
@@ -455,14 +477,20 @@ function createSession() {
 				return { kind: "continue" as const, continue: CONTINUE };
 			},
 			onRunEnd: async (end, api) => {
+				if (!main(api)) return;
 				// A stopped run's context is cancelled, and the goal still has to be paused.
-				if (!main(api) || !(await ready(BACKGROUND_CONTEXT))) return;
-				const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
-				if (stopped) core.lifecycle.pause(ctx() as never);
-				// A run that a tool ended, or that failed, gets here without yielding.
-				if (running) settle(end.kind !== "unanswered");
-				await saved();
-				changed();
+				await reaching(async (context) => {
+					if (!(await ready(context))) return;
+					const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
+					if (stopped) core.lifecycle.pause(ctx() as never);
+					// A run that a tool ended, or that failed, gets here without yielding.
+					if (running) {
+						core.progress.charge(ctx() as never);
+						settle(end.kind !== "unanswered");
+					}
+					await saved();
+					changed();
+				});
 			},
 		}),
 	];
@@ -558,7 +586,9 @@ function createSession() {
 			watchers.add(tell);
 			return () => void watchers.delete(tell);
 		},
-		attach(open: () => OpenHarness | undefined, session: string) {
+		reaching,
+		attach(open: () => OpenHarness | undefined, session: string, host: typeof workerHost) {
+			workerHost = host;
 			harness = open;
 			sessionId = session;
 		},
@@ -576,7 +606,10 @@ export default defineFacet((facetHost, self) => {
 			let reading = Promise.resolve();
 			const read = () => {
 				reading = reading
-					.then(async () => (await open(BACKGROUND_CONTEXT), shown.set(await session.snapshot(BACKGROUND_CONTEXT))))
+					.then(async () => {
+						await attached(BACKGROUND_CONTEXT);
+						shown.set(await session.reaching((context) => session.snapshot(context)));
+					})
 					.catch((error: unknown) => {
 						// Also reached once the page is gone: stop telling it.
 						stop();
@@ -586,18 +619,22 @@ export default defineFacet((facetHost, self) => {
 			const view = object.derive([shown], ([value]) => value);
 			const opened = object.registry(SessionHarness);
 			/** The page can ask before the session's harness is open. */
-			const open = async (context: Context) => void (await (await until(opened, (value) => value !== undefined, context))!.ready(context));
+			const attached = async (context: Context) => void (await (await until(opened, (value) => value !== undefined, context))!.ready(context));
 			const stop = session.watch(read);
 			read();
 			return {
 				snapshot: () => view,
-				action: async ({ name, params }, context) => (await open(context), session.act(name, (params ?? {}) as Record<string, unknown>, context)),
+				action: async ({ name, params }, context) => {
+					await attached(context);
+					return session.reaching((own) => session.act(name, (params ?? {}) as Record<string, unknown>, own), context);
+				},
 			};
 		},
 		{ admit: admitBySessionAccess(GoalRemote) },
 	);
 	contribute(facetHost, goalPlugin.id("harness"), (part) => {
 		const open = part.registry(SessionHarness);
-		session.attach(() => open.value, part.registry(WorkerRuntime).value.session);
+		const runtime = part.registry(WorkerRuntime).value;
+		session.attach(() => open.value, runtime.session, runtime.host);
 	});
 });
