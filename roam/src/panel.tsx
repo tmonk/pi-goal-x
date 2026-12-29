@@ -121,10 +121,11 @@ function Pane({ session }: { session: SessionId }) {
 	const [said, setSaid] = useState("");
 	const [configuring, setConfiguring] = useState(false);
 	const [chats, setChats] = useState<PiChat[]>();
-	// What was said about one goal is not news about the next, or about none.
+	// What was said about one goal is not news about the next, or about none, or once it has moved on.
 	const shown = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal : undefined;
 	const shownId = shown?.id;
-	useEffect(() => setSaid(""), [shownId]);
+	const shownStatus = shown?.status.code;
+	useEffect(() => setSaid(""), [shownId, shownStatus]);
 	// Also here: the chip's ⌘K entries are out of reach while the focus is in this view.
 	useGoalCommands(session, shown?.status.code);
 	const seconds = useSeconds(hold.kind === "ready" ? ((hold.held.data.snapshot as Shown | null) ?? undefined) : undefined);

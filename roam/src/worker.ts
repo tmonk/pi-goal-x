@@ -438,12 +438,19 @@ function createSession() {
 		if (entries.some((entry) => entry.customType === TYPED_ENTRY && (entry.data as { at?: number }).at === last.timestamp)) return undefined;
 		const kept: Typed = { at: last.timestamp };
 		host.appendEntry(TYPED_ENTRY, kept);
-		// These two open a menu in pi. Here the Goal view is that menu.
-		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : undefined;
+		// pi shows these in the terminal, as a menu or a box. Here the Goal view does that.
+		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : id === "goal-status" ? "The goal's status is in the Goal view." : undefined;
 		captured = [];
-		const { notices, error } = view ? { notices: [view], error: undefined } : await press("command", { id, args });
-		const words = captured.join("\n\n");
-		captured = undefined;
+		let ran: { notices: string[]; error: string | undefined };
+		let words: string;
+		try {
+			ran = view ? { notices: [view], error: undefined } : await press("command", { id, args });
+		} finally {
+			// A command that fails must not go on taking the core's messages.
+			words = captured.join("\n\n");
+			captured = undefined;
+		}
+		const { notices, error } = ran;
 		changed();
 		if (words) {
 			// The command drafts a goal: its instructions belong to the message the person typed.
@@ -632,10 +639,11 @@ function createSession() {
 			await toPi(env, folder, records, { version: 1, focusedGoalId: core.state.goal?.id ?? null, reason: "selected", ...root }, context);
 			return { notices: ["Saved for pi. Open pi in this folder and run /resume."] };
 		}
-		if (answered) return { error: "A pi chat can only be brought into a new session.", notices };
 		const { entries: brought, goalId } = await fromPi(env, folder, String(params.file), context);
 		const title = "Chat brought over from pi";
 		await harness()!.durable.commit(async (tx) => {
+			// What was said here before stays above, but the agent goes on from the pi chat alone.
+			if (records.some((record) => record.model?.length)) await tx.appendEntry(MAIN, { kind: "pi.reset", head: "self" } as never);
 			const ids: unknown[] = [];
 			for (const { head, ...entry } of brought) {
 				const kept = typeof head === "number" ? ids[head] : head;

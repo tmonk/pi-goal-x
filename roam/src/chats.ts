@@ -80,9 +80,10 @@ export async function piChats(env: ExecutionEnv, folder: string, context: Contex
 		if (!own && entries[0]?.cwd !== cwd) continue;
 		const path = branch(entries);
 		const name = path.findLast((entry) => entry.type === "session_info")?.name as string | undefined;
-		const first = path.find((entry) => (entry.message as Message | undefined)?.role === "user")?.message as Message | undefined;
-		const title = (name || textOf(first?.content)).replace(/\s+/g, " ").trim();
-		if (!title) continue;
+		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(message.content)] : [])).find((text) => text.trim());
+		if (!path.some((entry) => entry.type === "message")) continue;
+		// A chat that a goal ran by itself has nothing typed in it: its first answer names it.
+		const title = (name || said("user") || said("assistant") || "Chat with no words").replace(/\s+/g, " ").trim();
 		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title, when: file.mtimeMs });
 		if (chats.length === 8) break;
 	}
@@ -105,9 +106,10 @@ export async function fromPi(env: ExecutionEnv, folder: string, file: string, co
 			const kind = KINDS[message.role];
 			if (kind) entries.push({ kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
 			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``, entry.timestamp);
-		} else if (entry.type === "custom_message" && !String(entry.customType).startsWith("pi-goal")) {
-			// pi-goal's own are not the chat: Roam puts the goal on every request itself.
-			user(entry.content as Message["content"], entry.timestamp);
+		} else if (entry.type === "custom_message") {
+			// The goal's text is left behind: Roam puts the goal on every request itself. That the run was asked to go
+			// on stays, or the answer would follow nothing.
+			user(entry.customType === "pi-goal-event" ? "Continue the goal." : (entry.content as Message["content"]), entry.timestamp);
 		} else if (entry.type === "branch_summary") {
 			user(String(entry.summary), entry.timestamp);
 		} else if (entry.type === "compaction") {
