@@ -197,6 +197,7 @@ it("runs the commands that show things with a goal nobody has focused, and goals
 		script(say("Said."));
 		await ask(command);
 		assert.match(requests[0] ?? "", /has just run|The user typed/, command);
+		if (command === "/goal-status") assert.match(requests[0]!, /Open goals: 1, none chosen/);
 	}
 	// The core's own message has to start a run again.
 	script(say("Started."), ...Array.from({ length: 6 }, () => say("Working.")));
