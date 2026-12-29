@@ -190,6 +190,20 @@ it("runs a command typed in the chat", async () => {
 	assert.match(await goalFile(), /"status": "paused"/);
 });
 
+it("runs the commands that show things with a goal nobody has focused, and goals go on after", async () => {
+	script(say("Started."), ...Array.from({ length: 20 }, () => say("Said.")));
+	await ask("/goal-direct Write a haiku about frost.");
+	for (const command of ["/goal-pause", "/goal-unfocus", "/goal-status", "/goal-status verbose", "/goal-status health", "/goal-list", "/goal-focus", "/goal-settings"]) {
+		script(say("Said."));
+		await ask(command);
+		assert.match(requests[0] ?? "", /has just run|The user typed/, command);
+	}
+	// The core's own message has to start a run again.
+	script(say("Started."), ...Array.from({ length: 6 }, () => say("Working.")));
+	await ask("/goal-direct Write a haiku about rain.");
+	assert.ok(requests.length > 1, "the goal did not go on");
+});
+
 it("gives a typed drafting command its instructions, with no reply about the command first", async () => {
 	script(say("Which haiku?"));
 	await ask("/goal a haiku");

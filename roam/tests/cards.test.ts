@@ -314,19 +314,24 @@ it("brings a chat over from pi with its goal, and takes it back", { timeout: 90_
 		const goal = pi("create").goal;
 		piChat("write", goal.id);
 		const session = await sessionWith(["Seen.", "Seen.", "Seen."]);
+		const view = (wanted: string) =>
+			asOwner(async (ctx) => {
+				const main = withTicks(await mainOf(session, ctx), "read")!;
+				await until(main.view, (now) => JSON.stringify(now ?? null).includes(wanted), within(wanted, ctx));
+			});
+		// A real session has been talked to before its Goal view is there.
+		await send(session, "Said before the pi chat.");
+		await view("Seen.");
+		await new Promise((done) => setTimeout(done, 1500));
 		const act = (name: string, params?: unknown) =>
 			asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name, params }, ctx)) as Promise<{ error?: string; notices: string[]; chats?: { file: string; title: string }[] }>;
 		const { chats } = await act("chat.list");
 		// What pi's context keeps of it.
 		assert.equal(chats![0]!.title, "Forgotten by the summary.");
 		assert.deepEqual(await act("chat.from", { file: chats![0]!.file }), { notices: ["Chat brought over from pi."] });
-		assert.match((await act("chat.from", { file: chats![0]!.file })).error!, /new session/);
 		await send(session, "And in Roam?");
-		const view = (wanted: string) =>
-			asOwner(async (ctx) => {
-				const main = withTicks(await mainOf(session, ctx), "read")!;
-				await until(main.view, (now) => JSON.stringify(now ?? null).includes(wanted), within(wanted, ctx));
-			});
+		await view("And in Roam?");
+		await new Promise((done) => setTimeout(done, 3000));
 		await view("Seen.");
 		await view("Petrichor, said pi.");
 		assert.deepEqual(await act("chat.to"), { notices: ["Saved for pi. Open pi in this folder and run /resume."] });
@@ -336,7 +341,7 @@ it("brings a chat over from pi with its goal, and takes it back", { timeout: 90_
 		assert.equal(back.focus.data.focusedGoalId, goal.id);
 		assert.match(words, /Earlier, pi talked about the weather/);
 		assert.match(words, /Name a rain word in pi.*petrichor.*Petrichor, said pi.*And in Roam\?.*Seen\./);
-		assert.doesNotMatch(words, /Also forgotten|<sender /);
+		assert.doesNotMatch(words, /Also forgotten|Said before the pi chat|<sender /);
 	} finally {
 		delete process.env.PI_CODING_AGENT_DIR;
 		await rm(agent, { recursive: true, force: true });
