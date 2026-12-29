@@ -25,7 +25,7 @@ if (action === "write") {
 	found = {
 		name: newest!.name,
 		messages: chat.buildSessionContext().messages,
-		focus: chat.getBranch().findLast((entry) => entry.type === "custom" && entry.customType === "pi-goal-focus"),
+		focus: [...chat.getBranch()].reverse().find((entry) => entry.type === "custom" && entry.customType === "pi-goal-focus"),
 	};
 }
 process.stdout.write(`\nCHAT ${JSON.stringify(found)}\n`);
