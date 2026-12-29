@@ -23,8 +23,11 @@ export const DIALOGS = Array.from({ length: 12 }, (_, index) =>
 	}),
 );
 
-/** The drafting instructions sent to the agent, drawn in the chat as what was asked for. */
-export const Drafting = goalPlugin.entry<{ title: string }>("drafting");
+/** A line of the plugin's own in the chat: what a drafting message asks for, where a turn was stopped. */
+export const Note = goalPlugin.entry<{ title: string }>("note");
+
+/** A chat pi has in the session's folder. */
+export type PiChat = { file: string; title: string; when: number };
 
 /**
  * A session's goal, served by its worker to the page: `snapshot` is pi's goal dashboard model (`GoalRpcSnapshot`), and
@@ -44,7 +47,7 @@ export const GoalRemote = goalPlugin.remote("goal", {
 });
 
 /** What `action` answers: what went wrong, if anything, and what the command said. */
-export type ActionAnswer = { readonly error?: string; readonly notices: string[] };
+export type ActionAnswer = { readonly error?: string; readonly notices: string[]; readonly chats?: PiChat[] };
 
 /** One row of the settings form. `paths` are what it writes in a settings file: two for a provider and a model. */
 export type SettingField = {

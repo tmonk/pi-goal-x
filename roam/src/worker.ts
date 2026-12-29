@@ -25,13 +25,15 @@ import {
 	type TaskId,
 	type ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 // Built by scripts/build-roam.mjs from src/core.ts, which gives it its types.
 // @ts-ignore
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { COMMANDS } from "./names.ts";
-import { type ActionAnswer, Drafting, GoalRemote } from "./contract.ts";
+import { fromPi, piChats, toPi } from "./chats.ts";
+import { type ActionAnswer, GoalRemote, Note } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
 import { Machine } from "./machine.ts";
@@ -153,7 +155,7 @@ function createSession() {
 		// The core's drafting instructions are pages long: the agent reads them, the chat says what was asked for.
 		const draft = text.startsWith("[GOAL ") ? activeDraft(core) : undefined;
 		const asked = draft && (draft.mode === "tweak" ? "Revise the goal" : draft.mode === "sisyphus" ? "Draft a goal done in order" : "Draft a goal");
-		const entry = draft && { kind: Drafting.kind, data: { title: [asked, draft.originalTopic].filter(Boolean).join(": ") } };
+		const entry = draft && { kind: Note.kind, data: { title: [asked, draft.originalTopic].filter(Boolean).join(": ") } };
 		if (text === CONTINUE && cutOff()) {
 			text = `${CONTINUE} ${CUT_OFF}`;
 			host.appendEntry(CUT_ENTRY, false);
@@ -323,6 +325,8 @@ function createSession() {
 			.catch((error: unknown) => reportError("pi-goal-x: setting the goal's timer", error, BACKGROUND_CONTEXT));
 	};
 
+	let at: { env: ExecutionEnv; folder: string } | undefined;
+
 	/** The folder the core works in: the session's own, or the copy of it when that is on another machine. */
 	const place = async (context: Context) => {
 		unready = NO_FOLDER;
@@ -334,6 +338,7 @@ function createSession() {
 			unready = "The session's machine can't be reached, so the goal waits.";
 			return false;
 		}
+		at = { env, folder: location.folder };
 		// The tests run everything a second time as if this computer were another machine.
 		if (env.id !== THIS_COMPUTER || process.env.PI_GOAL_X_TEST_COPY) {
 			// Each session has its own copy: one worker must not clear or send what another is writing.
@@ -600,9 +605,55 @@ function createSession() {
 	};
 
 	/** A control pressed on the page. */
+	/** The whole chat, oldest first. */
+	const transcript = async (context: Context) => {
+		const conversation = (await harness()!.durable.conversation(MAIN, context))!;
+		const records: Parameters<typeof toPi>[2][number][] = [];
+		let cursor: Parameters<typeof conversation.entries>[2];
+		do {
+			const page = await conversation.entries({ order: "ascending" }, 200, cursor, context);
+			records.push(...(page.items as unknown as typeof records));
+			cursor = page.next;
+		} while (cursor !== undefined);
+		return records;
+	};
+
+	/** Lists pi's chats in this folder, brings one over, or writes this one where pi finds it. */
+	const chat = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
+		const notices: string[] = [];
+		const { env, folder } = at!;
+		if (name === "chat.list") return { notices, chats: await piChats(env, folder, context) };
+		if (running) return { error: "Wait for the agent to finish, then try again.", notices };
+		const records = await transcript(context);
+		const answered = records.some((record) => record.model?.some((message) => message.role === "assistant"));
+		if (name === "chat.to") {
+			if (!answered) return { error: "There is no chat here to take to pi yet.", notices };
+			const root = core.state.externalFocusRoot && !machine ? { storageRoot: core.state.focusStorageRoot } : {};
+			await toPi(env, folder, records, { version: 1, focusedGoalId: core.state.goal?.id ?? null, reason: "selected", ...root }, context);
+			return { notices: ["Saved for pi. Open pi in this folder and run /resume."] };
+		}
+		if (answered) return { error: "A pi chat can only be brought into a new session.", notices };
+		const { entries: brought, goalId } = await fromPi(env, folder, String(params.file), context);
+		const title = "Chat brought over from pi";
+		await harness()!.durable.commit(async (tx) => {
+			const ids: unknown[] = [];
+			for (const { head, ...entry } of brought) {
+				const kept = typeof head === "number" ? ids[head] : head;
+				ids.push((await tx.appendEntry(MAIN, { ...entry, ...(kept !== undefined && { head: kept }) } as never)).id);
+			}
+			await tx.appendEntry(MAIN, { kind: Note.kind, data: { title } });
+		}, context);
+		// The chat's goal comes with it, when it is still open.
+		if (goalId && core.state.goalsById.has(goalId)) await press("focus", { goalId });
+		await saved();
+		changed();
+		return { notices: [title + "."] };
+	};
+
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
 		const notices: string[] = [];
 		if (!(await ready(context))) return { error: unready, notices };
+		if (name.startsWith("chat.")) return chat(name, params, context).catch((error: unknown) => ({ error: (error as Error).message, notices }));
 		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };
 		if (name === "trust") {
 			trustVerifyCommand(cwd, undefined, (text) => void notices.push(text));
@@ -625,6 +676,8 @@ function createSession() {
 		if (result.stop) {
 			await (await harness()!.durable.conversation(MAIN, context))?.abort(context);
 			host.appendEntry(CUT_ENTRY, true);
+			// Seen where it happened: Roam's own line for a stopped command says only that it ran.
+			await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: "Stopped here: you paused or cleared the goal" } })), context);
 		}
 		if (unsaved) notices.push(unsaved);
 		changed();

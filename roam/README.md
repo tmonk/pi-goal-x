@@ -26,6 +26,7 @@ What works today:
 - Drafting: **Draft it together**, **Draft in steps** (Sisyphus) and **Draft the change** work like `/goal`, `/sisyphus` and `/goal-tweak`. The agent asks what it needs on cards and creates the goal once you confirm.
 - Typed commands such as `/goal-pause` work too, and are listed as you type `/`. Pause, resume, clear, unfocus and cancel act at once without asking the model, and status, list, focus and settings open the Goal view. Pausing also stops the command that is running.
 - Each goal step in the chat says what it did, and a completion shows its verdict and the auditor's report in place.
+- Pausing a goal that is working adds a line to the chat where it was stopped.
 - ⌘K: open, pause and resume the goal, or draft or start one from what you type.
 
 Shell hooks, sinks and your own module work from the same global settings file as in pi. An edited module is read again after Pi Roam restarts, and `dashboard` has no effect here. For a session on another machine, its shell hooks run there; its sinks and module are not used.
@@ -35,6 +36,8 @@ The blocker Oracle and the completion auditor read the same `provider` and `mode
 Goal settings, in the Goal view, change the project's or your own settings file, the same ones pi's `/goal-settings` changes.
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
+
+Chats move too. In a new session, **Bring one from pi…** in the Goal view lists the chats pi has in this folder, and the one you pick comes over with its messages, summaries and focused goal. **Continue in pi** saves this chat where pi finds it: open pi in the folder and run `/resume`. An audit, Oracle check or question card that is still open stays where it is; the draft behind a card is kept, and `/goal` picks it up.
 
 A goal made in pi can be resumed here and taken back. Its tasks, budget, time and tokens used, and audit history go with it. Taking over a running goal keeps its wait and the runs it has used.
 
