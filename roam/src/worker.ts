@@ -425,6 +425,14 @@ function createSession() {
 		return { notices, stop, error: result.ok ? undefined : result.error.message };
 	};
 
+	/** `/goal-status` as a sentence, where there is no dashboard to draw. */
+	const status = () => {
+		const goal = core.state.goal;
+		if (goal) return `The goal "${goal.objective.split("\n")[0]}" is ${goal.status}. The Goal view, under the message box, has the detail.`;
+		const open = [...core.state.goalsById.values()].filter((other) => other.status !== "complete").length;
+		return open ? `Open goals: ${open}, none chosen for this session. Press Focus on one in the Goal view, under the message box.` : "No goal is set.";
+	};
+
 	/** Runs a command the run started with, and says what to tell the model about it. */
 	const typed = async (last: { role: string; content?: unknown; timestamp?: number } | undefined) => {
 		if (last?.role !== "user") return undefined;
@@ -439,7 +447,7 @@ function createSession() {
 		const kept: Typed = { at: last.timestamp };
 		host.appendEntry(TYPED_ENTRY, kept);
 		// pi shows these in the terminal, as a menu or a box. Here the Goal view does that.
-		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : id === "goal-status" ? "The goal's status is in the Goal view." : undefined;
+		const view = id === "goal-settings" ? "Goal settings are in the Goal view, behind its Goal settings button." : id === "goal-focus" ? "Open goals are listed in the Goal view, each with a Focus button." : id === "goal-status" ? status() : undefined;
 		captured = [];
 		let ran: { notices: string[]; error: string | undefined };
 		let words: string;
