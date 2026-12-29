@@ -3,7 +3,7 @@ import { Chip, Notice, Stack } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import { TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
 import { type CardArgs, type EntryRendererProps, entryRenderer, type ToolCall, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Drafting } from "./contract.ts";
+import { Note } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Prose } from "./prose.tsx";
 
@@ -45,8 +45,8 @@ function Outcome({ call }: { call: ToolCall }) {
 	);
 }
 
-/** The drafting instructions the goal core sends the agent: the chat shows what was asked for, not their words. */
-function DraftSent({ entry }: EntryRendererProps<{ title: string }>) {
+/** A line of the plugin's own: what a drafting message asks for, where a turn was stopped. */
+function NoteLine({ entry }: EntryRendererProps<{ title: string }>) {
 	return (
 		<Chip.Root density="compact" variant="soft">
 			<Chip.Icon>
@@ -58,7 +58,7 @@ function DraftSent({ entry }: EntryRendererProps<{ title: string }>) {
 }
 
 export function goalCards(self: FacetSelf): void {
-	entryRenderer(self, Drafting, DraftSent);
+	entryRenderer(self, Note, NoteLine);
 	for (const [tool, done, doing] of STEPS) {
 		toolCard(self, tool, {
 			describe: () => ({ kind: "tool", verb: messages.message(`step-${done}`) }),

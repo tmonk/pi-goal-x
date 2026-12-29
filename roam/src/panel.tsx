@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
-import { type ActionAnswer, GoalRemote, type SettingField } from "./contract.ts";
+import { type ActionAnswer, GoalRemote, type SettingField, type PiChat } from "./contract.ts";
 import { plain } from "./plain.ts";
 import { Prose } from "./prose.tsx";
 import { GoalSide } from "./contract.web.ts";
@@ -120,6 +120,7 @@ function Pane({ session }: { session: SessionId }) {
 	const [clearing, setClearing] = useState(false);
 	const [said, setSaid] = useState("");
 	const [configuring, setConfiguring] = useState(false);
+	const [chats, setChats] = useState<PiChat[]>();
 	// What was said about one goal is not news about the next, or about none.
 	const shown = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal : undefined;
 	const shownId = shown?.id;
@@ -139,6 +140,7 @@ function Pane({ session }: { session: SessionId }) {
 			const answers: ActionAnswer[] = [];
 			for (const params of all.length ? all : [undefined]) answers.push((await send!.action({ name, params }, ctx)) as ActionAnswer);
 			setSaid(plain(answers.flatMap((answer) => [answer.error, ...answer.notices]).filter(Boolean).join("\n")));
+			setChats(answers.at(-1)?.chats);
 		});
 	const button = (label: string, run: () => void, hierarchy: "primary" | "secondary" | "tertiary" = "secondary", semantic: "neutral" | "negative" = "neutral") => (
 		<Button density="compact" disabled={!send} hierarchy={hierarchy} pending={action.pending} semantic={semantic} onClick={run}>
@@ -270,6 +272,20 @@ function Pane({ session }: { session: SessionId }) {
 					))}
 				</Stack>
 			)}
+			<Stack align="start" gap="small">
+				<Heading level={3} size={6}>Chat</Heading>
+				<Stack direction="row" gap="small" wrap="wrap">
+					{button("Continue in pi", () => press("chat.to"), "tertiary")}
+					{button("Bring one from pi…", () => press("chat.list"), "tertiary")}
+				</Stack>
+				{chats?.length === 0 && <Text>pi has no chats in this folder.</Text>}
+				{chats?.map((chat) => (
+					<Stack align="center" direction="row" gap="small" key={chat.file}>
+						<Text style={{ overflowWrap: "anywhere" }}>{`${chat.title} · ${new Date(chat.when).toLocaleDateString()}`}</Text>
+						{button("Bring over", () => press("chat.from", { file: chat.file }), "tertiary")}
+					</Stack>
+				))}
+			</Stack>
 			{notices}
 			<Stack align="start">{button("Goal settings", () => (setSaid(""), setConfiguring(true)), "tertiary")}</Stack>
 		</Stack>
