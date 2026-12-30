@@ -158,6 +158,10 @@ export default function goalExtension(
 		// A goal is created by a command or a tool, which load the engine. Until then there is nothing for the other events to change.
 		return undefined;
 	};
+	// A chat Pi Roam has too: read in first, before goals are looked for in it.
+	for (const name of ["session_start", "input", "session_shutdown"] as const) {
+		(pi.on as (name: string, handler: Handler) => void)(name, async (_event, ctx) => void (await inTurn(() => import("./goal-roam-chat.ts"))).onRoamChat(name, ctx));
+	}
 	for (const name of GOAL_EVENT_NAMES) {
 		(pi.on as (name: string, handler: Handler) => void)(name, (event, ctx) => {
 			if (engine) return (engine.handlers.get(name) as Handler)(event, ctx);

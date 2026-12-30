@@ -177,7 +177,8 @@ test("only the light shell loads at startup; the engine and its code load when u
 	}
 	// jiti compiles about 3-5ms per KB on the first start after an install, so this is the cold-start cost.
 	const bytes = [...loaded.values()].reduce((sum, size) => sum + size, 0);
-	assert.ok(bytes < 50_000, `${(bytes / 1024).toFixed(0)} KiB of source loads at startup (bound 49 KiB)`);
+	// Raised from 50,000 for a chat shared with Pi Roam: the shell listens for it, so it works with no goal about.
+	assert.ok(bytes < 50_500, `${(bytes / 1024).toFixed(0)} KiB of source loads at startup (bound 49 KiB)`);
 });
 
 test("a session with a goal does not load the Oracle or the drafting code", () => {

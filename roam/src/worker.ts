@@ -48,6 +48,7 @@ const {
 	createGoalCore,
 	goalCommandInvoker,
 	goalStorageContext,
+	invalidateGoalPoolCache,
 	trustVerifyCommand,
 	onGoalLedgerEvents,
 	sendOutbound,
@@ -665,10 +666,15 @@ function createSession() {
 			if (!known && !(await transcript(context)).some((record) => record.model?.some((message) => message.role === "assistant"))) return;
 			const done = await sync(at.env, at.folder, known, here(context), context);
 			await keep(done.link, context);
-			// pi moved the chat to another goal: so does Roam.
-			if (done.goalId && done.goalId !== core.state.goal?.id && core.state.goalsById.has(done.goalId)) {
-				await press("focus", { goalId: done.goalId });
+			// pi moved the chat to another goal: so does Roam. One made in pi since this session started is read first.
+			if (done.goalId && done.goalId !== core.state.goal?.id) {
+				if (!core.state.goalsById.has(done.goalId)) {
+					invalidateGoalPoolCache();
+					await core.focus.load(ctx() as never);
+				}
+				if (core.state.goalsById.has(done.goalId)) await press("focus", { goalId: done.goalId });
 				await saved();
+				await keep({ ...done.link, goalId: core.state.goal?.id ?? null }, context);
 			}
 		});
 		syncing = next.catch((error: unknown) => reportError("pi-goal-x: keeping the chat in step with pi", error, BACKGROUND_CONTEXT));
