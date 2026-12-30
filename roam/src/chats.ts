@@ -107,6 +107,26 @@ export async function newPiChats(env: ExecutionEnv, folder: string, open: (goalI
 	return chats;
 }
 
+/** A `/goal` or `/goal-tweak` in pi writes the agent its instructions as a message; Roam gets what was asked for. */
+function asked(content: Message["content"]) {
+	const said = textOf(content);
+	if (!/^\[GOAL (CONFIRMATION|TWEAK DRAFT)/.test(said)) return content;
+	const change = /\nUser request:\n(.*)/.exec(said)?.[1];
+	return said.startsWith("[GOAL TWEAK") ? `Asked in pi to change the goal${change ? `: ${change}` : "."}` : "Started drafting a goal in pi.";
+}
+
+/**
+ * The entries Roam can show now. A command pi is still running has no result yet, and Roam would show it as failed:
+ * it waits, with what follows it, until the result is there.
+ */
+function settled(path: PiEntry[]) {
+	const messages = path.map((entry) => (entry.type === "message" ? (entry.message as Message & { toolCallId?: string }) : undefined));
+	const at = messages.findLastIndex((message) => message?.role === "assistant");
+	const calls = (messages[at]?.content as (Part & { id?: string })[] | undefined)?.filter((part) => part.type === "toolCall") ?? [];
+	const answered = new Set(messages.slice(at + 1).map((message) => message?.toolCallId));
+	return calls.every((call) => answered.has(call.id)) || messages.slice(at + 1).some((message) => message?.role === "user") ? path : path.slice(0, at);
+}
+
 /** What pi added, as Roam entries. A `head` is the pi id of the first entry kept. */
 function fromPi(path: PiEntry[], person: string) {
 	const entries: (Omit<ChatEntry, "head"> & { from: string; head?: string | "self" })[] = [];
@@ -117,7 +137,7 @@ function fromPi(path: PiEntry[], person: string) {
 		if (entry.type === "message") {
 			const message = entry.message as Message & { command?: string; output?: string; excludeFromContext?: boolean };
 			const kind = KINDS[message.role];
-			if (kind) entries.push({ from, kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content, person) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
+			if (kind) entries.push({ from, kind, model: [kind !== TYPED.kind ? message : { ...message, content: asked(message.content) === message.content ? sent(message.content, person) : sent(asked(message.content)) }], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
 			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``, person);
 		} else if (entry.type === "custom_message") {
 			// The goal's text is left behind: Roam puts the goal on every request itself. That the run was asked to go
@@ -221,7 +241,9 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	const seen = new Set(link.seen);
 	// Its copies of Roam's own words, kept on its way, are not new.
 	const copies = new Set(pi.flatMap((entry) => (entry.customType === "pi-goal-x-roam-copy" ? (entry.data as { ids: string[] }).ids : [])));
-	const fresh = pi.filter((entry) => !seen.has(entry.id!) && !copies.has(entry.id!));
+	const shown = new Set(settled(pi).map((entry) => entry.id));
+	const waiting = new Set(pi.flatMap((entry) => (shown.has(entry.id) || seen.has(entry.id!) ? [] : [entry.id!])));
+	const fresh = pi.filter((entry) => !seen.has(entry.id!) && !copies.has(entry.id!) && !waiting.has(entry.id!));
 	const unsent = records.slice(link.count);
 	// The person as Roam already names them here, if it does.
 	const known = records.flatMap((record) => record.model ?? []).map((message) => (typeof message.content === "string" ? "" : (message.content[0]?.text ?? "")));
@@ -243,7 +265,7 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	// Told when Roam moved the chat to another goal. Never when it has only not taken up pi's yet.
 	if (goalId === undefined && link.goalId !== undefined && here.focus.focusedGoalId !== link.goalId) out.push(focused(leaf));
 	if (out.length) await append(env, path, out, context);
-	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId }, ...(goalId !== undefined && { goalId }) };
+	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" && !waiting.has(entry.id) ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId }, ...(goalId !== undefined && { goalId }) };
 }
 
 /** Takes up a pi chat for a Roam session: marks it as kept, and answers a link that `sync` brings it over with. */

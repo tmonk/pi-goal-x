@@ -376,6 +376,24 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		await sync(session);
 		assert.equal(await count(), before);
 
+		// pi's instructions to itself are not shown as something typed, and a command still running is not shown yet.
+		const shows = (wanted: RegExp) => view(session, wanted);
+		const text = async () =>
+			asOwner(async (ctx) => {
+				const main = withTicks(await mainOf(session, ctx), "read")!;
+				return JSON.stringify(await until(main.view, (value) => value !== undefined, within("the chat now", ctx)));
+			});
+		piChat("more", "[GOAL TWEAK DRAFT]\nSecret steps.\nUser request:\nmake it shorter");
+		await sync(session);
+		await shows(/Asked in pi to change the goal: make it shorter/);
+		assert.doesNotMatch(await text(), /Secret steps\.(?!\\nUser)/);
+		piChat("run");
+		await sync(session);
+		assert.doesNotMatch(await text(), /sleep 60/);
+		piChat("ran");
+		await sync(session);
+		await shows(/sleep 60.*slept/);
+
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);
 		const { chats, start } = await sync(session);

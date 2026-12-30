@@ -1,9 +1,9 @@
 // A chat of pi's own, made and read with pi's session code, for the Pi Roam tests. Usage:
-// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | read
+// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | run | ran | read
 // `more` goes on with the newest chat, as pi would after /resume; `read` answers what pi makes of it.
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
-const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "read", string?];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "run" | "ran" | "read", string?];
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = (content: unknown[], stopReason = "stop") => ({ role: "assistant" as const, content, api: "anthropic-messages", provider: "anthropic", model: "claude", usage, stopReason, timestamp: Date.now() });
 
@@ -38,6 +38,9 @@ if (action === "write") {
 		const id = chat.appendMessage((last as { message: Parameters<SessionManager["appendMessage"]>[0] }).message);
 		chat.appendCustomEntry("pi-goal-x-roam-copy", { ids: [id] });
 	}
+	// A command pi is in the middle of, and then its result.
+	if (action === "run") chat.appendMessage(said([{ type: "toolCall", id: "call-slow", name: "bash", arguments: { command: "sleep 60" } }], "toolUse") as never);
+	if (action === "ran") chat.appendMessage({ role: "toolResult", toolCallId: "call-slow", toolName: "bash", content: [{ type: "text", text: "slept" }], isError: false, timestamp: Date.now() } as never);
 	found = {
 		chats: listed.length,
 		name: newest!.name,
