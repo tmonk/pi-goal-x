@@ -1,9 +1,9 @@
 // A chat of pi's own, made and read with pi's session code, for the Pi Roam tests. Usage:
-// node pi-chat.ts <folder> write <goal id> | more <words> | read
+// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | read
 // `more` goes on with the newest chat, as pi would after /resume; `read` answers what pi makes of it.
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
-const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "read", string?];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "read", string?];
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = (content: unknown[], stopReason = "stop") => ({ role: "assistant" as const, content, api: "anthropic-messages", provider: "anthropic", model: "claude", usage, stopReason, timestamp: Date.now() });
 
@@ -24,7 +24,9 @@ if (action === "write") {
 	const listed = (await SessionManager.list(cwd)).sort((a, b) => b.modified.getTime() - a.modified.getTime());
 	const newest = listed[0];
 	const chat = SessionManager.open(newest!.path);
-	if (action === "more") {
+	// Back to the first message, as if nothing after it had been read.
+	if (action === "stale") chat.branch(chat.getEntries().find((entry) => entry.type === "message")!.id);
+	if (action === "more" || action === "stale") {
 		chat.appendMessage({ role: "user", content: goalId!, timestamp: Date.now() });
 		chat.appendMessage(said([{ type: "text", text: `pi heard: ${goalId}` }]) as never);
 	}

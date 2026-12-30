@@ -4,6 +4,8 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
+- A chat Pi Roam also has is read again before your next message, so a pi left open goes on from what was said there.
+
 ### Added
 
 - An unfinished `/goal` or `/sisyphus` draft is kept in the project. `/goal` with no topic offers to continue it, from any session.

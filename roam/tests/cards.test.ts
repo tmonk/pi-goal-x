@@ -335,6 +335,17 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		assert.equal(piChat("read").chats, 1);
 		assert.doesNotMatch(JSON.stringify(piChat("read").messages), /<sender /);
 
+		// A pi left open goes on from before all that: what it said is added, and nothing comes twice.
+		piChat("stale", "Said by a pi left open.");
+		await sync(session);
+		await asOwner(async (ctx) => {
+			const main = withTicks(await mainOf(session, ctx), "read")!;
+			const now = JSON.stringify(await until(main.view, (value) => /pi heard: Said by a pi left open/.test(JSON.stringify(value ?? null)), within("the stale turn", ctx)));
+			assert.equal(now.split("And back in Roam.").length, 2);
+			assert.equal(now.split('pi heard: Heard in pi?').length, 2);
+			assert.doesNotMatch(now, /pi\.reset/);
+		});
+
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);
 		const { chats, start } = await sync(session);
