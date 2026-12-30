@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -394,6 +394,13 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		await sync(session);
 		await shows(/sleep 60.*slept/);
 
+		// pi waiting on an answer: the question is seen here, once.
+		piChat("ask");
+		await sync(session);
+		await sync(session);
+		await shows(/pi is waiting for your answer:[^"]*Which rain\?/);
+		assert.equal((await text()).split("pi is waiting for your answer").length, 2);
+
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);
 		const { chats, start } = await sync(session);
@@ -424,4 +431,10 @@ it("leaves a goal alone while pi is running it", { timeout: 60_000 }, async () =
 	});
 	await new Promise((done) => setTimeout(done, 500));
 	assert.equal(await readFile(join(folder, goal.activePath), "utf8"), before);
+
+	// That pi was killed: its goal is paused here, and nothing says it is still being worked on.
+	await mkdir(join(folder, ".pi/goals/.locks"), { recursive: true });
+	await writeFile(join(folder, ".pi/goals/.locks/a-pi-session.pi"), `999999999 ${hostname()}\n`);
+	await send(session, "Carry on.");
+	await until_(async () => /"status": "paused"[^]*execution was interrupted/.test(await readFile(join(folder, goal.activePath), "utf8")));
 });

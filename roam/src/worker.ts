@@ -393,6 +393,7 @@ function createSession() {
 		// A finished goal waits for the run's end to be archived, and the disk's active goals no longer list it.
 		const goal = core.state.goal;
 		if (goal?.status !== "complete" || goal.archivedPath) core.reconcileFocusedGoalFromDisk(ctx() as never);
+		if (held()) await release(context);
 		return true;
 	};
 
@@ -402,6 +403,24 @@ function createSession() {
 	const held = () => {
 		const scheduler = active()?.scheduler;
 		return !running && !!scheduler && scheduler.owner !== sessionId && (scheduler.phase === "claimed" || scheduler.phase === "running");
+	};
+
+	/** A pi that was killed in mid-run is not working on anything: its goal is paused, as pi does when it starts again. */
+	const release = async (context: Context) => {
+		const goal = active()!;
+		const owner = goal.scheduler!.owner;
+		if (!at || !/^[\w-]+$/.test(owner)) return;
+		let said = "";
+		const ran = await at.env.exec(`read pid host < .pi/goals/.locks/${owner}.pi && [ "$host" = "$(hostname)" ] && ! kill -0 "$pid" && echo gone`, { cwd: at.folder, onOutput: (text) => void (said += text) }, context);
+		if (!ran.ok || !said.includes("gone")) return;
+		const reason = "Previous autonomous execution was interrupted. Use /goal-resume; its dispatch will not be replayed.";
+		core.goalService.apply(ctx() as never, {
+			expectedGoalId: goal.id,
+			mutate: (now) => ({ ...now, status: "paused", autoContinue: false, stopReason: "agent", pauseReason: reason, scheduler: now.scheduler && { ...now.scheduler, generation: randomUUID(), phase: "idle", decision: undefined, dispatch: undefined, wait: undefined } }),
+			ledger: (now) => [{ type: "goal_paused", goalId: now.id, reason, source: "agent", at: new Date().toISOString() }],
+		});
+		await saved();
+		changed();
 	};
 
 	/** A run starts: the core's own dispatch, or something a person or another plugin said. */

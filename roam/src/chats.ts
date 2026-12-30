@@ -127,6 +127,27 @@ function settled(path: PiEntry[]) {
 	return calls.every((call) => answered.has(call.id)) || messages.slice(at + 1).some((message) => message?.role === "user") ? path : path.slice(0, at);
 }
 
+type Call = Part & { name?: string; arguments?: { questions?: { question: string; options?: string[] }[]; objective?: string; tasks?: { title: string }[] } };
+
+/** The question or confirmation pi is waiting on, in words, so that it can be seen here too. */
+function question(path: PiEntry[]): { id: string; text: string } | undefined {
+	const entry = path.findLast((item) => (item.message as Message | undefined)?.role === "assistant");
+	const calls = (entry?.message as { content: Call[] } | undefined)?.content.filter((part) => part.type === "toolCall") ?? [];
+	for (const { name, arguments: asked } of calls) {
+		const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
+		const tasks = asked?.tasks?.length ? list(asked.tasks.map((task) => task.title)) : "";
+		const text =
+			name === "goal_questionnaire" && asked?.questions
+				? `pi is waiting for your answer:\n\n${list(asked.questions.map((one) => (one.options?.length ? `${one.question} (${one.options.join(" / ")})` : one.question)))}\n\nAnswer in pi, or send /goal here and continue the draft.`
+				: name === "propose_goal_draft" && asked?.objective
+					? `pi is waiting for you to confirm this goal:\n\n${asked.objective}${tasks && `\n\n${tasks}`}\n\nConfirm it in pi, or send /goal here and continue the draft.`
+					: name === "set_goal_tasks" && tasks
+						? `pi is waiting for you to confirm these tasks:\n\n${tasks}\n\nConfirm them in pi, or ask for them here.`
+						: undefined;
+		if (text) return { id: entry!.id!, text };
+	}
+}
+
 /** What pi added, as Roam entries. A `head` is the pi id of the first entry kept. */
 function fromPi(path: PiEntry[], person: string) {
 	const entries: (Omit<ChatEntry, "head"> & { from: string; head?: string | "self" })[] = [];
@@ -161,6 +182,8 @@ export type Link = {
 	count: number;
 	/** Roam entry ids and the pi ids of the same messages, which summaries point at. */
 	ids: [number | string, string][];
+	/** The pi entry whose question has been shown in Roam while it waits. */
+	asked?: string;
 	/** The goal pi was last told the chat is on. */
 	goalId?: string | null;
 };
@@ -249,6 +272,12 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	const known = records.flatMap((record) => record.model ?? []).map((message) => (typeof message.content === "string" ? "" : (message.content[0]?.text ?? "")));
 	const brought = fromPi(fresh, known.findLast((text) => text.startsWith('<sender kind="person"') && !text.includes('person="pi"')) ?? PERSON);
 	let goalId = focusOf(fresh);
+	// pi holds back what waits on an answer, so the question is brought over by itself, once.
+	const waits = [...waiting].length ? question(pi) : undefined;
+	if (waits && waits.id !== link.asked) {
+		const message = pi.find((entry) => entry.id === waits.id)!.message as Message;
+		brought.push({ from: `asks-${waits.id}`, kind: "pi.assistant", model: [{ ...message, content: [{ type: "text", text: waits.text }], stopReason: "stop" } as Message] });
+	}
 	if (brought.length) {
 		const places = new Map(brought.map((entry, place) => [entry.from, place]));
 		const roam = new Map([...ids].map(([id, own]) => [own, id]));
@@ -265,7 +294,7 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	// Told when Roam moved the chat to another goal. Never when it has only not taken up pi's yet.
 	if (goalId === undefined && link.goalId !== undefined && here.focus.focusedGoalId !== link.goalId) out.push(focused(leaf));
 	if (out.length) await append(env, path, out, context);
-	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" && !waiting.has(entry.id) ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId }, ...(goalId !== undefined && { goalId }) };
+	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" && !waiting.has(entry.id) ? [entry.id] : [])), count: records.length, ids: [...ids], asked: waits?.id ?? link.asked, goalId: here.focus.focusedGoalId }, ...(goalId !== undefined && { goalId }) };
 }
 
 /** Takes up a pi chat for a Roam session: marks it as kept, and answers a link that `sync` brings it over with. */
