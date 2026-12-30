@@ -37,7 +37,9 @@ Goal settings, in the Goal view, change the project's or your own settings file,
 
 The session needs a folder, on any machine Pi Roam can reach, because goals are files in the project. On another machine the plugin works on a copy of the goal files and writes changes back after each step. Verify commands run on that machine. Your own settings, templates and trusted verify commands are read from it, and goals kept in a `goalsRoot` folder are copied too.
 
-Chats move too. **Bring one from pi…** in the Goal view lists the chats pi has in this folder, and the one you pick comes over with its messages, summaries and focused goal. The agent goes on from that chat; what was said in the session before stays above, out of its context. **Continue in pi** saves this chat where pi finds it: open pi in the folder and run `/resume`. An audit, Oracle check or question card that is still open stays where it is; the draft behind a card is kept, and `/goal` picks it up.
+A chat is the same chat in both. Once the agent has answered, a Roam chat is in pi's `/resume` list, and it stays up to date. A pi chat that works on an open goal appears in Roam as a session beside the one you have open, when you open a session in that folder or come back to the window. What you add on either side is on the other the next time you open it, with the goal it is on. If you go back in pi's `/tree` and take another way, Roam follows. This needs pi on the session's machine.
+
+An audit or Oracle check that is running stays where it is, and so does a question card: the draft behind it is kept, and `/goal` picks it up.
 
 A goal made in pi can be resumed here and taken back. Its tasks, budget, time and tokens used, and audit history go with it. Taking over a running goal keeps its wait and the runs it has used.
 
