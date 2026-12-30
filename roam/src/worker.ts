@@ -398,6 +398,11 @@ function createSession() {
 
 	const main = (api: { conversationId: ConversationId }) => api.conversationId === MAIN;
 	const active = () => (core.state.goal?.status === "active" && core.state.goal.autoContinue ? core.state.goal : undefined);
+	/** A goal whose run another session, pi or Roam, is in the middle of. Working on it here would do its work twice. */
+	const held = () => {
+		const scheduler = active()?.scheduler;
+		return !running && !!scheduler && scheduler.owner !== sessionId && (scheduler.phase === "claimed" || scheduler.phase === "running");
+	};
 
 	/** A run starts: the core's own dispatch, or something a person or another plugin said. */
 	const begin = () => {
@@ -482,6 +487,9 @@ function createSession() {
 		});
 	};
 
+	/** The run of another session the chat has already been told about. */
+	let told: string | undefined;
+
 	const hooks = [
 		// The same calls pi refuses are refused here, and the work a call shows counts towards the goal's progress.
 		hook(ToolTask, {
@@ -502,6 +510,17 @@ function createSession() {
 				if (!main(api) || !(await ready(context))) return undefined;
 				// Also while the agent works: a command typed then reaches the run as a message.
 				const ran = await typed(request.messages.at(-1) as never);
+				if (held()) {
+					// Said in the chat once for each of that session's runs, so the person knows why the goal is not worked on here.
+					const run = active()!.scheduler!.generation;
+					if (told !== run) {
+						told = run;
+						await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: "Another session is working on the goal: answering only" } })), context);
+					}
+					await saved();
+					const note = `Another session is working on the goal "${active()!.objective.split("\n")[0]!.slice(0, 120)}" right now. Do not do that goal's work or change the goal: only answer the message. /goal-resume here takes the goal over.`;
+					return { messages: [...worded(request.messages as never) as typeof request.messages, { role: "user" as const, content: [ran, note].filter(Boolean).join("\n"), timestamp: 0 }] };
+				}
 				// The time the last step's tools took is the goal's too, as in pi.
 				if (running) core.progress.charge(ctx() as never);
 				if (running) core.scheduler.turn(ctx() as never);
@@ -524,14 +543,14 @@ function createSession() {
 				return { messages: [...messages, { role: "user" as const, content: text, timestamp: 0 }] };
 			},
 			afterResponse: async (message, api, context) => {
-				if (!main(api) || !(await ready(context))) return;
+				if (!main(api) || !(await ready(context)) || held()) return;
 				core.progress.charge(ctx() as never, { completedTurnTokens: assistantTurnTokens(message) });
 				await saved();
 				// The tools run next: the page counts their time from here.
 				changed();
 			},
 			onYield: async (_answer, api, context) => {
-				if (!main(api) || !(await ready(context))) return undefined;
+				if (!main(api) || !(await ready(context)) || held()) return undefined;
 				yielding = true;
 				settle(true);
 				// The core sends the next run from a timer of no length.
@@ -549,7 +568,8 @@ function createSession() {
 				await reaching(async (context) => {
 					if (!(await ready(context))) return;
 					const stopped = end.kind === "unanswered" ? end.reason === "aborted" : end.cut === "aborted";
-					if (stopped) core.lifecycle.pause(ctx() as never);
+					// Stopping an answer here does not stop the run another session has.
+					if (stopped && !held()) core.lifecycle.pause(ctx() as never);
 					// A run that a tool ended, or that failed, gets here without yielding.
 					if (running) {
 						core.progress.charge(ctx() as never);
