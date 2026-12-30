@@ -160,7 +160,8 @@ function fromPi(path: PiEntry[], person: string) {
 			const kind = KINDS[message.role];
 			if (kind) entries.push({ from, kind, model: [kind !== TYPED.kind ? message : { ...message, content: asked(message.content) === message.content ? sent(message.content, person) : sent(asked(message.content)) }], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
 			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``, person);
-		} else if (entry.type === "custom_message") {
+		} else if (entry.type === "custom_message" && entry.customType !== "pi-goal-audit-event") {
+			// (An audit's notes are for pi's screen: the verdict and report are in the step's result.)
 			// The goal's text is left behind: Roam puts the goal on every request itself. That the run was asked to go
 			// on stays, or the answer would follow nothing.
 			user(entry.customType === "pi-goal-event" ? "Continue the goal." : (entry.content as Message["content"]));

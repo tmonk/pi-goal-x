@@ -47,7 +47,7 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	ProgressSlice<"begin"> &
 	RuntimeSlice<"armPostBudgetReminder" | "consumePostBudgetReminder"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
-import { keepDraft } from "./storage/goal-draft-store.ts";
+import { isDraftKept, keepDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
 import { defineTool, PROPOSE_DRAFT_SPEC, QUESTIONNAIRE_SPEC } from "./goal-tool-specs.ts";
@@ -265,7 +265,13 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 			}));
 			core.state.enterModal();
 			try {
+				const draft = activeDraft(core)!;
+				const kept = isDraftKept(ctx, draft);
 				const result = await runGoalQuestionnaire(ctx, questions);
+				if (kept && !isDraftKept(ctx, draft)) {
+					clearGoalDrafting(core, ctx);
+					return reply(ELSEWHERE);
+				}
 				if (!result.cancelled) {
 					const active = activeDraft(core);
 					if (active) active.questionnaireEcho = formatQuestionnaireAnswers(result); // E5
@@ -280,6 +286,9 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 		},
 	}));
 }
+
+/** A dialog can stay open while the draft is finished elsewhere, in Pi Roam say: the copy in the project is then gone. */
+const ELSEWHERE = "The user finished this draft in another session, so there is nothing left to ask or confirm here. Tell them that in one short sentence.";
 
 function registerProposeTool(core: DraftingToolsCore): void {
 	core.pi.registerTool(defineTool({
@@ -310,11 +319,13 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			const budgetSummary = target ? `Current ${formatGoalBudget(target.tokenBudget)}\nProposed ${formatGoalBudget(proposedBudget)}` : formatGoalBudget(proposedBudget);
 			if (draft.mode === "sisyphus" && !sisyphusObjectiveSufficient(objective)) return reply("A Sisyphus goal needs ordered steps with explicit per-step done criteria. Refine the objective with numbered steps (1) ..., 2) ...) or Step N: blocks before proposing again.");
 			const { DIALOG_UNAVAILABLE_HINT, proposalDialogFailureMessage, shouldAutoConfirmProposal, showProposalDialog } = await loadQuestionnaire();
+			let kept = false;
 			let confirmation: { decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean };
 			if (shouldAutoConfirmProposal({ hasUI: ctx.hasUI, autoConfirmEnv: process.env.PI_GOAL_AUTO_CONFIRM })) {
 				confirmation = { decision: "confirm" as const, auditorEnabled: draft.auditorEnabled, unavailable: false };
 			} else {
 				core.state.enterModal();
+				kept = isDraftKept(ctx, draft);
 				try {
 					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled);
 				} catch (error) {
@@ -322,6 +333,10 @@ function registerProposeTool(core: DraftingToolsCore): void {
 				} finally {
 					core.state.exitModal();
 				}
+			}
+			if (kept && !isDraftKept(ctx, draft)) {
+				clearGoalDrafting(core, ctx);
+				return reply(ELSEWHERE);
 			}
 			const settings = loadGoalSettings(ctx.cwd);
 			const extracted = settings.disableContracts ? { objective, verificationContract: undefined } : extractVerificationContract(objective);

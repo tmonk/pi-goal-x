@@ -400,6 +400,7 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		await sync(session);
 		await shows(/pi is waiting for your answer:[^"]*Which rain\?/);
 		assert.equal((await text()).split("pi is waiting for your answer").length, 2);
+		assert.doesNotMatch(await text(), /AUDIT-NOTE/);
 
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);
@@ -437,4 +438,5 @@ it("leaves a goal alone while pi is running it", { timeout: 60_000 }, async () =
 	await writeFile(join(folder, ".pi/goals/.locks/a-pi-session.pi"), `999999999 ${hostname()}\n`);
 	await send(session, "Carry on.");
 	await until_(async () => /"status": "paused"[^]*execution was interrupted/.test(await readFile(join(folder, goal.activePath), "utf8")));
+	assert.deepEqual(await readdir(join(folder, ".pi/goals/.locks")).then((files) => files.filter((file) => file.endsWith(".pi"))), []);
 });

@@ -1448,3 +1448,22 @@ test("an unfinished draft is kept in the project and another session can continu
 		removeDir(cwd);
 	}
 });
+
+test("a dialog left open after the draft was finished elsewhere creates nothing and asks nothing more", async () => {
+	const cwd = tempDir("goal-draft-elsewhere-");
+	try {
+		const h = createHarness(cwd, { hasUI: true });
+		await h.sessionStart();
+		await h.commands.get("goal")!.handler("Ship a small feature", h.ctx);
+		const pending = runProposal(h, proposalParams("Ship a small feature.\nSuccess criteria: tests pass."));
+		assert.ok(await h.dialogOpened(), "confirmation dialog must open");
+		// Pi Roam continued the draft and confirmed it: the project's copy is gone.
+		rmSync(path.join(cwd, ".pi", "goals", "drafts"), { recursive: true, force: true });
+		h.dialogResult({ questions: [], answers: [{ id: "confirm", question: "Confirm Goal Draft", answer: CONFIRM_ANSWER, wasCustom: false }], cancelled: false });
+		assert.match((await pending).content[0].text, /finished this draft in another session/);
+		assert.equal(activeGoalFiles(cwd).length, 0, "no second goal");
+		assert.equal(h.drafting(), false);
+	} finally {
+		removeDir(cwd);
+	}
+});
