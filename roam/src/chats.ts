@@ -130,8 +130,8 @@ function fromPi(path: PiEntry[]) {
 /** What a Roam session knows about its pi file: how far each side has been told about the other. */
 export type Link = {
 	file: string;
-	/** The last pi entry Roam has. */
-	leaf: string | null;
+	/** Every entry the pi file held at the last look: what is new in it is what pi added. */
+	seen: string[];
 	/** How many Roam entries pi has. */
 	count: number;
 	/** Roam entry ids and the pi ids of the same messages, which summaries point at. */
@@ -199,7 +199,7 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 		if (!made.ok) throw made.error;
 		const written = await env.writeFile(`${dir}/${file}`, [{ type: "session", version: 3, id: file.slice(-42, -6), timestamp: now, cwd }, first, ...said, named, goal].map(line).join(""), context);
 		if (!written.ok) throw written.error;
-		return { link: { file, leaf: goal.id!, count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId } };
+		return { link: { file, seen: [first, ...said, named, goal].map((entry) => entry.id!), count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId } };
 	}
 
 	const path = `${dir}/${link.file}`;
@@ -211,24 +211,21 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	}
 	const entries = lines(there.value);
 	const pi = branch(entries);
-	const at = pi.findIndex((entry) => entry.id === link.leaf);
-	// pi went back in its tree and on another way: its way is the chat now.
-	const rewound = at < 0 && link.leaf !== null;
-	const fresh = pi.slice(at + 1);
+	// Only what pi added, on the way it is on now. A pi left open goes on from before Roam's last words, and so does
+	// going back in /tree: neither may repeat or drop anything here.
+	const seen = new Set(link.seen);
+	const fresh = pi.filter((entry) => !seen.has(entry.id!));
 	const unsent = records.slice(link.count);
 	const brought = fromPi(fresh);
 	let goalId = focusOf(fresh);
 	if (brought.length) {
 		const places = new Map(brought.map((entry, place) => [entry.from, place]));
 		const roam = new Map([...ids].map(([id, own]) => [own, id]));
-		const reset = rewound || (link.leaf === null && records.some((record) => record.model?.length));
-		const shift = reset ? 1 : 0;
 		const added = await here.add([
-			...(reset ? [{ kind: "pi.reset", head: "self" as const }] : []),
-			...brought.map(({ from, head, ...entry }) => ({ ...entry, ...(head !== undefined && { head: head === "self" ? head : places.has(head) ? { at: places.get(head)! + shift } : (roam.get(head) ?? "self") }) })),
-			{ kind: NOTE, data: { title: link.leaf === null ? "Chat from pi" : "Continued in pi" } },
+			...brought.map(({ from, head, ...entry }) => ({ ...entry, ...(head !== undefined && { head: head === "self" ? head : places.has(head) ? { at: places.get(head)! } : (roam.get(head) ?? "self") }) })),
+			{ kind: NOTE, data: { title: link.seen.length ? "Continued in pi" : "Chat from pi" } },
 		]);
-		brought.forEach((entry, place) => ids.set(added[place + shift]!, entry.from));
+		brought.forEach((entry, place) => ids.set(added[place]!, entry.from));
 		records = await here.records();
 	}
 	let leaf = pi.at(-1)?.id ?? null;
@@ -241,7 +238,7 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 		goalId = undefined;
 	}
 	if (out.length) await append(env, path, out, context);
-	return { link: { file: link.file, leaf, count: records.length, ids: [...ids], goalId: goalId === undefined ? here.focus.focusedGoalId : goalId }, ...(goalId !== undefined && { goalId }) };
+	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: goalId === undefined ? here.focus.focusedGoalId : goalId }, ...(goalId !== undefined && { goalId }) };
 }
 
 /** Takes up a pi chat for a Roam session: marks it as kept, and answers a link that `sync` brings it over with. */
@@ -250,8 +247,10 @@ export async function linkPi(env: ExecutionEnv, folder: string, file: string, se
 	const { dir } = await chatFolder(env, folder, context);
 	const pi = branch(lines(await read(env, `${dir}/${file}`, context)));
 	await append(env, `${dir}/${file}`, [{ type: "custom", id: ourId(), parentId: pi.at(-1)?.id ?? null, timestamp: new Date().toISOString(), customType: LINKED, data: { session } }], context);
-	return { file, leaf: null, count, ids: [] };
+	return { file, seen: [], count, ids: [] };
 }
 
 /** Whether pi is used on the session's machine at all: without it there is nothing to keep in step. */
-export const hasPi = async (env: ExecutionEnv, folder: string, context: Context) => (await shell(env, folder, 'test -d "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" && echo yes || true', context)).trim() === "yes";
+export const hasPi = async (env: ExecutionEnv, folder: string, context: Context) =>
+	// Nobody opens pi in a scratch folder Roam made, so its chats stay out of pi's list.
+	(await shell(env, folder, 'test -d "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" && ! { [ "$(basename "$(dirname "$PWD")")" = scratch ] && [ -d ../../uploads ]; } && echo yes || true', context)).trim() === "yes";

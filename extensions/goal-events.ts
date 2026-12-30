@@ -557,6 +557,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 
 	pi.on("session_tree", (_event, ctx) => startSession({}, ctx));
 
+	pi.on("input", async (_event, ctx) => void (await inTurn(() => import("./goal-roam-chat.ts"))).readRoamChat(ctx));
+
 	pi.on("before_agent_start", async (event, ctx) => {
 		core.runtime.advanceTurn();
 		core.installGoalToolProfile(!loadGoalSettings(ctx.cwd).disableTasks);
