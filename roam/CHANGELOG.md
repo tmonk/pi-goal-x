@@ -26,4 +26,4 @@ The blocker Oracle works. As in pi, tool calls are refused during a draft and af
 
 Typed commands that only control or show the goal run without a model request, and pausing stops the command that is running. The Goal view's time counts up while a command runs.
 
-Chats move between pi and Roam, both ways, with their focused goal. The chat shows where a pause stopped the agent.
+Chats are the same in pi and in Roam, kept in step by themselves, with their focused goal. The chat shows where a pause stopped the agent.

@@ -1,11 +1,14 @@
-// A chat moves between pi and Roam. pi keeps each one in a file of its own on the machine the session works on; Roam
-// keeps it in its database. The messages the model saw are what travels, with the goal the chat was on.
+// One chat, in pi and in Roam. pi keeps each chat in a file of its own on the machine the session works on; Roam keeps
+// it in its database. A Roam session and its pi file are kept in step: what is said on one side is added to the other,
+// with the goal the chat is on.
 import { randomUUID } from "node:crypto";
 import type { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import type { PiChat } from "./contract.ts";
 
 type Context = typeof BACKGROUND_CONTEXT;
+/** The plugin's chip in the chat (`Note` in contract.ts). */
+const NOTE = "pi-goal-x.note";
 type Part = { type: string; text?: string };
 type Message = { role: string; content: string | Part[]; timestamp?: number };
 /** A Roam transcript entry, as far as a chat needs one. `head` is where the model's context starts from. */
@@ -17,6 +20,8 @@ const TYPED = { kind: "pi.harness.input", data: { author: { kind: "plugin", plug
 /** Roam shows a typed message without its first part, which says who sent it. */
 const sent = (content: Message["content"]): Part[] => [{ type: "text", text: '<sender kind="plugin" name="From pi"/>' }, ...(typeof content === "string" ? [{ type: "text", text: content }] : content)];
 const KINDS: Record<string, string> = { user: TYPED.kind, assistant: "pi.assistant", toolResult: "pi.tool-result" };
+/** In a pi file, the Roam session that keeps it in step. */
+const LINKED = "pi-goal-x-roam";
 /** pi's words around a summary. */
 const SUMMARY = ["The conversation history before this point was compacted into the following summary:\n\n<summary>\n", "\n</summary>"] as const;
 
@@ -66,8 +71,16 @@ function branch(entries: PiEntry[]) {
 
 const textOf = (content: Message["content"] | undefined) => (typeof content === "string" ? content : (content?.flatMap((part) => (part.type === "text" && !part.text?.startsWith("<sender ") ? [part.text ?? ""] : [])).join("\n") ?? ""));
 
-/** The newest chats pi has in this folder. */
-export async function piChats(env: ExecutionEnv, folder: string, context: Context): Promise<PiChat[]> {
+const ourId = () => randomUUID().slice(0, 8);
+const line = (entry: PiEntry) => `${JSON.stringify(entry)}\n`;
+const append = async (env: ExecutionEnv, path: string, entries: PiEntry[], context: Context) => {
+	const written = await env.appendFile(path, entries.map(line).join(""), context);
+	if (!written.ok) throw written.error;
+};
+const focusOf = (path: PiEntry[]) => (path.findLast((entry) => entry.type === "custom" && entry.customType === "pi-goal-focus")?.data as { focusedGoalId?: string | null } | undefined)?.focusedGoalId;
+
+/** pi's chats that work on an open goal and that no Roam session keeps yet, newest first. */
+export async function newPiChats(env: ExecutionEnv, folder: string, open: (goalId: string) => boolean, context: Context): Promise<PiChat[]> {
 	const { cwd, dir, own } = await chatFolder(env, folder, context);
 	const listed = await env.listDir(dir, context);
 	if (!listed.ok) {
@@ -75,86 +88,170 @@ export async function piChats(env: ExecutionEnv, folder: string, context: Contex
 		throw listed.error;
 	}
 	const chats: PiChat[] = [];
-	for (const file of listed.value.filter((item) => item.name.endsWith(".jsonl")).sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+	for (const file of listed.value.filter((item) => item.name.endsWith(".jsonl")).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 50)) {
 		const entries = lines(await read(env, `${dir}/${file.name}`, context));
-		if (!own && entries[0]?.cwd !== cwd) continue;
+		if ((!own && entries[0]?.cwd !== cwd) || entries.some((entry) => entry.customType === LINKED)) continue;
 		const path = branch(entries);
-		const name = path.findLast((entry) => entry.type === "session_info")?.name as string | undefined;
+		const goalId = focusOf(path);
+		if (!goalId || !open(goalId) || !path.some((entry) => entry.type === "message")) continue;
 		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(message.content)] : [])).find((text) => text.trim());
-		if (!path.some((entry) => entry.type === "message")) continue;
 		// A chat that a goal ran by itself has nothing typed in it: its first answer names it.
-		const title = (name || said("user") || said("assistant") || "Chat with no words").replace(/\s+/g, " ").trim();
-		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title, when: file.mtimeMs });
-		if (chats.length === 8) break;
+		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
+		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title });
 	}
 	return chats;
 }
 
-/** A pi chat as Roam entries, and the goal it was on. A `head` is the index of the first entry kept. */
-export async function fromPi(env: ExecutionEnv, folder: string, file: string, context: Context) {
-	if (/[/\\]/.test(file) || !file.endsWith(".jsonl")) throw new Error("That is not a pi chat.");
-	const { dir } = await chatFolder(env, folder, context);
-	const path = branch(lines(await read(env, `${dir}/${file}`, context)));
-	const entries: ChatEntry[] = [];
-	const at = new Map<string, number>();
-	const user = (content: Message["content"], timestamp: unknown) => entries.push({ ...TYPED, model: [{ role: "user", content: sent(content), timestamp: Date.parse(String(timestamp)) || Date.now() }] });
-	let goalId: string | null | undefined;
+/** What pi added, as Roam entries. A `head` is the pi id of the first entry kept. */
+function fromPi(path: PiEntry[]) {
+	const entries: (Omit<ChatEntry, "head"> & { from: string; head?: string | "self" })[] = [];
 	for (const entry of path) {
-		if (entry.id) at.set(entry.id, entries.length);
+		const from = entry.id!;
+		const at = Date.parse(String(entry.timestamp)) || Date.now();
+		const user = (content: Message["content"]) => entries.push({ from, ...TYPED, model: [{ role: "user", content: sent(content), timestamp: at }] });
 		if (entry.type === "message") {
 			const message = entry.message as Message & { command?: string; output?: string; excludeFromContext?: boolean };
 			const kind = KINDS[message.role];
-			if (kind) entries.push({ kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
-			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``, entry.timestamp);
+			if (kind) entries.push({ from, kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
+			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``);
 		} else if (entry.type === "custom_message") {
 			// The goal's text is left behind: Roam puts the goal on every request itself. That the run was asked to go
 			// on stays, or the answer would follow nothing.
-			user(entry.customType === "pi-goal-event" ? "Continue the goal." : (entry.content as Message["content"]), entry.timestamp);
+			user(entry.customType === "pi-goal-event" ? "Continue the goal." : (entry.content as Message["content"]));
 		} else if (entry.type === "branch_summary") {
-			user(String(entry.summary), entry.timestamp);
+			user(String(entry.summary));
 		} else if (entry.type === "compaction") {
-			entries.push({ kind: "pi.compaction", model: [{ role: "user", content: SUMMARY.join(String(entry.summary)), timestamp: Date.parse(String(entry.timestamp)) || Date.now() }], data: { reason: "manual" }, head: at.get(String(entry.firstKeptEntryId)) ?? "self" });
-		} else if (entry.type === "custom" && entry.customType === "pi-goal-focus") {
-			goalId = (entry.data as { focusedGoalId?: string | null }).focusedGoalId ?? null;
+			entries.push({ from, kind: "pi.compaction", model: [{ role: "user", content: SUMMARY.join(String(entry.summary)), timestamp: at }], data: { reason: "manual" }, head: entry.firstKeptEntryId === entry.id ? "self" : String(entry.firstKeptEntryId) });
 		}
 	}
-	return { entries, goalId };
+	return entries;
 }
 
-/** Writes a Roam chat where pi looks for them. `records` are the whole transcript, oldest first. */
-export async function toPi(env: ExecutionEnv, folder: string, records: readonly (Omit<ChatEntry, "head"> & { id: unknown; head?: unknown })[], focus: object, context: Context) {
-	const { cwd, dir } = await chatFolder(env, folder, context);
-	const now = new Date();
-	const id = randomUUID();
-	const out: PiEntry[] = [{ type: "session", version: 3, id, timestamp: now.toISOString(), cwd }];
-	const ids = new Map<unknown, string>();
-	let parentId: string | null = null;
-	const add = (type: string, rest: object, at = now.getTime()) => {
-		const entry = { type, id: out.length.toString(16).padStart(8, "0"), parentId, timestamp: new Date(at).toISOString(), ...rest };
-		out.push(entry);
-		parentId = entry.id;
-		return entry.id;
+/** What a Roam session knows about its pi file: how far each side has been told about the other. */
+export type Link = {
+	file: string;
+	/** The last pi entry Roam has. */
+	leaf: string | null;
+	/** How many Roam entries pi has. */
+	count: number;
+	/** Roam entry ids and the pi ids of the same messages, which summaries point at. */
+	ids: [number | string, string][];
+	/** The goal pi was last told the chat is on. */
+	goalId?: string | null;
+};
+type Record_ = Omit<ChatEntry, "head"> & { id: number | string; head?: number | string };
+
+/** A Roam session's side of the sync. */
+export type Here = {
+	session: string;
+	records(): Promise<Record_[]>;
+	/** Adds entries to the Roam chat and answers their ids. A `head` of `{ at }` is the entry added at that place. */
+	add(entries: (Omit<ChatEntry, "head"> & { head?: number | string | { at: number } })[]): Promise<(number | string)[]>;
+	/** The goal the Roam session is on, with what pi's focus entry needs. */
+	focus: { focusedGoalId: string | null; storageRoot?: string };
+};
+
+/** Records as pi entries, following `parent`. */
+function toPi(records: readonly Record_[], parent: string | null, ids: Map<number | string, string>) {
+	const out: PiEntry[] = [];
+	const add = (type: string, rest: object, id = ourId(), at = Date.now()) => {
+		out.push({ type, id, parentId: parent, timestamp: new Date(at).toISOString(), ...rest });
+		parent = id;
 	};
-	let title = "";
 	for (const record of records) {
+		const id = ourId();
 		if (record.kind === "pi.compaction" || record.kind === "pi.reset") {
 			const said = textOf(record.model?.[0]?.content);
 			const summary = said.startsWith(SUMMARY[0]) ? said.slice(SUMMARY[0].length, -SUMMARY[1].length) : said || "The conversation started afresh here.";
-			const own = (out.length).toString(16).padStart(8, "0");
-			add("compaction", { summary, firstKeptEntryId: (record.head !== record.id && ids.get(record.head)) || own, tokensBefore: 0 });
+			add("compaction", { summary, firstKeptEntryId: (record.head !== record.id && ids.get(record.head!)) || id, tokensBefore: 0 }, id);
 			continue;
 		}
 		for (const message of record.model ?? []) {
 			if (!KINDS[message.role]) continue;
 			const content = message.role === "user" && Array.isArray(message.content) ? message.content.filter((part) => !part.text?.startsWith("<sender ")) : message.content;
-			if (message.role === "user") title ||= textOf(content).replace(/\s+/g, " ").trim().slice(0, 60);
-			ids.set(record.id, add("message", { message: { ...message, content } }, message.timestamp ?? now.getTime()));
+			const own = ourId();
+			ids.set(record.id, own);
+			add("message", { message: { ...message, content } }, own, message.timestamp);
 		}
 	}
-	add("custom", { customType: "pi-goal-focus", data: focus });
-	add("session_info", { name: `From Pi Roam: ${title || "chat"}` });
-	const made = await env.createDir(dir, { recursive: true }, context);
-	if (!made.ok) throw made.error;
-	const written = await env.writeFile(`${dir}/${now.toISOString().replace(/[:.]/g, "-")}_${id}.jsonl`, `${out.map((entry) => JSON.stringify(entry)).join("\n")}\n`, context);
-	if (!written.ok) throw written.error;
+	return out;
 }
+
+/**
+ * Brings a Roam chat and its pi file into step, both ways. Without a link the chat gets a pi file of its own. Answers
+ * the link as it now stands, and the goal pi moved the chat to, if it did.
+ */
+export async function sync(env: ExecutionEnv, folder: string, link: Link | null, here: Here, context: Context): Promise<{ link: Link; goalId?: string | null }> {
+	const { cwd, dir } = await chatFolder(env, folder, context);
+	let records = await here.records();
+	const ids = new Map(link?.ids);
+	const focused = (parent: string | null): PiEntry => ({ type: "custom", id: ourId(), parentId: parent, timestamp: new Date().toISOString(), customType: "pi-goal-focus", data: { version: 1, reason: "selected", ...here.focus } });
+
+	if (!link) {
+		const now = new Date().toISOString();
+		const file = `${now.replace(/[:.]/g, "-")}_${randomUUID()}.jsonl`;
+		const first: PiEntry = { type: "custom", id: ourId(), parentId: null, timestamp: now, customType: LINKED, data: { session: here.session } };
+		const said = toPi(records, first.id!, ids);
+		const title = textOf(said.map((entry) => entry.message as Message | undefined).find((message) => message?.role === "user")?.content).replace(/\s+/g, " ").trim().slice(0, 60);
+		const named: PiEntry = { type: "session_info", id: ourId(), parentId: said.at(-1)?.id ?? first.id, timestamp: now, name: `From Pi Roam: ${title || "chat"}` };
+		const goal = focused(named.id!);
+		const made = await env.createDir(dir, { recursive: true }, context);
+		if (!made.ok) throw made.error;
+		const written = await env.writeFile(`${dir}/${file}`, [{ type: "session", version: 3, id: file.slice(-42, -6), timestamp: now, cwd }, first, ...said, named, goal].map(line).join(""), context);
+		if (!written.ok) throw written.error;
+		return { link: { file, leaf: goal.id!, count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId } };
+	}
+
+	const path = `${dir}/${link.file}`;
+	const there = await env.readTextFile(path, context);
+	// Deleted in pi: the Roam chat stays, and no new file is made for it.
+	if (!there.ok) {
+		if (there.error.code === "not_found") return { link };
+		throw there.error;
+	}
+	const entries = lines(there.value);
+	const pi = branch(entries);
+	const at = pi.findIndex((entry) => entry.id === link.leaf);
+	// pi went back in its tree and on another way: its way is the chat now.
+	const rewound = at < 0 && link.leaf !== null;
+	const fresh = pi.slice(at + 1);
+	const unsent = records.slice(link.count);
+	const brought = fromPi(fresh);
+	let goalId = focusOf(fresh);
+	if (brought.length) {
+		const places = new Map(brought.map((entry, place) => [entry.from, place]));
+		const roam = new Map([...ids].map(([id, own]) => [own, id]));
+		const reset = rewound || (link.leaf === null && records.some((record) => record.model?.length));
+		const shift = reset ? 1 : 0;
+		const added = await here.add([
+			...(reset ? [{ kind: "pi.reset", head: "self" as const }] : []),
+			...brought.map(({ from, head, ...entry }) => ({ ...entry, ...(head !== undefined && { head: head === "self" ? head : places.has(head) ? { at: places.get(head)! + shift } : (roam.get(head) ?? "self") }) })),
+			{ kind: NOTE, data: { title: link.leaf === null ? "Chat from pi" : "Continued in pi" } },
+		]);
+		brought.forEach((entry, place) => ids.set(added[place + shift]!, entry.from));
+		records = await here.records();
+	}
+	let leaf = pi.at(-1)?.id ?? null;
+	const out = toPi(unsent, leaf, ids);
+	leaf = out.at(-1)?.id ?? leaf;
+	// Told when either side moved the chat to another goal.
+	if (goalId === undefined && here.focus.focusedGoalId !== link.goalId) {
+		out.push(focused(leaf));
+		leaf = out.at(-1)!.id!;
+		goalId = undefined;
+	}
+	if (out.length) await append(env, path, out, context);
+	return { link: { file: link.file, leaf, count: records.length, ids: [...ids], goalId: goalId === undefined ? here.focus.focusedGoalId : goalId }, ...(goalId !== undefined && { goalId }) };
+}
+
+/** Takes up a pi chat for a Roam session: marks it as kept, and answers a link that `sync` brings it over with. */
+export async function linkPi(env: ExecutionEnv, folder: string, file: string, session: string, count: number, context: Context): Promise<Link> {
+	if (/[/\\]/.test(file) || !file.endsWith(".jsonl")) throw new Error("That is not a pi chat.");
+	const { dir } = await chatFolder(env, folder, context);
+	const pi = branch(lines(await read(env, `${dir}/${file}`, context)));
+	await append(env, `${dir}/${file}`, [{ type: "custom", id: ourId(), parentId: pi.at(-1)?.id ?? null, timestamp: new Date().toISOString(), customType: LINKED, data: { session } }], context);
+	return { file, leaf: null, count, ids: [] };
+}
+
+/** Whether pi is used on the session's machine at all: without it there is nothing to keep in step. */
+export const hasPi = async (env: ExecutionEnv, folder: string, context: Context) => (await shell(env, folder, 'test -d "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" && echo yes || true', context)).trim() === "yes";

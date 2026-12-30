@@ -4,11 +4,11 @@ import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
-import { type ActionAnswer, GoalRemote, type SettingField, type PiChat } from "./contract.ts";
+import { type ActionAnswer, ChatsRemote, GoalRemote, type SettingField } from "./contract.ts";
 import { plain } from "./plain.ts";
 import { Prose } from "./prose.tsx";
 import { GoalSide } from "./contract.web.ts";
@@ -39,6 +39,7 @@ function ComposerChip({ session }: { session: SessionId }) {
 	const goal = hold.kind === "ready" ? (hold.held.data.snapshot as GoalRpcSnapshot | null)?.goal : undefined;
 	// Here because this part is on screen with every session, with or without a goal.
 	useGoalCommands(session, goal?.status.code);
+	useChats(session);
 	if (!goal) return null;
 	const tasks = goal.taskProgress;
 	return (
@@ -51,6 +52,36 @@ function ComposerChip({ session }: { session: SessionId }) {
 			<Chip.Label>{`${goal.status.label}${tasks ? ` · ${tasks.completed}/${tasks.total}` : ""}`}</Chip.Label>
 		</Chip.Root>
 	);
+}
+
+/**
+ * Keeps this chat and pi's in step while it is open, and gives each goal chat pi has in the folder a session of its
+ * own. Looks when the session is opened and when the window is come back to.
+ */
+function useChats(session: SessionId) {
+	const goals = useHeld(GoalRemote, { session }, READ);
+	const chats = useHeld(ChatsRemote, { session }, [] as const);
+	const action = useAction(chats.kind === "ready" ? chats.held : undefined);
+	const send = goals.kind === "ready" ? goals.held.can.send : undefined;
+	const open = chats.kind === "ready" ? chats.held.plain : undefined;
+	const sync = () => {
+		if (!send || !open) return;
+		void action.run(async (ctx) => {
+			const answer = (await send.action({ name: "chat.sync" }, ctx)) as ActionAnswer;
+			if (!answer.chats?.length) return;
+			await open.open({ chats: answer.chats, start: answer.start }, ctx);
+		});
+	};
+	const latest = useRef(sync);
+	latest.current = sync;
+	const ready = !!send && !!open;
+	useEffect(() => {
+		if (!ready) return;
+		const look = () => latest.current();
+		look();
+		window.addEventListener("focus", look);
+		return () => window.removeEventListener("focus", look);
+	}, [ready]);
 }
 
 /** The Goal side view. */
@@ -120,7 +151,6 @@ function Pane({ session }: { session: SessionId }) {
 	const [clearing, setClearing] = useState(false);
 	const [said, setSaid] = useState("");
 	const [configuring, setConfiguring] = useState(false);
-	const [chats, setChats] = useState<PiChat[]>();
 	// What was said about one goal is not news about the next, or about none, or once it has moved on.
 	const shown = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null)?.goal : undefined;
 	const shownId = shown?.id;
@@ -141,7 +171,6 @@ function Pane({ session }: { session: SessionId }) {
 			const answers: ActionAnswer[] = [];
 			for (const params of all.length ? all : [undefined]) answers.push((await send!.action({ name, params }, ctx)) as ActionAnswer);
 			setSaid(plain(answers.flatMap((answer) => [answer.error, ...answer.notices]).filter(Boolean).join("\n")));
-			setChats(answers.at(-1)?.chats);
 		});
 	const button = (label: string, run: () => void, hierarchy: "primary" | "secondary" | "tertiary" = "secondary", semantic: "neutral" | "negative" = "neutral") => (
 		<Button density="compact" disabled={!send} hierarchy={hierarchy} pending={action.pending} semantic={semantic} onClick={run}>
@@ -273,20 +302,6 @@ function Pane({ session }: { session: SessionId }) {
 					))}
 				</Stack>
 			)}
-			<Stack align="start" gap="small">
-				<Heading level={3} size={6}>Chat</Heading>
-				<Stack direction="row" gap="small" wrap="wrap">
-					{button("Continue in pi", () => press("chat.to"), "tertiary")}
-					{button("Bring one from pi…", () => press("chat.list"), "tertiary")}
-				</Stack>
-				{chats?.length === 0 && <Text>pi has no chats in this folder.</Text>}
-				{chats?.map((chat) => (
-					<Stack align="center" direction="row" gap="small" key={chat.file}>
-						<Text style={{ overflowWrap: "anywhere" }}>{`${chat.title} · ${new Date(chat.when).toLocaleDateString()}`}</Text>
-						{button("Bring over", () => press("chat.from", { file: chat.file }), "tertiary")}
-					</Stack>
-				))}
-			</Stack>
 			{notices}
 			<Stack align="start">{button("Goal settings", () => (setSaid(""), setConfiguring(true)), "tertiary")}</Stack>
 		</Stack>

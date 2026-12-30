@@ -32,7 +32,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { COMMANDS } from "./names.ts";
-import { fromPi, piChats, toPi } from "./chats.ts";
+import { type Here, hasPi, type Link, linkPi, newPiChats, sync } from "./chats.ts";
 import { type ActionAnswer, GoalRemote, Note } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
@@ -98,7 +98,7 @@ const SessionDoc = defineDoc<any>({
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
-	initial: () => ({ entries: [], wake: null, card: null }),
+	initial: () => ({ entries: [], wake: null, card: null, chat: null }),
 	checkpointWhen: () => true,
 });
 
@@ -555,6 +555,7 @@ function createSession() {
 					}
 					await saved();
 					changed();
+					await mirror(context);
 				});
 			},
 		}),
@@ -623,7 +624,7 @@ function createSession() {
 	/** The whole chat, oldest first. */
 	const transcript = async (context: Context) => {
 		const conversation = (await harness()!.durable.conversation(MAIN, context))!;
-		const records: Parameters<typeof toPi>[2][number][] = [];
+		const records: Awaited<ReturnType<Here["records"]>> = [];
 		let cursor: Parameters<typeof conversation.entries>[2];
 		do {
 			const page = await conversation.entries({ order: "ascending" }, 200, cursor, context);
@@ -633,37 +634,64 @@ function createSession() {
 		return records;
 	};
 
-	/** Lists pi's chats in this folder, brings one over, or writes this one where pi finds it. */
+	let link: Link | null | undefined;
+	let syncing: Promise<unknown> = Promise.resolve();
+	const linkOf = async (context: Context) => (link ??= (((await harness()!.durable.snapshot(SessionDoc, MAIN, context))?.chat as Link | null | undefined) ?? null));
+	const keep = async (next: Link, context: Context) => {
+		link = next;
+		await harness()!.durable.commit(async (tx) => void ((await tx.doc(SessionDoc, MAIN)).chat = JSON.parse(JSON.stringify(next))), context);
+	};
+	const here = (context: Context): Here => ({
+		session: sessionId,
+		records: () => transcript(context),
+		add: (entries) =>
+			harness()!.durable.commit(async (tx) => {
+				const ids: (number | string)[] = [];
+				for (const { head, ...entry } of entries) {
+					const kept = typeof head === "object" ? ids[head.at] : head;
+					ids.push((await tx.appendEntry(MAIN, { ...entry, ...(kept !== undefined && { head: kept }) } as never)).id as never);
+				}
+				return ids;
+			}, context),
+		focus: { focusedGoalId: core.state.goal?.id ?? null, ...(core.state.externalFocusRoot && !machine ? { storageRoot: core.state.focusStorageRoot } : {}) },
+	});
+
+	/** Keeps the chat and its pi file in step, one at a time. A run under way is left to finish first. */
+	const mirror = (context: Context) => {
+		const next = syncing.then(async () => {
+			if (!at || running || !(await hasPi(at.env, at.folder, context))) return;
+			const known = await linkOf(context);
+			// A chat is worth keeping once the agent has answered in it.
+			if (!known && !(await transcript(context)).some((record) => record.model?.some((message) => message.role === "assistant"))) return;
+			const done = await sync(at.env, at.folder, known, here(context), context);
+			await keep(done.link, context);
+			// pi moved the chat to another goal: so does Roam.
+			if (done.goalId && done.goalId !== core.state.goal?.id && core.state.goalsById.has(done.goalId)) {
+				await press("focus", { goalId: done.goalId });
+				await saved();
+			}
+		});
+		syncing = next.catch((error: unknown) => reportError("pi-goal-x: keeping the chat in step with pi", error, BACKGROUND_CONTEXT));
+		return syncing;
+	};
+
+	/** `chat.sync` brings this chat up to date and finds pi's new ones; `chat.link` takes one of those up. */
 	const chat = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
 		const notices: string[] = [];
 		const { env, folder } = at!;
-		if (name === "chat.list") return { notices, chats: await piChats(env, folder, context) };
-		if (running) return { error: "Wait for the agent to finish, then try again.", notices };
-		const records = await transcript(context);
-		const answered = records.some((record) => record.model?.some((message) => message.role === "assistant"));
-		if (name === "chat.to") {
-			if (!answered) return { error: "There is no chat here to take to pi yet.", notices };
-			const root = core.state.externalFocusRoot && !machine ? { storageRoot: core.state.focusStorageRoot } : {};
-			await toPi(env, folder, records, { version: 1, focusedGoalId: core.state.goal?.id ?? null, reason: "selected", ...root }, context);
-			return { notices: ["Saved for pi. Open pi in this folder and run /resume."] };
+		if (name === "chat.link") {
+			const records = await transcript(context);
+			if (!(await linkOf(context))) await keep(await linkPi(env, folder, String(params.file), sessionId, records.length, context), context);
 		}
-		const { entries: brought, goalId } = await fromPi(env, folder, String(params.file), context);
-		const title = "Chat brought over from pi";
-		await harness()!.durable.commit(async (tx) => {
-			// What was said here before stays above, but the agent goes on from the pi chat alone.
-			if (records.some((record) => record.model?.length)) await tx.appendEntry(MAIN, { kind: "pi.reset", head: "self" } as never);
-			const ids: unknown[] = [];
-			for (const { head, ...entry } of brought) {
-				const kept = typeof head === "number" ? ids[head] : head;
-				ids.push((await tx.appendEntry(MAIN, { ...entry, ...(kept !== undefined && { head: kept }) } as never)).id);
-			}
-			await tx.appendEntry(MAIN, { kind: Note.kind, data: { title } });
-		}, context);
-		// The chat's goal comes with it, when it is still open.
-		if (goalId && core.state.goalsById.has(goalId)) await press("focus", { goalId });
-		await saved();
+		await mirror(context);
 		changed();
-		return { notices: [title + "."] };
+		if (name !== "chat.sync" || !(await hasPi(env, folder, context))) return { notices };
+		const unfinished = (goalId: string) => (core.state.goalsById.get(goalId)?.status ?? "complete") !== "complete";
+		// What a session made for one of them starts with: the folder and model of this one.
+		const location = await harness()!.location(conversationKey(MAIN), context);
+		const { model, thinkingLevel } = await (await harness()!.durable.conversation(MAIN, context))!.agent(context);
+		const start = { location: location && { kind: "folder", location }, model: model && { provider: model.provider, model: model.modelId, thinking: thinkingLevel } };
+		return { notices, chats: await newPiChats(env, folder, unfinished, context), start };
 	};
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {

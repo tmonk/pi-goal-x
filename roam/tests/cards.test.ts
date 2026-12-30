@@ -36,7 +36,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { GoalRemote } from "../src/contract.ts";
+import { ChatsRemote, GoalRemote } from "../src/contract.ts";
 
 type Snapshot = { goal?: { status: { code: string } } } | null;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -307,41 +307,45 @@ function piChat(...args: string[]) {
 	return JSON.parse(out.split("\nCHAT ")[1]!);
 }
 
-it("brings a chat over from pi with its goal, and takes it back", { timeout: 90_000 }, async () => {
+it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, async () => {
 	const agent = await mkdtemp(join(tmpdir(), "goal-pi-agent-"));
 	process.env.PI_CODING_AGENT_DIR = agent;
 	try {
 		const goal = pi("create").goal;
-		piChat("write", goal.id);
 		const session = await sessionWith(["Seen.", "Seen.", "Seen."]);
-		const view = (wanted: string) =>
+		const sync = (of: SessionId) => asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session: of }), "send")!.action({ name: "chat.sync" }, ctx)) as Promise<{ chats?: { file: string; title: string }[]; start?: unknown }>;
+		const view = (of: SessionId, wanted: RegExp) =>
 			asOwner(async (ctx) => {
-				const main = withTicks(await mainOf(session, ctx), "read")!;
-				await until(main.view, (now) => JSON.stringify(now ?? null).includes(wanted), within(wanted, ctx));
+				const main = withTicks(await mainOf(of, ctx), "read")!;
+				await until(main.view, (now) => wanted.test(JSON.stringify(now ?? null)), within(String(wanted), ctx));
 			});
-		// A real session has been talked to before its Goal view is there.
-		await send(session, "Said before the pi chat.");
-		await view("Seen.");
-		await new Promise((done) => setTimeout(done, 1500));
-		const act = (name: string, params?: unknown) =>
-			asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name, params }, ctx)) as Promise<{ error?: string; notices: string[]; chats?: { file: string; title: string }[] }>;
-		const { chats } = await act("chat.list");
-		// What pi's context keeps of it.
-		assert.equal(chats![0]!.title, "Forgotten by the summary.");
-		assert.deepEqual(await act("chat.from", { file: chats![0]!.file }), { notices: ["Chat brought over from pi."] });
-		await send(session, "And in Roam?");
-		await view("And in Roam?");
-		await new Promise((done) => setTimeout(done, 3000));
-		await view("Seen.");
-		await view("Petrichor, said pi.");
-		assert.deepEqual(await act("chat.to"), { notices: ["Saved for pi. Open pi in this folder and run /resume."] });
-		const back = piChat("read");
-		const words = JSON.stringify(back.messages);
-		assert.match(back.name, /^From Pi Roam: /);
-		assert.equal(back.focus.data.focusedGoalId, goal.id);
-		assert.match(words, /Earlier, pi talked about the weather/);
-		assert.match(words, /Name a rain word in pi.*petrichor.*Petrichor, said pi.*And in Roam\?.*Seen\./);
-		assert.doesNotMatch(words, /Also forgotten|Said before the pi chat|<sender /);
+		await send(session, "Said in Roam.");
+		await view(session, /Said in Roam.*Seen\./);
+		// The answer is in pi's list by itself.
+		await until_(async () => /Said in Roam.*Seen\./.test(JSON.stringify(piChat("read").messages)));
+		assert.match(piChat("read").name, /^From Pi Roam: Said in Roam/);
+
+		// pi goes on with it: Roam has that the next time the session is looked at.
+		piChat("more", "Heard in pi?");
+		await sync(session);
+		await view(session, /Heard in pi\?.*pi heard: Heard in pi\?.*Continued in pi/);
+		await send(session, "And back in Roam.");
+		await view(session, /And back in Roam\..*Seen\./);
+		await until_(async () => /pi heard: Heard in pi\?.*And back in Roam\./.test(JSON.stringify(piChat("read").messages)));
+		assert.equal(piChat("read").chats, 1);
+		assert.doesNotMatch(JSON.stringify(piChat("read").messages), /<sender /);
+
+		// A goal chat started in pi gets a session of its own.
+		piChat("write", goal.id);
+		const { chats, start } = await sync(session);
+		assert.equal(chats!.length, 1);
+		const [made] = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: chats!, start }, ctx))) as SessionId[];
+		await view(made!, /Name a rain word in pi.*Petrichor, said pi.*Chat from pi/);
+		assert.deepEqual((await sync(session)).chats, []);
+		await until_(async () => asOwner(async (ctx) => {
+			const shown = withTicks(await ctx.get(GoalRemote, { session: made! }), "read")!;
+			return !!(await until(shown.snapshot, (now) => (now as Snapshot)?.goal !== undefined, within("its goal", ctx)));
+		}));
 	} finally {
 		delete process.env.PI_CODING_AGENT_DIR;
 		await rm(agent, { recursive: true, force: true });
