@@ -193,9 +193,9 @@ it("audits on a model of its own, which the session had not used", { timeout: 60
 });
 
 /** The pi extension, at work in the same folder. */
-function pi(action: "create" | "work" | "look") {
+function pi(action: "create" | "work" | "look" | "pause", ...args: string[]) {
 	const script = join(process.env.PI_GOAL_X_ROOT!, "tests/support/pi-side.ts");
-	const out = execFileSync(process.execPath, [script, folder, action], { encoding: "utf8" });
+	const out = execFileSync(process.execPath, [script, folder, action, ...args], { encoding: "utf8" });
 	return JSON.parse(out.split("\nGOAL ")[1]!) as {
 		goal: { id: string; status: string; scheduler?: { owner: string }; tokenBudget?: number; usage: { tokensUsed: number }; taskList?: { tasks: Array<{ id: string; status: string }> } };
 	};
@@ -356,6 +356,25 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 			await until(shown.snapshot, (now) => (now as { goal?: { id: string } } | undefined)?.goal?.id === later.id, within("the goal made in pi", ctx));
 		});
 		assert.match(JSON.stringify(piChat("read").focus), new RegExp(later.id));
+
+		// pi pauses it: Roam shows that without being spoken to.
+		assert.equal(pi("pause", later.id).goal.status, "paused");
+		await sync(session);
+		await asOwner(async (ctx) => {
+			const shown = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+			await until(shown.snapshot, (now) => (now as { goal?: { status: { code: string } } } | undefined)?.goal?.status.code === "paused", within("the pause made in pi", ctx));
+		});
+
+		// pi's copy of words Roam already has, kept after both spoke at once, is not said again.
+		const count = async () =>
+			asOwner(async (ctx) => {
+				const main = withTicks(await mainOf(session, ctx), "read")!;
+				return JSON.stringify(await until(main.view, (value) => value !== undefined, within("the chat", ctx))).split("Said by a pi left open").length;
+			});
+		const before = await count();
+		piChat("copy");
+		await sync(session);
+		assert.equal(await count(), before);
 
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);

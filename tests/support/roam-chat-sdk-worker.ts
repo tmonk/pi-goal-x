@@ -42,5 +42,14 @@ await session.extensionRunner.emitInput("Back in pi.", undefined, "interactive")
 assert.ok(chat.getEntry("roam0002"), "the input read it in");
 chat.appendMessage({ role: "user", content: "Back in pi.", timestamp: Date.now() });
 assert.match(JSON.stringify(chat.buildSessionContext().messages), /Said in pi.*Said in Roam.*More from Roam.*Back in pi/);
+// Roam spoke while pi was busy, and pi went on from before it: both are kept, on the way pi is on.
+const before = chat.getLeafId()!;
+roamSays("roam0003", "Said while pi ran.");
+chat.appendMessage({ role: "user", content: "pi went on.", timestamp: Date.now() });
+assert.equal(chat.getEntry(chat.getLeafId()!)!.parentId, before);
+await session.extensionRunner.emit({ type: "agent_settled", aborted: false });
+const kept = JSON.stringify(chat.buildSessionContext().messages);
+assert.match(kept, /pi went on.*Said while pi ran/);
+assert.equal(chat.getBranch().filter((entry) => entry.type === "custom" && entry.customType === "pi-goal-x-roam-copy").length, 1);
 session.dispose();
 process.exit(0);

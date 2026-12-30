@@ -219,7 +219,9 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	// Only what pi added, on the way it is on now. A pi left open goes on from before Roam's last words, and so does
 	// going back in /tree: neither may repeat or drop anything here.
 	const seen = new Set(link.seen);
-	const fresh = pi.filter((entry) => !seen.has(entry.id!));
+	// Its copies of Roam's own words, kept on its way, are not new.
+	const copies = new Set(pi.flatMap((entry) => (entry.customType === "pi-goal-x-roam-copy" ? (entry.data as { ids: string[] }).ids : [])));
+	const fresh = pi.filter((entry) => !seen.has(entry.id!) && !copies.has(entry.id!));
 	const unsent = records.slice(link.count);
 	// The person as Roam already names them here, if it does.
 	const known = records.flatMap((record) => record.model ?? []).map((message) => (typeof message.content === "string" ? "" : (message.content[0]?.text ?? "")));
