@@ -17,8 +17,13 @@ type PiEntry = { type: string; id?: string; parentId?: string | null; [key: stri
 
 /** A message someone typed, shown with where it came from. Without an author Roam says an agent wrote it. */
 const TYPED = { kind: "pi.harness.input", data: { author: { kind: "plugin", plugin: "pi-goal-x", name: "From pi" } } };
-/** Roam shows a typed message without its first part, which says who sent it. */
-const sent = (content: Message["content"]): Part[] => [{ type: "text", text: '<sender kind="plugin" name="From pi"/>' }, ...(typeof content === "string" ? [{ type: "text", text: content }] : content)];
+/**
+ * Roam shows a typed message without its first part, which says who sent it. What someone typed in pi is from the
+ * person, or the agent would not take it as theirs; what pi added for itself is not.
+ */
+const sent = (content: Message["content"], by = PLUGIN): Part[] => [{ type: "text", text: by }, ...(typeof content === "string" ? [{ type: "text", text: content }] : content)];
+const PLUGIN = '<sender kind="plugin" name="From pi"/>';
+const PERSON = '<sender kind="person" person="pi" name="The user, in pi"/>';
 const KINDS: Record<string, string> = { user: TYPED.kind, assistant: "pi.assistant", toolResult: "pi.tool-result" };
 /** In a pi file, the Roam session that keeps it in step. */
 const LINKED = "pi-goal-x-roam";
@@ -103,17 +108,17 @@ export async function newPiChats(env: ExecutionEnv, folder: string, open: (goalI
 }
 
 /** What pi added, as Roam entries. A `head` is the pi id of the first entry kept. */
-function fromPi(path: PiEntry[]) {
+function fromPi(path: PiEntry[], person: string) {
 	const entries: (Omit<ChatEntry, "head"> & { from: string; head?: string | "self" })[] = [];
 	for (const entry of path) {
 		const from = entry.id!;
 		const at = Date.parse(String(entry.timestamp)) || Date.now();
-		const user = (content: Message["content"]) => entries.push({ from, ...TYPED, model: [{ role: "user", content: sent(content), timestamp: at }] });
+		const user = (content: Message["content"], by?: string) => entries.push({ from, ...TYPED, model: [{ role: "user", content: sent(content, by), timestamp: at }] });
 		if (entry.type === "message") {
 			const message = entry.message as Message & { command?: string; output?: string; excludeFromContext?: boolean };
 			const kind = KINDS[message.role];
-			if (kind) entries.push({ from, kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
-			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``);
+			if (kind) entries.push({ from, kind, model: [kind === TYPED.kind ? { ...message, content: sent(message.content, person) } : message], ...(kind === "pi.tool-result" && { data: { diagnostics: [] } }), ...(kind === TYPED.kind && { data: TYPED.data }) });
+			else if (message.role === "bashExecution" && !message.excludeFromContext) user(`Ran \`${message.command}\`\n\`\`\`\n${message.output}\n\`\`\``, person);
 		} else if (entry.type === "custom_message") {
 			// The goal's text is left behind: Roam puts the goal on every request itself. That the run was asked to go
 			// on stays, or the answer would follow nothing.
@@ -216,7 +221,9 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	const seen = new Set(link.seen);
 	const fresh = pi.filter((entry) => !seen.has(entry.id!));
 	const unsent = records.slice(link.count);
-	const brought = fromPi(fresh);
+	// The person as Roam already names them here, if it does.
+	const known = records.flatMap((record) => record.model ?? []).map((message) => (typeof message.content === "string" ? "" : (message.content[0]?.text ?? "")));
+	const brought = fromPi(fresh, known.findLast((text) => text.startsWith('<sender kind="person"') && !text.includes('person="pi"')) ?? PERSON);
 	let goalId = focusOf(fresh);
 	if (brought.length) {
 		const places = new Map(brought.map((entry, place) => [entry.from, place]));
@@ -231,14 +238,10 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	let leaf = pi.at(-1)?.id ?? null;
 	const out = toPi(unsent, leaf, ids);
 	leaf = out.at(-1)?.id ?? leaf;
-	// Told when either side moved the chat to another goal.
-	if (goalId === undefined && here.focus.focusedGoalId !== link.goalId) {
-		out.push(focused(leaf));
-		leaf = out.at(-1)!.id!;
-		goalId = undefined;
-	}
+	// Told when Roam moved the chat to another goal. Never when it has only not taken up pi's yet.
+	if (goalId === undefined && link.goalId !== undefined && here.focus.focusedGoalId !== link.goalId) out.push(focused(leaf));
 	if (out.length) await append(env, path, out, context);
-	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: goalId === undefined ? here.focus.focusedGoalId : goalId }, ...(goalId !== undefined && { goalId }) };
+	return { link: { file: link.file, seen: [...entries, ...out].flatMap((entry) => (entry.id && entry.type !== "session" ? [entry.id] : [])), count: records.length, ids: [...ids], goalId: here.focus.focusedGoalId }, ...(goalId !== undefined && { goalId }) };
 }
 
 /** Takes up a pi chat for a Roam session: marks it as kept, and answers a link that `sync` brings it over with. */
@@ -252,5 +255,5 @@ export async function linkPi(env: ExecutionEnv, folder: string, file: string, se
 
 /** Whether pi is used on the session's machine at all: without it there is nothing to keep in step. */
 export const hasPi = async (env: ExecutionEnv, folder: string, context: Context) =>
-	// Nobody opens pi in a scratch folder Roam made, so its chats stay out of pi's list.
-	(await shell(env, folder, 'test -d "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" && ! { [ "$(basename "$(dirname "$PWD")")" = scratch ] && [ -d ../../uploads ]; } && echo yes || true', context)).trim() === "yes";
+	// Nobody opens pi in a scratch folder Roam made (`scratch` in Pi's data folder), so its chats stay out of pi's list.
+	(await shell(env, folder, 'case "$(pwd -P)" in */[Pp]i/scratch/*) ;; *) test -d "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" && echo yes || true ;; esac', context)).trim() === "yes";

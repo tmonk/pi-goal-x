@@ -346,6 +346,17 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 			assert.doesNotMatch(now, /pi\.reset/);
 		});
 
+		// A goal made in pi in that chat, after Roam had it open: Roam moves to it, and pi's chat stays on it.
+		const later = pi("create").goal;
+		piChat("goal", later.id);
+		await sync(session);
+		await sync(session);
+		await asOwner(async (ctx) => {
+			const shown = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+			await until(shown.snapshot, (now) => (now as { goal?: { id: string } } | undefined)?.goal?.id === later.id, within("the goal made in pi", ctx));
+		});
+		assert.match(JSON.stringify(piChat("read").focus), new RegExp(later.id));
+
 		// A goal chat started in pi gets a session of its own.
 		piChat("write", goal.id);
 		const { chats, start } = await sync(session);
