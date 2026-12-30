@@ -193,11 +193,11 @@ it("audits on a model of its own, which the session had not used", { timeout: 60
 });
 
 /** The pi extension, at work in the same folder. */
-function pi(action: "create" | "work" | "look" | "pause", ...args: string[]) {
+function pi(action: "create" | "work" | "look" | "pause" | "busy", ...args: string[]) {
 	const script = join(process.env.PI_GOAL_X_ROOT!, "tests/support/pi-side.ts");
 	const out = execFileSync(process.execPath, [script, folder, action, ...args], { encoding: "utf8" });
 	return JSON.parse(out.split("\nGOAL ")[1]!) as {
-		goal: { id: string; status: string; scheduler?: { owner: string }; tokenBudget?: number; usage: { tokensUsed: number }; taskList?: { tasks: Array<{ id: string; status: string }> } };
+		goal: { id: string; status: string; activePath: string; scheduler?: { owner: string; phase: string }; tokenBudget?: number; usage: { tokensUsed: number }; taskList?: { tasks: Array<{ id: string; status: string }> } };
 	};
 }
 const tasksOf = (side: ReturnType<typeof pi>) => side.goal.taskList?.tasks.map((task) => [task.id, task.status]);
@@ -409,4 +409,19 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		delete process.env.PI_CODING_AGENT_DIR;
 		await rm(agent, { recursive: true, force: true });
 	}
+});
+
+it("leaves a goal alone while pi is running it", { timeout: 60_000 }, async () => {
+	const goal = pi("create").goal;
+	assert.match(pi("busy", goal.id).goal.scheduler!.phase, /claimed|running/);
+	const before = await readFile(join(folder, goal.activePath), "utf8");
+	const session = await sessionWith(["Ok, noted.", "Not wanted."]);
+	await asOwner(async (ctx) => void (await withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "focus", params: { goalId: goal.id } }, ctx)));
+	await send(session, "Remember LYNX.");
+	await asOwner(async (ctx) => {
+		const main = withTicks(await mainOf(session, ctx), "read")!;
+		await until(main.view, (now) => /Another session is working on the goal.*Ok, noted\.|Ok, noted\..*Another session is working on the goal/.test(JSON.stringify(now ?? null)), within("the answer", ctx));
+	});
+	await new Promise((done) => setTimeout(done, 500));
+	assert.equal(await readFile(join(folder, goal.activePath), "utf8"), before);
 });
