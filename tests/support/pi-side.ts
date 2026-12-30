@@ -1,8 +1,8 @@
 // The pi extension at work in a project folder, run as a process of its own by the Pi Roam tests to check that a goal
-// moves between the two. Usage: node pi-side.ts <folder> create|work|look
+// moves between the two. Usage: node pi-side.ts <folder> create|work|look|pause <goal id>
 import { createExtensionHarness } from "./extension-harness.ts";
 
-const [cwd, action] = process.argv.slice(2) as [string, "create" | "work" | "look"];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "create" | "work" | "look" | "pause", string?];
 const pi = createExtensionHarness({ cwd, sessionId: "a-pi-session", hasUI: true, ui: { select: async (_title: string, options: string[]) => options[0] } });
 await pi.sessionStart();
 
@@ -13,6 +13,11 @@ if (action === "work") {
 	await pi.callTool("set_goal_tasks", { tasks: [{ id: "rain", title: "A haiku about rain" }, { id: "sun", title: "A haiku about sun" }] });
 	await pi.callTool("update_goal_task", { task_id: "rain", status: "complete", evidence: "Written in pi." });
 	await pi.emit("turn_end", { message: { role: "assistant", content: [], stopReason: "stop", usage: { input: 500, output: 100 } } });
+}
+
+if (action === "pause") {
+	pi.core.focus.setFocus(goalId!, pi.ctx as never, "selected");
+	await pi.runCommand("goal-pause");
 }
 
 // A new session has no focus of its own, so look at the pool.

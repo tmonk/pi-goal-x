@@ -347,7 +347,8 @@ function createSession() {
 			if (machine?.dir !== dir) machine = await Machine.open(env, location.folder, dir, context);
 			// Reaching another machine needs a context that carries the worker's host: the tests ask for one as SSH would.
 			if (process.env.PI_GOAL_X_TEST_COPY) await chord(async () => {}, context);
-			await machine.pull(env, context);
+			// What the core remembers of the goals is from before what was just brought over.
+			if (await machine.pull(env, context)) invalidateGoalPoolCache();
 			cwd = dir;
 			return true;
 		}
@@ -702,6 +703,8 @@ function createSession() {
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {
 		const notices: string[] = [];
+		// Sent when the session is looked at: pi may have changed a goal file since it was last read.
+		if (name === "chat.sync") invalidateGoalPoolCache();
 		if (!(await ready(context))) return { error: unready, notices };
 		if (name.startsWith("chat.")) return chat(name, params, context).catch((error: unknown) => ({ error: (error as Error).message, notices }));
 		if (name === "command" && !PAGE_COMMANDS.has(String(params.id))) return { error: "That command is not available on this page.", notices };

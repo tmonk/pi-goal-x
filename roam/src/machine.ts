@@ -40,11 +40,11 @@ export class Machine {
 		return new Machine(env, folder, dir, home, agentDir);
 	}
 
-	async pull(env: ExecutionEnv, context: Context): Promise<void> {
+	async pull(env: ExecutionEnv, context: Context): Promise<boolean> {
 		this.env = this.project.env = this.agent.env = env;
-		await this.project.pull(context);
-		await this.agent.pull(context);
-		await this.goalsRoot(context);
+		const project = await this.project.pull(context);
+		const agent = await this.agent.pull(context);
+		return (await this.goalsRoot(context)) || project || agent;
 	}
 
 	/** Copies back what the core changed, and returns the files that kept the machine's version. */
@@ -60,7 +60,7 @@ export class Machine {
 		if (!there) {
 			this.goals = undefined;
 			delete known.goalsRoot;
-			return;
+			return false;
 		}
 		if (this.goals?.folder !== dirname(there)) {
 			const name = basename(there);
@@ -68,6 +68,6 @@ export class Machine {
 			known.goalsRoot = join(this.goals.dir, name);
 		}
 		this.goals.env = this.env;
-		await this.goals.pull(context);
+		return this.goals.pull(context);
 	}
 }

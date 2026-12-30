@@ -1,9 +1,9 @@
 // A chat of pi's own, made and read with pi's session code, for the Pi Roam tests. Usage:
-// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | read
+// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | read
 // `more` goes on with the newest chat, as pi would after /resume; `read` answers what pi makes of it.
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
-const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "read", string?];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "read", string?];
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = (content: unknown[], stopReason = "stop") => ({ role: "assistant" as const, content, api: "anthropic-messages", provider: "anthropic", model: "claude", usage, stopReason, timestamp: Date.now() });
 
@@ -32,6 +32,12 @@ if (action === "write") {
 	}
 	// A goal made in pi in this chat: pi notes that the chat is on it.
 	if (action === "goal") chat.appendCustomEntry("pi-goal-focus", { version: 1, focusedGoalId: goalId, reason: "selected" });
+	// What the extension does with words Roam added while pi was busy: a copy on pi's own way, noted as one.
+	if (action === "copy") {
+		const last = chat.getBranch().reverse().find((entry) => entry.type === "message" && entry.message.role === "user")!;
+		const id = chat.appendMessage((last as { message: Parameters<SessionManager["appendMessage"]>[0] }).message);
+		chat.appendCustomEntry("pi-goal-x-roam-copy", { ids: [id] });
+	}
 	found = {
 		chats: listed.length,
 		name: newest!.name,

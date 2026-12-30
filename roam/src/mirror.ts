@@ -40,8 +40,8 @@ export class Mirror {
 		this.cache = cache;
 	}
 
-	/** Brings over what changed on the machine. Throws when the machine can't be read. */
-	pull(context: Context): Promise<void> {
+	/** Brings over what changed on the machine, and says if anything had. Throws when the machine can't be read. */
+	pull(context: Context): Promise<boolean> {
 		return this.inTurn(async () => {
 			// A copy an earlier worker left says nothing about the machine now, and pushing it would bring back what was
 			// deleted there.
@@ -49,10 +49,12 @@ export class Mirror {
 			this.started = true;
 			const found = new Map<string, string>();
 			for (const path of this.shared) await this.list(path.replace(/\/$/, ""), path.endsWith("/"), found, context);
+			let changed = false;
 			for (const [path, stamp] of found) {
 				if (this.synced.get(path)?.stamp === stamp) continue;
 				const text = await this.env.readTextFile(this.there(path), context);
 				if (!text.ok) throw text.error;
+				changed = true;
 				await this.keep(path, text.value);
 				this.synced.set(path, { stamp, text: text.value });
 			}
@@ -60,7 +62,11 @@ export class Mirror {
 				if (found.has(path)) continue;
 				await rm(join(this.dir, path), { force: true });
 				this.synced.delete(path);
+				changed = true;
 			}
+			// The core's own cache of the goals in this copy is from before, and it trusts it while no file is added or gone.
+			if (changed && this.cache) await rm(join(this.dir, this.cache), { force: true });
+			return changed;
 		});
 	}
 

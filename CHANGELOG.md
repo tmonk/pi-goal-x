@@ -4,7 +4,7 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
-- A chat Pi Roam also has is read in as Roam adds to it, so a pi left open goes on from what was said there.
+- A chat Pi Roam also has is read in as Roam adds to it, so a pi left open goes on from what was said there, and shows it. Words said in Roam while pi was working are kept too.
 
 ### Added
 
