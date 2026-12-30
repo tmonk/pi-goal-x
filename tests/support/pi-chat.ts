@@ -41,6 +41,8 @@ if (action === "write") {
 	// A command pi is in the middle of, and then its result.
 	if (action === "run") chat.appendMessage(said([{ type: "toolCall", id: "call-slow", name: "bash", arguments: { command: "sleep 60" } }], "toolUse") as never);
 	if (action === "ran") chat.appendMessage({ role: "toolResult", toolCallId: "call-slow", toolName: "bash", content: [{ type: "text", text: "slept" }], isError: false, timestamp: Date.now() } as never);
+	// An audit's note, which pi only draws.
+	if (action === "ask") chat.appendCustomMessageEntry("pi-goal-audit-event", "AUDIT-NOTE", true);
 	if (action === "ask") chat.appendMessage(said([{ type: "toolCall", id: "call-ask", name: "goal_questionnaire", arguments: { questions: [{ question: "Which rain?", options: ["soft", "hard"] }] } }], "toolUse") as never);
 	found = {
 		chats: listed.length,

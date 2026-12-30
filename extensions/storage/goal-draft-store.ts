@@ -18,6 +18,8 @@ export function keepDraft(ctx: GoalStorageContext, draft: ActiveGoalDraft): void
 	} catch {}
 }
 
+export const isDraftKept = (ctx: GoalStorageContext, draft: ActiveGoalDraft): boolean => fs.existsSync(goalStoragePath(ctx, draftPath(draft.startedAt)));
+
 /** The newest draft of this kind kept in the project. */
 export function savedDraft(ctx: GoalStorageContext, mode: GoalDraftMode, targetGoalId?: string): ActiveGoalDraft | undefined {
 	try {

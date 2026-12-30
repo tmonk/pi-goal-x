@@ -411,7 +411,7 @@ function createSession() {
 		const owner = goal.scheduler!.owner;
 		if (!at || !/^[\w-]+$/.test(owner)) return;
 		let said = "";
-		const ran = await at.env.exec(`read pid host < .pi/goals/.locks/${owner}.pi && [ "$host" = "$(hostname)" ] && ! kill -0 "$pid" && echo gone`, { cwd: at.folder, onOutput: (text) => void (said += text) }, context);
+		const ran = await at.env.exec(`read pid host < .pi/goals/.locks/${owner}.pi && [ "$host" = "$(hostname)" ] && ! kill -0 "$pid" && rm -f .pi/goals/.locks/${owner}.pi && echo gone`, { cwd: at.folder, onOutput: (text) => void (said += text) }, context);
 		if (!ran.ok || !said.includes("gone")) return;
 		const reason = "Previous autonomous execution was interrupted. Use /goal-resume; its dispatch will not be replayed.";
 		core.goalService.apply(ctx() as never, {
