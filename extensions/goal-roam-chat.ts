@@ -2,7 +2,9 @@
  * A chat that Pi Roam has too: Roam adds what is said there to this session's file. pi reads a session file once, so
  * it reads the file again when Roam adds to it; it would otherwise miss those turns and go on from before them.
  */
-import { readFileSync, unwatchFile, watchFile } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { join } from "node:path";
 import type { ExtensionContext, SessionManager } from "@earendil-works/pi-coding-agent";
 import { isStaleExtensionContextError } from "./goal-session-safety.ts";
 import { t } from "./i18n/index.ts";
@@ -55,6 +57,23 @@ function shown({ message }: Added): string[] {
 	return said ? [`${message.role === "user" ? t("You") : t("Agent")}: ${said.length > 200 ? `${said.slice(0, 199)}…` : said}`] : [];
 }
 
+/**
+ * Which process has this session's run, for as long as it lasts. A killed pi leaves it behind, and that is how Pi Roam
+ * knows the goal's run was cut off and is not still going.
+ */
+function runner(ctx: ExtensionContext, running: boolean): void {
+	const goals = join(ctx.cwd, ".pi", "goals");
+	if (!existsSync(goals)) return;
+	const file = join(goals, ".locks", `${ctx.sessionManager.getSessionId()}.pi`);
+	try {
+		if (!running) return rmSync(file, { force: true });
+		mkdirSync(join(goals, ".locks"), { recursive: true });
+		writeFileSync(file, `${process.pid} ${hostname()}\n`);
+	} catch {
+		// A folder that cannot be written to has no goals to carry on anywhere.
+	}
+}
+
 /** How to stop watching each chat, by the session manager that has it open. */
 const watching = new WeakMap<object, () => void>();
 
@@ -62,11 +81,12 @@ const watching = new WeakMap<object, () => void>();
  * Reads Roam's words in as they arrive, so that whatever is done next in pi, a command or a goal's own run included,
  * goes on from them.
  */
-export function onRoamChat(event: "session_start" | "input" | "agent_settled" | "session_shutdown", ctx: ExtensionContext): void {
+export function onRoamChat(event: "session_start" | "input" | "agent_start" | "agent_settled" | "session_shutdown", ctx: ExtensionContext): void {
 	// A message can be typed before the watch has seen Roam's last words, and the watch leaves a running pi alone.
-	if (event === "input" || event === "agent_settled") {
+	if (event === "input" || event === "agent_start" || event === "agent_settled") {
 		try {
-			readRoamChat(ctx);
+			if (event !== "input") runner(ctx, event === "agent_start");
+			if (event !== "agent_start") readRoamChat(ctx);
 		} catch (error) {
 			// The run can end after its session was replaced or reloaded: the new one reads for itself.
 			if (!isStaleExtensionContextError(error)) throw error;

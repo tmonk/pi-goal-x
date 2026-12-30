@@ -159,7 +159,7 @@ export default function goalExtension(
 		return undefined;
 	};
 	// A chat Pi Roam has too: read in first, before goals are looked for in it.
-	for (const name of ["session_start", "input", "agent_settled", "session_shutdown"] as const) {
+	for (const name of ["session_start", "input", "agent_start", "agent_settled", "session_shutdown"] as const) {
 		(pi.on as (name: string, handler: Handler) => void)(name, async (_event, ctx) => void (await inTurn(() => import("./goal-roam-chat.ts"))).onRoamChat(name, ctx));
 	}
 	for (const name of GOAL_EVENT_NAMES) {

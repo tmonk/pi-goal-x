@@ -1,6 +1,6 @@
 // pi itself, with the extension loaded and outside the test runner's stubs: what Roam adds to a chat's file is read in.
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,5 +51,12 @@ await session.extensionRunner.emit({ type: "agent_settled", aborted: false });
 const kept = JSON.stringify(chat.buildSessionContext().messages);
 assert.match(kept, /pi went on.*Said while pi ran/);
 assert.equal(chat.getBranch().filter((entry) => entry.type === "custom" && entry.customType === "pi-goal-x-roam-copy").length, 1);
+// While a run lasts, the folder says which process has it.
+mkdirSync(join(cwd, ".pi/goals"), { recursive: true });
+const lease = join(cwd, ".pi/goals/.locks", `${chat.getSessionId()}.pi`);
+await session.extensionRunner.emit({ type: "agent_start" });
+assert.match(readFileSync(lease, "utf8"), new RegExp(`^${process.pid} `));
+await session.extensionRunner.emit({ type: "agent_settled", aborted: false });
+assert.ok(!existsSync(lease));
 session.dispose();
 process.exit(0);
