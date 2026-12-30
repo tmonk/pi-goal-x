@@ -4,6 +4,7 @@
  */
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import type { ExtensionContext, SessionManager } from "@earendil-works/pi-coding-agent";
+import { isStaleExtensionContextError } from "./goal-session-safety.ts";
 import { t } from "./i18n/index.ts";
 
 /** pi's own session manager, which can open the file it has again. A host without that keeps what it has. */
@@ -63,7 +64,15 @@ const watching = new WeakMap<object, () => void>();
  */
 export function onRoamChat(event: "session_start" | "input" | "agent_settled" | "session_shutdown", ctx: ExtensionContext): void {
 	// A message can be typed before the watch has seen Roam's last words, and the watch leaves a running pi alone.
-	if (event === "input" || event === "agent_settled") return readRoamChat(ctx);
+	if (event === "input" || event === "agent_settled") {
+		try {
+			readRoamChat(ctx);
+		} catch (error) {
+			// The run can end after its session was replaced or reloaded: the new one reads for itself.
+			if (!isStaleExtensionContextError(error)) throw error;
+		}
+		return;
+	}
 	const manager = ctx.sessionManager;
 	watching.get(manager)?.();
 	const file = event === "session_start" ? manager.getSessionFile() : undefined;
