@@ -33,7 +33,8 @@ function Outcome({ call }: { call: ToolCall }) {
 	const shown = outcome(call.output);
 	if (!shown) return null;
 	return (
-		<Stack gap="small">
+		// No wider than the chat, so that a wide table in a report scrolls in place instead of being cut off.
+		<Stack align="stretch" gap="small" style={{ alignSelf: "stretch", maxWidth: "100%", minWidth: 0 }}>
 			<Notice.Root live={false} semantic={shown.failed ? "warning" : "information"}>
 				<Notice.Icon />
 				<Notice.Title>{shown.title}</Notice.Title>

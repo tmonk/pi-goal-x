@@ -44,7 +44,7 @@ test("goal display helpers derive labels and footer", () => {
 		sisyphus: false,
 	};
 	assert.equal(statusLabel(goal), "running");
-	assert.match(footerStatus(goal), /^goal: running \[2m05s 4.5K\] - === Goal === Objective:/);
+	assert.match(footerStatus(goal), /^goal: running \[2m05s 4.5K\] - Objective:/);
 
 	assert.equal(statusLabel({ ...goal, sisyphus: true }), "sisyphus running");
 	assert.equal(statusLabel({ ...goal, status: "paused", stopReason: "agent" }), "paused (agent)");

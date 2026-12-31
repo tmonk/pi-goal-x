@@ -8,6 +8,9 @@ const STYLE = {
 	overflowWrap: "anywhere",
 } as CSSProperties;
 
+/** One line with its `code` set as code, for where Markdown blocks do not fit. */
+export const inline = (text: string) => text.split(/`([^`]+)`/).map((part, at) => (at % 2 ? <code key={at}>{part}</code> : part));
+
 export function Prose({ text }: { text: string }) {
 	return (
 		<div style={STYLE}>

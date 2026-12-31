@@ -25,6 +25,8 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- The prompt cache notice is shorter, and is no longer a warning when nothing pi-goal-x sends had changed.
+- A goal's "=== Goal ===" draft heading no longer shows in status lines and tool results.
 - After answering a draft question, the tool result showed "No goal is set".
 - `/goal-settings` showed "(default) (default)" beside the autonomous run allowance.
 - On `mistral-bridge`, as on `claude-bridge`, no request ends with goal text the next one drops, so the prompt cache holds. Reported and checked by @gr00v1n (#324).

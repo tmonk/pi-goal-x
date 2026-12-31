@@ -354,7 +354,8 @@ export function registerGoalEvents(core: GoalEventsCore): void {
 		if (!isAbortedAssistantMessage(message) && !isErrorAssistantMessage(message)) {
 			const warning = core.state.cacheStats.record((message as { usage?: unknown } | undefined)?.usage, core.state.goal?.id);
 			if (warning) {
-				ctx.ui.notify([warning, liveRetention.restartNote(), requestTrace.note()].filter(Boolean).join(" "), "warning");
+				if (requestTrace.note()?.includes("unchanged") && !liveRetention.restartInfo().count) ctx.ui.notify(`${warning} ${t("Not from here.")}`, "info");
+				else ctx.ui.notify([warning, liveRetention.restartNote(), requestTrace.note()].filter(Boolean).join(". "), "warning");
 				// The toast scrolls away; keep a record of when the cache broke.
 				const goalId = core.state.goal?.id;
 				if (goalId) appendBestEffort(core, ctx, { type: "goal_cache_warning", goalId, ...core.state.cacheStats.lastMiss(), at: nowIso() });

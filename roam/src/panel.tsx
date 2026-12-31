@@ -11,7 +11,7 @@ import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
 import { type ActionAnswer, ChatsRemote, GoalRemote, PlaceChatsRemote, type SettingField } from "./contract.ts";
 import { plain } from "./plain.ts";
-import { Prose } from "./prose.tsx";
+import { inline, Prose } from "./prose.tsx";
 import { GoalSide } from "./contract.web.ts";
 
 const READ = ["snapshot"] as const;
@@ -162,7 +162,7 @@ function Tasks({ goal }: { goal: Goal }) {
 						{task.status === "complete" ? <CheckIcon /> : task.status === "skipped" ? <CloseSmallIcon /> : task.isCurrent ? <ChevronRightIcon /> : "○"}
 					</span>
 					<Text style={{ fontWeight: task.isCurrent ? 600 : undefined, opacity: task.status === "pending" ? 1 : 0.65, textDecoration: task.status === "skipped" ? "line-through" : undefined }}>
-						{task.title}
+						{inline(task.title)}
 					</Text>
 				</Stack>
 			))}
@@ -248,7 +248,7 @@ function Pane({ session }: { session: SessionId }) {
 						</Chip.Root>
 						<Text>{`${duration(seconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
 					</Stack>
-					<Prose text={goal.objective} />
+					<Prose text={goal.objective.replace(/^\s*=+\s*(?:sisyphus\s+)?goal\s*=+[ \t]*\n+/i, "")} />
 					{snapshot.piAuditing && (
 						<Notice.Root live={false} semantic="information">
 							<Notice.Icon />
