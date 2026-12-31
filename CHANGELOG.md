@@ -15,6 +15,7 @@ All notable changes to pi-goal-x are documented here.
 
 ### Changed
 
+- `/goal-settings` is simpler. Settings are grouped as Planning, Completion check, When to pause, Help when blocked, and Focus and reminders, with plain names and on/off switches. Rarer ones are under "Show advanced settings". `showAutonomousRuns` and `stallTimeoutMinutes` are now set in the settings file only. Settings files are unchanged.
 - A goal that stopped mid-step now says "Stopped mid-step" and to check what the last step did before `/goal-resume`.
 - A running audit's panel says to keep pi open until it ends.
 - `/goal-clear` while the agent is working stops the turn, as `/goal-unfocus` does.

@@ -81,6 +81,10 @@ export type SettingField = {
 	set: { project: boolean; global: boolean };
 	choices?: string[];
 	help?: string;
+	/** Hidden until the person opens the advanced settings. */
+	advanced?: boolean;
+	/** A switch that writes the opposite of what it shows. */
+	inverted?: boolean;
 	/** An environment variable that overrides it, so it can't be changed here. */
 	env?: string;
 	trusted?: boolean;

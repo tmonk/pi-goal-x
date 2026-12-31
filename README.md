@@ -113,20 +113,35 @@ For troubleshooting, use `/goal-status verbose` for more detail, `/goal-status h
 
 ## Settings
 
-Open `/goal-settings` to change these options. You can save defaults for all projects, override them for the current project, or remove an override to use the inherited value.
+Open `/goal-settings`, or **Goal settings** in Pi Roam's Goal view. You can save a setting for this project or for all projects, or remove it to use the inherited value. The screen shows the everyday settings; **Show advanced settings** shows the rest.
 
-| Setting | What it controls |
+| Setting (name in the file) | What it controls |
 | --- | --- |
-| Explicit execution contracts (`strictExecutionContract`) | Opt-in ready/wait protocol with one missing-decision repair, then pause. Defaults to `false`: successful executions continue automatically. |
-| Autonomous run allowance (`maxAutonomousRuns`) | Positive whole number of extension-started runs per creation or `/goal-resume` period. **Unset means unlimited; zero disables automatic continuation.** Settings edits change the limit without resetting usage. |
-| Autonomous runs line (`showAutonomousRuns`) | Controls the `Autonomous runs: N/limit` line that appears for a finite allowance. Defaults to `true`. |
-| Idle turns (`maxIdleTurns`) | Pause after this many automatic turns in a row with no tool call. Defaults to `4`; `0` turns it off. |
-| Task tracking (`disableTasks`) | Turn task lists on or off. Set to `true` to disable them. |
-| Subtask depth (`subtaskDepth`) | Limit how many levels of subtasks the agent can create. |
-| Completion requirements (`disableContracts`) | Turn explicit goal and task completion requirements on or off. Set to `true` to disable them. |
-| Unfocused reminder (`hideUnfocusedPrompt`) | When a session has no focused goal but open goals exist in the selected pool, the agent receives a `[PI GOAL UNFOCUSED]` reminder on every request. Set to `true` to stop that reminder. Defaults to `false`. This is independent of `hideUnfocusedBanner`, which hides only the unfocused widget and status hint. Neither setting selects or resumes a goal; the separate `autoSelectSingleGoal` setting still applies. |
-| Auditor disabled | Turn off independent completion review. |
-| Auditor provider, model, and thinking level | Choose which model reviews completed work and its reasoning effort. |
+| **Planning** | |
+| Draft style (`draftStyle`) | `ask` asks questions first (default); `propose` drafts at once. |
+| Task lists (`disableTasks: true` turns them off) | Plan a goal as a list of tasks. |
+| Subtask levels (`subtaskDepth`), advanced | How many levels of subtasks the agent can create. |
+| Longest objective (`objectiveMaxChars`), advanced | Cap on the objective's length. No limit by default. |
+| **Completion check** | |
+| Completion auditor (`disabled: true` turns it off) | A second agent checks the work before a goal is complete. |
+| Auditor model and thinking level (`provider`, `model`, `thinkingLevel`) | Which model does the check. |
+| Completion requirements (`disableContracts: true` turns them off) | What must be true, with evidence, before a goal or task is done. |
+| Audit limits (`auditorTimeoutMinutes`, `auditorMaxToolCalls`), advanced | Stop an audit that runs too long. |
+| **When to pause** | |
+| Pause after idle turns (`maxIdleTurns`) | Automatic turns in a row with no tool call. `4` by default; `0` is off. |
+| Automatic run limit (`maxAutonomousRuns`) | Runs started by the goal per creation or `/goal-resume`. Unset is no limit; `0` disables automatic continuation. |
+| Goal time limit (`maxGoalMinutes`) | Pause after this much active time. |
+| Slow repeated idle replies (`idleContinuationBackoff`), advanced | Wait longer between idle replies instead of pausing. |
+| Agent must say ready or waiting (`strictExecutionContract`), advanced | Lets the agent wait for something. |
+| **Help when blocked** (advanced) | |
+| Blocker oracle (`oracle.*`) | A second model advises before a goal is marked blocked. |
+| **Focus and reminders** (advanced) | |
+| Focus the only open goal (`autoSelectSingleGoal`) | Off by default. |
+| Notice when no goal is focused (`hideUnfocusedBanner: true` hides it) | The widget and status hint. Terminal only. |
+| Remind the agent of open goals (`hideUnfocusedPrompt: true` stops it) | The `[PI GOAL UNFOCUSED]` reminder. |
+| Tell the agent how full its context is (`showContextUsage`) | Off by default. |
+
+Two niche settings are only in the file: `showAutonomousRuns` (`false` hides the `Autonomous runs` line) and `stallTimeoutMinutes` (notes a goal with no activity for that long).
 
 ## Examples of extensibility
 

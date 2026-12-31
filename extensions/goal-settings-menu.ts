@@ -6,7 +6,7 @@ import { goalSettingsPath, goalGlobalSettingsPath } from "./settings/files.ts";
 import { loadSettingsSnapshot, envOverrideFor, type SettingsSnapshot } from "./settings/resolve.ts";
 import { settingsVerify, trustVerifyCommand } from "./goal-verify-command.ts";
 import type { SettingsMutation } from "./settings/mutate.ts";
-import { BOOLEAN_KEYS, NO_PROFILE, ZERO_ALLOWED_KEYS, changeGoalSetting, settingRows, type SettingRow } from "./settings/rows.ts";
+import { NO_PROFILE, changeGoalSetting, isOn, rowPaths, settingRows, valueAtPath, type SettingRow } from "./settings/rows.ts";
 export { changeGoalSetting };
 import {
 	AUDITOR_THINKING_LEVELS,
@@ -19,44 +19,29 @@ import {
 } from "./auditor-selector.ts";
 import type { GoalToolProfile, SchedulerSlice, StateSlice } from "./goal-core-types.ts";
 
-function settingsValue(config: GoalSettings, key: keyof GoalSettings | string): string {
-	if (BOOLEAN_KEYS.has(key)) return (config as Record<string, unknown>)[key] === true ? "true" : "false";
-	if (key === "subtaskDepth") return config.subtaskDepth !== undefined ? String(config.subtaskDepth) : "1";
-	if (key === "maxAutonomousRuns") return config.maxAutonomousRuns === 0 ? t("0 (disabled)") : String(config.maxAutonomousRuns ?? t("unlimited"));
-	if (key === "stallTimeoutMinutes") return config.stallTimeoutMinutes !== undefined ? String(config.stallTimeoutMinutes) : "0";
-	if (key === "maxIdleTurns") return String(config.maxIdleTurns ?? 4);
-	if (key === "auditorTimeoutMinutes") return String(config.auditorTimeoutMinutes ?? 0);
-	if (key === "auditorMaxToolCalls") return String(config.auditorMaxToolCalls ?? 0);
-	if (key === "maxGoalMinutes") return String(config.maxGoalMinutes ?? 0);
-	if (key === "draftStyle") return config.draftStyle ?? "ask";
-	if (key === "objectiveMaxChars") return config.objectiveMaxChars !== undefined ? String(config.objectiveMaxChars) : "0";
-	if (key === "keybindings") return config.keybindings ? `${config.keybindings.dashboard.toggleExpand}, ${config.keybindings.dashboard.scrollUp}, ${config.keybindings.dashboard.scrollDown}` : "(default)";
-	const value = (config as Record<string, unknown>)[key];
-	return typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : "(default)";
-}
-
-const rowPathOf = (row: SettingRow): string[] => row.path ?? [String(row.key)];
-
-function valueAtPath(obj: unknown, path: string[]): unknown {
-	let cursor: unknown = obj;
-	for (const segment of path) {
-		if (!cursor || typeof cursor !== "object") return undefined;
-		cursor = (cursor as Record<string, unknown>)[segment];
+function settingsValue(config: GoalSettings, row: SettingRow): string {
+	if (row.kind === "boolean") return isOn(config, row) ? t("on") : t("off");
+	const values = rowPaths(row).map(path => valueAtPath(config, path)).filter(value => value !== undefined);
+	if (row.kind === "positiveInteger") {
+		if (values[0] === undefined) return t("no limit");
+		return values[0] === 0 && row.zero ? row.zero : String(values[0]);
 	}
-	return cursor;
+	if (row.key === "profile") return config.profile ?? NO_PROFILE;
+	if (row.kind === "verify") return config.verify?.join(", ") ?? "";
+	return values.length ? values.join("/") : row.path?.[0] === "oracle" && row.kind === "modelSelector" ? t("not set") : t("default");
 }
 
-/** Where a row's effective value comes from, relative to the layer being edited. */
-function sourceLabel(snapshot: SettingsSnapshot, localLayer: Record<string, unknown>, scope: SettingsScope, rowPath: string[]): string {
-	const provenance = snapshot.provenance.get(rowPath.join("."));
-	let source: string;
-	if (provenance?.source === "global") source = scope === "project" ? t("(inherited from global)") : t("(global override)");
-	else if (provenance?.source === "project") source = scope === "project" ? t("(project override)") : t("(project; edit via project scope)");
-	else if (provenance?.source === "profile") source = t("(from the profile)");
-	else source = t("(default)");
-	if (valueAtPath(localLayer, rowPath) !== undefined && provenance?.source === scope) source = scope === "project" ? t("(project override)") : t("(global override)");
-	return source;
+/** Where a row's value comes from, or nothing for a built-in default. */
+function sourceLabel(snapshot: SettingsSnapshot, scope: SettingsScope, row: SettingRow): string {
+	const sources = rowPaths(row).map(path => snapshot.provenance.get(path.join("."))?.source);
+	if (sources.includes("profile")) return t("(from the profile)");
+	if (sources.includes("project")) return scope === "project" ? t("(set for this project)") : t("(this project sets its own)");
+	if (sources.includes("global")) return t("(set for all projects)");
+	return "";
 }
+
+const isChanged = (snapshot: SettingsSnapshot, row: SettingRow): boolean =>
+	rowPaths(row).some(path => (snapshot.provenance.get(path.join("."))?.source ?? "default") !== "default");
 
 interface RowEdit {
 	ctx: ExtensionContext;
@@ -64,6 +49,7 @@ interface RowEdit {
 	scope: SettingsScope;
 	snapshot: SettingsSnapshot;
 	localLayer: Record<string, unknown>;
+	/** The first of the row's paths; a model row also has a second. */
 	rowPath: string[];
 	hasLocalOverride: boolean;
 	apply: (scope: SettingsScope, mutation: SettingsMutation) => boolean;
@@ -73,17 +59,19 @@ function inheritLabelFor(scope: SettingsScope): string {
 	return scope === "project" ? t("Use inherited value") : t("Use default (delete global override)");
 }
 
+/** The label, what it does, and the name it has in the settings file. */
 function rowTitle(row: SettingRow, scope: SettingsScope): string {
-	return t("{label} ({scope})", { label: row.label, scope: scopeName(scope) }) + (row.help ? `\n${row.help}` : "");
+	const name = row.kind === "modelSelector" ? rowPaths(row).map(path => path.join(".")).join(", ") : rowPaths(row)[0]!.join(".");
+	return [t("{label} ({scope})", { label: row.label, scope: scopeName(scope) }), ...(row.help ? [row.help] : []), t("In the settings file: {name}", { name })].join("\n");
 }
 
 async function editBooleanRow(edit: RowEdit): Promise<void> {
 	const { ctx, row, scope, snapshot, rowPath, hasLocalOverride, apply } = edit;
 	const inheritLabel = inheritLabelFor(scope);
-	const effective = snapshot.provenance.get(rowPath.join("."))?.value === true;
-	const setTrue = t("Set {scope} override to true", { scope: scopeName(scope) });
+	const effective = isOn(snapshot.value, row);
+	const turnOn = t("Turn on ({scope})", { scope: scopeName(scope) });
 	const cancel = t("Cancel");
-	const actions = [setTrue, t("Set {scope} override to false", { scope: scopeName(scope) })];
+	const actions = [turnOn, t("Turn off ({scope})", { scope: scopeName(scope) })];
 	if (hasLocalOverride) actions.push(inheritLabel);
 	actions.push(cancel);
 	const action = await ctx.ui.select(rowTitle(row, scope), actions);
@@ -92,16 +80,16 @@ async function editBooleanRow(edit: RowEdit): Promise<void> {
 		apply(scope, { op: "unset", path: rowPath });
 		return;
 	}
-	const value = action === setTrue;
-	if (value !== effective || !hasLocalOverride) apply(scope, { op: "set", path: rowPath, value });
+	const on = action === turnOn;
+	if (on !== effective || !hasLocalOverride) apply(scope, { op: "set", path: rowPath, value: on !== !!row.inverted });
 }
 
 async function editIntegerRow(edit: RowEdit): Promise<void> {
 	const { ctx, row, scope, snapshot, rowPath, hasLocalOverride, apply } = edit;
 	const inheritLabel = inheritLabelFor(scope);
-	const min = !row.path && ZERO_ALLOWED_KEYS.has(String(row.key)) ? 0 : 1;
+	const min = row.zero ? 0 : 1;
 	const cancel = t("Cancel");
-	const actions = [t("Set {scope} override...", { scope: scopeName(scope) })];
+	const actions = [t("Change ({scope})…", { scope: scopeName(scope) })];
 	if (hasLocalOverride) actions.push(inheritLabel);
 	actions.push(cancel);
 	const action = await ctx.ui.select(rowTitle(row, scope), actions);
@@ -110,7 +98,8 @@ async function editIntegerRow(edit: RowEdit): Promise<void> {
 		apply(scope, { op: "unset", path: rowPath });
 		return;
 	}
-	const input = await ctx.ui.input(t("Set {label}", { label: row.label }), String(snapshot.provenance.get(rowPath.join("."))?.value ?? min));
+	const zero = row.zero ? ` (0 = ${row.zero})` : "";
+	const input = await ctx.ui.input(t("Set {label}", { label: row.label }) + zero, String(snapshot.provenance.get(rowPath.join("."))?.value ?? min));
 	if (input === undefined) return;
 	// Full-string decimal validation: rejects 1.5, 1x, negatives,
 	// infinity, and unsafe integers alike.
@@ -132,7 +121,7 @@ async function editChoiceRow(edit: RowEdit): Promise<void> {
 	const inheritLabel = inheritLabelFor(scope);
 	const cancel = t("Cancel");
 	const choices = row.choices ?? [];
-	const actions = choices.map((choice) => t("Set {scope} override to {choice}", { scope: scopeName(scope), choice }));
+	const actions = choices.map((choice) => t("Use {choice} ({scope})", { scope: scopeName(scope), choice }));
 	if (hasLocalOverride) actions.push(inheritLabel);
 	actions.push(cancel);
 	const action = await ctx.ui.select(rowTitle(row, scope), actions);
@@ -158,8 +147,8 @@ async function editVerifyRow({ ctx }: RowEdit): Promise<void> {
 
 async function editThinkingRow(edit: RowEdit): Promise<void> {
 	const { ctx, row, scope, snapshot, rowPath, hasLocalOverride, apply } = edit;
-	const currentValue = settingsValue(snapshot.value, row.key);
-	const levels = thinkingLevelChoices(currentValue === "(default)" ? undefined : currentValue);
+	const current = valueAtPath(snapshot.value, rowPath);
+	const levels = thinkingLevelChoices(typeof current === "string" ? current : undefined);
 	const picked = await ctx.ui.select(t("Set {label} ({scope})", { label: row.label, scope: scopeName(scope) }), levels);
 	if (!picked) return;
 	const choice = picked.trim().replace(/^✓\s+/, "");
@@ -188,23 +177,23 @@ async function editModelRow(edit: RowEdit): Promise<void> {
 	const configured = configuredBase || undefined;
 	const session = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
 	const choices = buildAuditorModelChoices(ctx.modelRegistry.getAvailable(), configured, session);
-	const filter = await ctx.ui.input(t("Filter auditor models (provider/id/name; blank = all)"), "");
+	const filter = await ctx.ui.input(t("Filter models (provider/id/name; blank = all)"), "");
 	if (filter === undefined) return;
 	const filtered = filterAuditorModelChoices(choices, filter);
-	const picked = await ctx.ui.select(t("Select auditor model"), filtered.map((choice: AuditorChoice) => choice.label));
+	const picked = await ctx.ui.select(row.label, filtered.map((choice: AuditorChoice) => choice.label));
 	if (!picked) return;
 	const choice = filtered.find((candidate: AuditorChoice) => candidate.label === picked);
 	if (!choice) return;
 	if (choice.kind === "default") {
-		for (const key of ["provider", "model"] as const) {
-			if (localLayer[key] !== undefined) apply(scope, { op: "unset", path: [...pairPrefix, key] });
+		for (const path of rowPaths(row)) {
+			if (valueAtPath(localLayer, path) !== undefined) apply(scope, { op: "unset", path });
 		}
 		return;
 	}
 	let providerValue: string;
 	let modelValue: string;
 	if (choice.kind === "manual") {
-		const input = await ctx.ui.input(t("Set auditor provider/model"), configured ?? "provider/model");
+		const input = await ctx.ui.input(t("Set {label}", { label: row.label }), configured ?? "provider/model");
 		if (input === undefined) return;
 		const parsed = parseManualAuditorModel(input);
 		if ("error" in parsed) {
@@ -254,68 +243,53 @@ export async function handleSettingsMenu(core: SettingsMenuCore, ctx: ExtensionC
 		}
 	};
 
-	const scopePath = (scope: SettingsScope): string =>
-		scope === "global" ? goalGlobalSettingsPath() : goalSettingsPath(ctx.cwd);
-
 	core.state.enterModal();
 	try {
 		let scope: SettingsScope = "project";
+		let advanced = false;
 		const done = t("Done");
-		const controls = t("Controls: commands, keys and pause order…");
+		const controls = t("Commands, keys and pause order…");
 		while (true) {
 			const snapshot = loadSettingsSnapshot(ctx.cwd);
 			const rows = settingRows({ ...snapshot.value, profiles: { ...snapshot.global.layer.profiles, ...snapshot.project.layer.profiles } });
 			const localLayer = snapshot[scope].layer as Record<string, unknown>;
-			const scopeOption = t("Scope: {scope} (select to switch)", { scope: scopeName(scope) });
-			const options: string[] = [
-				t("─── Editing: {scope} ({path}) ───", { scope: scopeName(scope), path: scopePath(scope) }),
-				scopeOption,
-				controls,
-			];
+			const scopeOption = scope === "project" ? t("Saving for: this project (select to switch)") : t("Saving for: all projects (select to switch)");
+			const options: string[] = [scopeOption];
 			const rowByOption = new Map<string, SettingRow>();
 			let lastSection: string | null = null;
 			for (const row of rows) {
+				if (row.advanced && !advanced) continue;
 				if (row.section !== lastSection) {
 					options.push(`─── ${row.section} ───`);
 					lastSection = row.section;
 				}
-				let line: string;
-				if (envOverrideFor(row.key as keyof GoalSettings)) {
-					line = `  ${row.label}: ${settingsValue(snapshot.value, row.key)} ${t("(environment; read-only)")}`;
-				} else {
-					// Nested rows render their leaf value directly.
-					const displayValue = row.kind === "modelSelector" && row.path?.[0] === "oracle"
-						? [snapshot.value.oracle?.provider, snapshot.value.oracle?.model].filter(Boolean).join("/") || "(default)"
-						: row.path
-							? String(valueAtPath(snapshot.value, row.path) ?? "(default)")
-							: settingsValue(snapshot.value, row.key);
-					line = `  ${row.label}: ${displayValue} ${sourceLabel(snapshot, localLayer, scope, rowPathOf(row))}`;
-				}
+				const source = envOverrideFor(row.key as keyof GoalSettings) ? t("(environment; read-only)") : sourceLabel(snapshot, scope, row);
+				const line = `  ${row.label}: ${settingsValue(snapshot.value, row)}${source ? ` ${source}` : ""}`;
 				rowByOption.set(line, row);
 				options.push(line);
 			}
-			options.push(done);
+			const changed = rows.filter(row => row.advanced && isChanged(snapshot, row)).length;
+			const toggle = advanced ? t("Hide advanced settings") : changed ? t("Show advanced settings ({n} changed)…", { n: changed }) : t("Show advanced settings…");
+			options.push("───", toggle, controls, done);
 			const selected = await ctx.ui.select(t("Goal settings"), options);
 			if (!selected || selected === done) break;
 			if (selected === controls) { if (await showGoalControls(core, ctx, scope)) return; continue; }
-			if (selected.startsWith("───")) continue; // headers are not rows
+			if (selected === toggle) { advanced = !advanced; continue; }
 			if (selected === scopeOption) {
 				scope = scope === "project" ? "global" : "project";
 				continue;
 			}
 			const row = rowByOption.get(selected);
-			if (!row) continue;
+			if (!row) continue; // headers are not rows
 			const envVar = envOverrideFor(row.key as keyof GoalSettings);
 			if (envVar) {
 				ctx.ui.notify(t("{label} is read-only: overridden by the {envVar} env var.", { label: row.label, envVar }), "warning");
 				continue;
 			}
-			// Per-row settings path (flat keys default to [key]; nested Blocker
-			// Oracle rows carry explicit paths).
-			const rowPath = rowPathOf(row);
+			const paths = rowPaths(row);
 			await ROW_EDITORS[row.kind]({
-				ctx, row, scope, snapshot, localLayer, rowPath,
-				hasLocalOverride: valueAtPath(localLayer, rowPath) !== undefined,
+				ctx, row, scope, snapshot, localLayer, rowPath: paths[0]!,
+				hasLocalOverride: paths.some(path => valueAtPath(localLayer, path) !== undefined),
 				apply: applyMutation,
 			});
 		}

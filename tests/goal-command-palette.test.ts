@@ -133,16 +133,20 @@ test("goal-settings renders sectioned rows with clearer auditor wording", async 
 
 		assert.ok(captured, "settings menu must call ui.select");
 		const opts: string[] = captured ?? [];
-		assert.ok(opts.some((l) => l.startsWith("─── Editing: project (")), "scope header names the edited layer");
-		assert.ok(opts.some((l) => l.startsWith("Scope: project")), "scope switch is selectable");
-		assert.ok(opts.includes("─── Advanced execution ───"));
-		assert.ok(opts.includes("─── Goal behavior ───"), "Goal behavior section header");
-		assert.ok(opts.includes("─── Task tracking ───"), "Task tracking section header");
-		assert.ok(opts.includes("─── Completion auditor ───"), "Completion auditor section header");
-		assert.ok(opts.some((l) => l.includes("auditor disabled:")), "clearer auditor wording row");
-		assert.ok(opts.some((l) => l.includes("provider:")) && opts.some((l) => l.includes("model:")), "provider/model rows");
-		assert.equal(opts.filter((l) => l.startsWith("───")).length, 6, "editing header + five settings sections");
-		assert.ok(opts.includes("─── Blocker Oracle ───"), "Blocker Oracle section header");
+		assert.ok(opts[0]!.startsWith("Saving for: this project"), "scope switch comes first");
+		assert.deepEqual(opts.filter((l) => l.startsWith("─── ")), ["─── Planning ───", "─── Completion check ───", "─── When to pause ───"]);
+		assert.deepEqual(opts.filter((l) => l.startsWith("  ")), [
+			"  draft style: ask",
+			"  task lists: on",
+			"  completion auditor: on",
+			"  auditor model: default",
+			"  auditor thinking level: default",
+			"  completion requirements: on",
+			"  pause after idle turns: 4",
+			"  automatic run limit: no limit",
+			"  goal time limit (minutes): no limit",
+		]);
+		assert.ok(opts.includes("Show advanced settings…"));
 		assert.ok(opts.includes("Done"));
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
@@ -150,10 +154,10 @@ test("goal-settings renders sectioned rows with clearer auditor wording", async 
 });
 
 // ── #19: positive-integer rows use a row-driven lower bound ──────────────────
-// The stall timeout row defaults to 0 ("no stall timeout") and must accept 0;
+// The goal time limit defaults to 0 ("no limit") and must accept 0;
 // subtaskDepth is a nesting depth and must keep rejecting 0 and non-integers.
 
-test("goal-settings: stall timeout row accepts 0 (row-driven lower bound)", async () => {
+test("goal-settings: goal time limit accepts 0 (row-driven lower bound)", async () => {
 	const cwd = tempDir("goal-settings-bound-");
 	mkdirSync(path.join(cwd, ".pi"), { recursive: true });
 	const h = createHarness(cwd);
@@ -167,8 +171,8 @@ test("goal-settings: stall timeout row accepts 0 (row-driven lower bound)", asyn
 		ui.select = async (_title: string, options: string[]) => {
 			selectCalls++;
 			if (selectCalls === 1) {
-				const stallRow = options.find((o) => o.includes("stall timeout (minutes)"));
-				assert.ok(stallRow, "stall timeout row must be listed");
+				const stallRow = options.find((o) => o.includes("goal time limit (minutes)"));
+				assert.ok(stallRow, "goal time limit row must be listed");
 				return stallRow;
 			}
 			return "Done";
@@ -178,7 +182,7 @@ test("goal-settings: stall timeout row accepts 0 (row-driven lower bound)", asyn
 		await h.commands.get("goal-settings")!.handler("", h.ctx);
 
 		const saved = JSON.parse(readFileSync(path.join(cwd, ".pi", "pi-goal-x-settings.json"), "utf8"));
-		assert.equal(saved.stallTimeoutMinutes, 0, "stallTimeoutMinutes must accept 0");
+		assert.equal(saved.maxGoalMinutes, 0, "maxGoalMinutes must accept 0");
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
@@ -193,12 +197,12 @@ test("goal-settings: autonomous allowance accepts an explicit zero override", as
 		h.ctx.ui.select = async (_title, options) => {
 			selectCalls++;
 			if (selectCalls === 1) {
-				const row = options.find(o => o.includes("autonomous run allowance"));
+				const row = options.find(o => o.includes("automatic run limit"));
 				assert.ok(row);
 				return row;
 			}
-			if (selectCalls === 2) return options.find(o => o === "Set project override...");
-			assert.ok(options.some(o => o.includes("autonomous run allowance: 0 (disabled) (project override)")));
+			if (selectCalls === 2) return options.find(o => o === "Change (project)…");
+			assert.ok(options.some(o => o.includes("automatic run limit: no automatic runs (set for this project)")));
 			return "Done";
 		};
 		h.ctx.ui.input = async () => "0";
@@ -222,10 +226,12 @@ test("goal-settings: subtaskDepth rejects 0 (min 1) and never saves it", async (
 		};
 		let selectCalls = 0;
 		ui.select = async (_title: string, options: string[]) => {
+			const show = options.find((o) => o.startsWith("Show advanced settings"));
+			if (show) return show;
 			selectCalls++;
 			if (selectCalls === 1) {
-				const depthRow = options.find((o) => o.includes("subtaskDepth"));
-				assert.ok(depthRow, "subtaskDepth row must be listed");
+				const depthRow = options.find((o) => o.includes("subtask levels"));
+				assert.ok(depthRow, "subtask levels row must be listed");
 				return depthRow;
 			}
 			return "Done";
@@ -234,8 +240,8 @@ test("goal-settings: subtaskDepth rejects 0 (min 1) and never saves it", async (
 
 		await h.commands.get("goal-settings")!.handler("", h.ctx);
 
-		assert.ok(h.notifications.some((n) => n.includes("subtaskDepth must be an integer >= 1")),
-			`expected subtaskDepth bound warning, got notifications: ${h.notifications.join(" | ")}`);
+		assert.ok(h.notifications.some((n) => n.includes("subtask levels must be an integer >= 1")),
+			`expected subtask bound warning, got notifications: ${h.notifications.join(" | ")}`);
 		const settingsPath = path.join(cwd, ".pi", "pi-goal-x-settings.json");
 		// A rejected input never persists: the file is either absent or lacks the key.
 		if (readFileSyncSafe(settingsPath)) {
@@ -246,7 +252,7 @@ test("goal-settings: subtaskDepth rejects 0 (min 1) and never saves it", async (
 	}
 });
 
-test("goal-settings: max objective length row defaults to 0 and accepts a configured limit", async () => {
+test("goal-settings: longest objective row defaults to no limit and accepts a configured limit", async () => {
 	const cwd = tempDir("goal-settings-objective-max-");
 	mkdirSync(path.join(cwd, ".pi"), { recursive: true });
 	const h = createHarness(cwd);
@@ -259,11 +265,13 @@ test("goal-settings: max objective length row defaults to 0 and accepts a config
 		let selectCalls = 0;
 		let inputValue = "0";
 		ui.select = async (_title: string, options: string[]) => {
+			const show = options.find((o) => o.startsWith("Show advanced settings"));
+			if (show) return show;
 			selectCalls++;
 			if (selectCalls === 1) {
-				const row = options.find((o) => o.includes("max objective length"));
-				assert.ok(row, "max objective length row must be listed");
-				assert.ok(row!.includes(": 0"), "row defaults to 0 = no limit");
+				const row = options.find((o) => o.includes("longest objective"));
+				assert.ok(row, "longest objective row must be listed");
+				assert.ok(row!.includes(": no limit"), "row defaults to no limit");
 				return row;
 			}
 			return "Done";
@@ -297,24 +305,25 @@ function readFileSyncSafe(p: string): string | null {
 	}
 }
 
-for (const [key, label] of [["strictExecutionContract", "explicit execution contracts (opt-in)"], ["idleContinuationBackoff", "slow repeated idle replies (opt-in)"]] as const) test(`goal-settings: ${key} can be set and removed through the menu`, async () => {
+for (const [key, label] of [["strictExecutionContract", "agent must say ready or waiting"], ["idleContinuationBackoff", "slow repeated idle replies"]] as const) test(`goal-settings: ${key} can be set and removed through the menu`, async () => {
 	const cwd = tempDir("goal-settings-contract-");
 	mkdirSync(path.join(cwd, ".pi"), {recursive: true});
 	const h = createHarness(cwd);
 	try {
 		(h.ctx as {hasUI: boolean}).hasUI = true;
 		const ui = h.ctx.ui as unknown as {select: (title: string, options: string[]) => Promise<string | undefined>};
-		for (const action of ["Set project override to true", "Set project override to false", "Use inherited value"]) {
+		for (const action of ["Turn on (project)", "Turn off (project)", "Use inherited value"]) {
 			let step = 0;
 			ui.select = async (_title, options) => {
 				step++;
-				if (step === 1) return options.find(option => option.includes(`${label}:`));
-				if (step === 2) { assert.ok(options.includes(action)); return action; }
+				if (step === 1) return options.find(option => option.startsWith("Show advanced settings"));
+				if (step === 2) return options.find(option => option.includes(`${label}:`));
+				if (step === 3) { assert.ok(options.includes(action)); return action; }
 				return "Done";
 			};
 			await h.commands.get("goal-settings")!.handler("", h.ctx);
 			const saved = JSON.parse(readFileSync(path.join(cwd, ".pi", "pi-goal-x-settings.json"), "utf8"));
-			assert.equal(saved[key], action === "Use inherited value" ? undefined : action.endsWith("true"));
+			assert.equal(saved[key], action === "Use inherited value" ? undefined : action === "Turn on (project)");
 		}
 	} finally { rmSync(cwd, {recursive: true, force: true}); }
 });
