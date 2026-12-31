@@ -316,7 +316,7 @@ describe("five-tool handler integration", () => {
 	it("goal-settings menu toggles the disabled switch through the registered handler", async () => {
 		const f = fixture();
 		try {
-			const selects: string[] = ["  auditor disabled: false (default)", "Set project override to true", "Done"];
+			const selects: string[] = ["  completion auditor: on", "Turn off (project)", "Done"];
 			const h = createHarness({
 				cwd: f.cwd,
 				sessionEntries: f.sessionEntries,
@@ -339,7 +339,7 @@ describe("five-tool handler integration", () => {
 		const f = fixture();
 		try {
 			writeFileSync(path.join(f.cwd, ".pi", "pi-goal-x-settings.json"), JSON.stringify({ disabled: true }));
-			const selects: string[] = ["  thinking_level: (default) (default)", "off", "Done"];
+			const selects: string[] = ["  auditor thinking level: default", "off", "Done"];
 			const inputs: string[] = ["off"];
 			const h = createHarness({
 				cwd: f.cwd,
@@ -366,7 +366,7 @@ describe("five-tool handler integration", () => {
 			return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
 		};
 
-		it("displays every persisted settings row and reflects file values", async () => {
+		it("shows the everyday rows with file values and counts changed advanced ones", async () => {
 			const f = fixture();
 			try {
 				writeFileSync(settingsPath(f.cwd), JSON.stringify({
@@ -382,24 +382,19 @@ describe("five-tool handler integration", () => {
 				});
 				await start(h);
 				await h.commands.get("goal-settings").handler("", h.ctx);
-				const lines = firstOptions.filter((o) => o.startsWith("  ") && !o.startsWith("  ───"));
-				assert.equal(lines.length, 27, `all settings rows rendered, got: ${lines.join(" | ")}`);
-				assert.ok(lines.includes("  slow repeated idle replies (opt-in): false (default)"));
-				assert.ok(lines.includes("  show context usage line: false (default)"));
-				assert.ok(lines.some((l) => l === "  show autonomous runs line: true (default)"), "the runs-line setting is listed and defaults to on");
-				assert.ok(lines.some((l) => l === "  auditor disabled: true (project override)"));
-				assert.ok(lines.some((l) => l === "  provider: anthropic (project override)"));
-				assert.ok(lines.some((l) => l === "  model: (default) (default)"));
-				assert.ok(lines.some((l) => l === "  thinking_level: high (project override)"));
-				assert.ok(lines.some((l) => l === "  disableTasks: true (project override)"));
-				assert.ok(lines.some((l) => l === "  disableContracts: false (default)"));
-				assert.ok(lines.includes("  explicit execution contracts (opt-in): false (default)"));
-				assert.ok(lines.some((l) => l === "  subtaskDepth: 3 (project override)"));
-				assert.ok(lines.some((l) => l === "  autoSelectSingleGoal: false (default)"));
-				assert.ok(lines.some((l) => l === "  hideUnfocusedBanner: false (default)"));
-				assert.ok(lines.some((l) => l === "  hideUnfocusedPrompt: false (default)"));
-				assert.ok(lines.some((l) => l === "  stall timeout (minutes): 0 (default)"));
-				assert.ok(lines.some((l) => l === "  max objective length (0 = none): 0 (default)"), "objective length row defaults to 0");
+				const lines = firstOptions.filter((o) => o.startsWith("  "));
+				assert.deepEqual(lines, [
+					"  draft style: ask",
+					"  task lists: off (set for this project)",
+					"  completion auditor: off (set for this project)",
+					"  auditor model: anthropic (set for this project)",
+					"  auditor thinking level: high (set for this project)",
+					"  completion requirements: on",
+					"  pause after idle turns: 4",
+					"  automatic run limit: no limit",
+					"  goal time limit (minutes): no limit",
+				]);
+				assert.ok(firstOptions.includes("Show advanced settings (1 changed)…"), "a changed advanced setting is counted");
 			} finally {
 				f.cleanup();
 			}
@@ -409,10 +404,11 @@ describe("five-tool handler integration", () => {
 			const f = fixture();
 			try {
 				const selects = [
-					"  disableTasks: false (default)", "Set project override to true",
-					"  disableContracts: false (default)", "Set project override to true",
-					"  auditor disabled: false (default)", "Set project override to true",
-					"  autoSelectSingleGoal: false (default)", "Set project override to true",
+					"  task lists: on", "Turn off (project)",
+					"  completion requirements: on", "Turn off (project)",
+					"  completion auditor: on", "Turn off (project)",
+					"Show advanced settings…",
+					"  focus the only open goal: off", "Turn on (project)",
 					"Done",
 				];
 				const h = createHarness({
@@ -428,7 +424,7 @@ describe("five-tool handler integration", () => {
 				assert.equal(saved.autoSelectSingleGoal, true);
 				// Second pass removes the local overrides via the action menu's
 				// inherit choice; the file then omits both keys.
-				const selects2 = ["  disableTasks: true (project override)", "Use inherited value", "  autoSelectSingleGoal: true (project override)", "Use inherited value", "Done"];
+				const selects2 = ["  task lists: off (set for this project)", "Use inherited value", "Show advanced settings (1 changed)…", "  focus the only open goal: on (set for this project)", "Use inherited value", "Done"];
 				const h2 = createHarness({
 					cwd: f.cwd, sessionEntries: f.sessionEntries, hasUI: true,
 					select: async () => selects2.shift(),
@@ -451,8 +447,8 @@ describe("five-tool handler integration", () => {
 				// Set both via the manual provider/model entry: filter first, then
 				// pick "✎ Enter provider/model manually (advanced)", then type the pair.
 				const selects = [
-					"  provider: (default) (default)", "✎ Enter provider/model manually (advanced)",
-					"  model: claude-sonnet-4 (project override)", "✎ Enter provider/model manually (advanced)",
+					"  auditor model: default", "✎ Enter provider/model manually (advanced)",
+					"  auditor model: anthropic/claude-sonnet-4 (set for this project)", "✎ Enter provider/model manually (advanced)",
 					"Done",
 				];
 				const inputs = ["", "anthropic/claude-sonnet-4", "", "anthropic/claude-sonnet-4"];
@@ -468,7 +464,7 @@ describe("five-tool handler integration", () => {
 				assert.equal(saved.model, "claude-sonnet-4");
 				// Clear both by returning to the current-session/default choice from
 				// either row: the default choice deletes provider and model together.
-				const selects2 = ["  provider: anthropic (project override)", "  Current session / default (system default)", "Done"];
+				const selects2 = ["  auditor model: anthropic/claude-sonnet-4 (set for this project)", "  Current session / default (system default)", "Done"];
 				const inputs2 = [""];
 				const h2 = createHarness({
 					cwd: f.cwd, sessionEntries: f.sessionEntries, hasUI: true,
@@ -489,13 +485,13 @@ describe("five-tool handler integration", () => {
 			const f = fixture();
 			try {
 				const selects = [
-					"  thinking_level: (default) (default)", "off",
-					"  thinking_level: off (project override)", "minimal",
-					"  thinking_level: minimal (project override)", "low",
-					"  thinking_level: low (project override)", "medium",
-					"  thinking_level: medium (project override)", "high",
-					"  thinking_level: high (project override)", "xhigh",
-					"  thinking_level: xhigh (project override)", "max",
+					"  auditor thinking level: default", "off",
+					"  auditor thinking level: off (set for this project)", "minimal",
+					"  auditor thinking level: minimal (set for this project)", "low",
+					"  auditor thinking level: low (set for this project)", "medium",
+					"  auditor thinking level: medium (set for this project)", "high",
+					"  auditor thinking level: high (set for this project)", "xhigh",
+					"  auditor thinking level: xhigh (set for this project)", "max",
 					"Done",
 				];
 				const inputs = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -509,7 +505,7 @@ describe("five-tool handler integration", () => {
 				const saved = readSettings(f.cwd);
 				assert.equal(saved.thinking_level, "max", "all seven levels accepted in sequence");
 				// Unknown value is rejected with a warning and nothing is persisted.
-				const selects2 = ["  thinking_level: max (project override)", "bogus", "Done"];
+				const selects2 = ["  auditor thinking level: max (set for this project)", "bogus", "Done"];
 				const inputs2 = ["bogus"];
 				const h2 = createHarness({
 					cwd: f.cwd, sessionEntries: f.sessionEntries, hasUI: true,
@@ -531,9 +527,9 @@ describe("five-tool handler integration", () => {
 			try {
 				const rejects = ["1.5", "1x", "0", "-3", "Infinity", "9007199254740992", "", "1"];
 				const inputs = [...rejects];
-				const selects: string[] = [];
+				const selects: string[] = ["Show advanced settings…"];
 				for (let i = 0; i < rejects.length; i++) {
-					selects.push("  subtaskDepth: 1 (default)", "Set project override...");
+					selects.push("  subtask levels: 1", "Change (project)…");
 				}
 				selects.push("Done");
 				const h = createHarness({
@@ -543,7 +539,7 @@ describe("five-tool handler integration", () => {
 				});
 				await start(h);
 				await h.commands.get("goal-settings").handler("", h.ctx);
-				const warnings = h.notices.filter((n) => n.level === "warning" && n.message.includes("subtaskDepth"));
+				const warnings = h.notices.filter((n) => n.level === "warning" && n.message.includes("subtask levels"));
 				assert.equal(warnings.length, rejects.length - 1, `every invalid input warns: ${warnings.length}`);
 				assert.equal(readSettings(f.cwd).subtaskDepth, 1, "only the valid input is persisted");
 			} finally {
@@ -555,9 +551,9 @@ describe("five-tool handler integration", () => {
 			const f = fixture();
 			try {
 				const selects = [
-					"  disableTasks: false (default)", "Set project override to true",
-					"  disableTasks: true (project override)", "Use inherited value",
-					"  disableTasks: false (default)", "Set project override to true",
+					"  task lists: on", "Turn off (project)",
+					"  task lists: off (set for this project)", "Use inherited value",
+					"  task lists: on", "Turn off (project)",
 					"Done",
 				];
 				const h = createHarness({
@@ -600,7 +596,7 @@ describe("five-tool handler integration", () => {
 
 				// Turn the setting on through the menu; the hide must be visible in
 				// captured UI state before the handler resolves.
-				let queue = ["  hideUnfocusedBanner: false (default)", "Set project override to true", "Done"];
+				let queue = ["Show advanced settings…", "  show a notice when no goal is focused: on", "Turn off (project)", "Done"];
 				const h2 = createHarness({
 					cwd: f.cwd, sessionEntries: entries, hasUI: true,
 					select: async (_prompt: string, options: string[]) => {
@@ -620,7 +616,7 @@ describe("five-tool handler integration", () => {
 				assert.equal(saved.hideUnfocusedBanner, true);
 
 				// Restore via the action menu's inherit choice.
-				queue = ["  hideUnfocusedBanner: true (project override)", "Use inherited value", "Done"];
+				queue = ["Show advanced settings (1 changed)…", "  show a notice when no goal is focused: off (set for this project)", "Use inherited value", "Done"];
 				const h3 = createHarness({
 					cwd: f.cwd, sessionEntries: entries, hasUI: true,
 					select: async (_prompt: string, options: string[]) => {

@@ -73,6 +73,6 @@ set -s extended-keys on
 set -s extended-keys-format csi-u
 ```
 
-Or use commands, or set other keys under `/goal-settings` → **Controls**.
+Or use commands, or set other keys under `/goal-settings` → **Commands, keys and pause order**.
 `Escape` pauses the goal (in the expanded panel the first press only collapses it). Don't send it to close things.
 Read the screen before sending text: while a dialog is open, `Enter` answers it.

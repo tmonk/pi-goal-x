@@ -8,7 +8,10 @@ type Press = (name: string, ...params: Record<string, unknown>[]) => void;
 
 export function SettingsForm({ fields, press }: { fields: SettingField[]; press: Press }) {
 	const [scope, setScope] = useState<Scope>("project");
-	const sections = [...new Set(fields.map((field) => field.section))];
+	const [advanced, setAdvanced] = useState(false);
+	const shown = fields.filter((field) => advanced || !field.advanced);
+	const changed = fields.filter((field) => field.advanced && (field.set.project || field.set.global || field.env)).length;
+	const sections = [...new Set(shown.map((field) => field.section))];
 	return (
 		<Stack align="stretch" gap="large">
 			<SegmentedControl.Root<Scope> style={{ alignSelf: "start" }} aria-label="Where changes are saved" value={[scope]} onValueChange={([next]) => next && setScope(next)}>
@@ -18,9 +21,12 @@ export function SettingsForm({ fields, press }: { fields: SettingField[]; press:
 			{sections.map((section) => (
 				<Stack align="stretch" gap="medium" key={section}>
 					<Heading level={3} size={6}>{section}</Heading>
-					{fields.filter((field) => field.section === section).map((field) => <Row field={field} key={`${scope}.${field.key}`} press={press} scope={scope} />)}
+					{shown.filter((field) => field.section === section).map((field) => <Row field={field} key={`${scope}.${field.key}`} press={press} scope={scope} />)}
 				</Stack>
 			))}
+			<Button density="compact" hierarchy="tertiary" style={{ alignSelf: "start" }} onClick={() => setAdvanced(!advanced)}>
+				{advanced ? "Hide advanced settings" : changed ? `Show advanced settings (${changed} changed)` : "Show advanced settings"}
+			</Button>
 		</Stack>
 	);
 }
@@ -54,7 +60,7 @@ function Row({ field, scope, press }: { field: SettingField; scope: Scope; press
 function Control({ field, off, write }: { field: SettingField; off: boolean; write: (...values: unknown[]) => void }) {
 	const [wrong, setWrong] = useState(false);
 	if (field.kind === "verify") return null;
-	if (field.kind === "boolean") return <Switch.Root aria-label={field.label} checked={field.value === "true"} disabled={off} onCheckedChange={(on) => write(on)}><Switch.Thumb /></Switch.Root>;
+	if (field.kind === "boolean") return <Switch.Root aria-label={field.label} checked={field.value === "true"} disabled={off} onCheckedChange={(on) => write(on !== !!field.inverted)}><Switch.Thumb /></Switch.Root>;
 	if (field.kind === "choice") {
 		const items = (field.choices ?? []).map((value) => ({ value, label: value }));
 		return (

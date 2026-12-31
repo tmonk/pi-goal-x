@@ -75,7 +75,7 @@ test("the settings menu has a profile row with the names and (none), and saving 
 	const f = await startFixture({ global: { profiles: PROFILES, profile: "quick" } });
 	try {
 		const seen = script(f, [
-			(_t, items) => items.find(item => item.startsWith("Scope:")), // project -> global
+			(_t, items) => items.find(item => item.startsWith("Saving for:")), // project -> global
 			(_t, items) => items.find(item => item.includes("profile:")),
 			(_t, items) => items.find(item => item.includes("strict")),
 		]);
@@ -93,7 +93,7 @@ test("the settings menu shows no profile row when there are no profiles", async 
 		const seen = script(f, []);
 		await f.h.runCommand("goal-settings", "");
 		assert.ok(seen[0]!.items.length > 5);
-		assert.ok(!seen[0]!.items.some(item => /profile:|verify:/.test(item)));
+		assert.ok(!seen[0]!.items.some(item => /profile:|verify commands:/.test(item)));
 	} finally { f.cleanup(); }
 });
 
@@ -102,7 +102,7 @@ test("the verify row trusts a project list on request", async () => {
 	try {
 		assert.equal(settingsVerify(f.cwd)!.trusted, false);
 		const seen = script(f, [
-			(_t, items) => items.find(item => item.includes("verify:")),
+			(_t, items) => items.find(item => item.includes("verify commands:")),
 			(_t, items) => items.find(item => /Trust these commands/.test(item)),
 		]);
 		await f.h.runCommand("goal-settings", "");

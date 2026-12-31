@@ -105,15 +105,16 @@ test("the registered settings menu edits and resets context display in both scop
 	const reports: string[] = [], saved: any[] = [];
 	try {
 		h.ctx.hasUI = true;
-		const choices = ["row", "Set project override to true", "scope", "row", "Set global override to true", "scope", "row", "Set project override to false", "row", "Use inherited value", "scope", "row", "Use default (delete global override)", "Done"];
+		const choices = ["advanced", "row", "Turn on (project)", "scope", "row", "Turn on (global)", "scope", "row", "Turn off (project)", "row", "Use inherited value", "scope", "row", "Use default (delete global override)", "Done"];
 		h.ctx.ui.select = async (title: string, options: string[]) => {
 			if (title === "Goal settings") {
 				reports.push(effectiveSettingsReport(h.cwd).join("\n"));
 				saved.push(JSON.parse(readFileSync(path.join(h.cwd, ".pi/pi-goal-x-settings.json"), "utf8")));
 			}
 			const next = choices.shift();
-			if (next === "row") return options.find(option => option.startsWith("  show context usage line:"));
-			if (next === "scope") return options.find(option => option.startsWith("Scope:"));
+			if (next === "advanced") return options.find(option => option.startsWith("Show advanced settings"));
+			if (next === "row") return options.find(option => option.startsWith("  tell the agent how full its context is:"));
+			if (next === "scope") return options.find(option => option.startsWith("Saving for:"));
 			assert.ok(next && options.includes(next));
 			return next;
 		};
@@ -143,7 +144,7 @@ test("the settings menu has a draft style row and shows the oracle model as text
 	const menus: string[][] = [];
 	try {
 		h.ctx.hasUI = true;
-		const choices = ["row", "Set project override to propose", "Done"];
+		const choices = ["row", "Use propose (project)", "Done"];
 		h.ctx.ui.select = async (title: string, options: string[]) => {
 			if (title === "Goal settings") menus.push(options);
 			const next = choices.shift();
@@ -154,8 +155,8 @@ test("the settings menu has a draft style row and shows the oracle model as text
 		await h.start();
 		await h.commands.get("goal-settings").handler("", h.ctx);
 		assert.equal(choices.length, 0);
-		assert.ok(menus[0]!.some(option => option.startsWith("  draft style: ask (default)")));
-		assert.ok(menus[1]!.some(option => option.startsWith("  draft style: propose (project override)")));
+		assert.ok(menus[0]!.some(option => option.startsWith("  draft style: ask")));
+		assert.ok(menus[1]!.some(option => option.startsWith("  draft style: propose (set for this project)")));
 		assert.equal(loadGoalSettings(h.cwd).draftStyle, "propose");
 		assert.ok(!menus[0]!.some(option => option.includes("[object Object]")));
 	} finally {

@@ -10,9 +10,8 @@ import type { GoalSettings, SettingsScope } from "./schema.ts";
 type ChangeCore = GoalToolProfile & StateSlice<"tasksEnabled"> & SchedulerSlice<"refreshSettings"> & Pick<GoalControlsCore, "updateUI">;
 
 /**
- * One declarative row table for the settings menu. Rendering and dispatch
- * both derive from SETTING_ROWS so the displayed fields and the selectable
- * fields can never drift apart. Rows are grouped into sections.
+ * One declarative row table for the settings screens (pi's menu and Pi Roam's form). Rows are grouped into sections.
+ * A row's `key` and `path` are what a settings file holds; its label is what people read.
  */
 export type SettingRow = {
 	key: keyof GoalSettings | string;
@@ -21,57 +20,92 @@ export type SettingRow = {
 	kind: "boolean" | "modelSelector" | "thinking" | "positiveInteger" | "choice" | "verify";
 	/** The allowed values of a "choice" row. */
 	choices?: string[];
-	/** Settings path for the mutation (defaults to [key]). */
+	/** Settings path for the mutation (defaults to [key]). A model row's path holds `provider` and `model`. */
 	path?: string[];
 	help?: string;
+	/** Hidden until "advanced settings" is opened. */
+	advanced?: boolean;
+	/** The file stores the opposite (`disableTasks`), so the screens can say "task lists: on". */
+	inverted?: boolean;
+	/** What 0 means for a number. A number row without it starts at 1. */
+	zero?: string;
+	/** Changes nothing outside the terminal, so Pi Roam leaves it out. */
+	terminalOnly?: boolean;
 };
 
-/** Built when the menu opens, so labels follow the chosen language. */
-export const settingRows = (config: GoalSettings): SettingRow[] => [
-	{ key: "autoSelectSingleGoal", label: "autoSelectSingleGoal", section: t("Goal behavior"), kind: "boolean" },
-	{ key: "hideUnfocusedBanner", label: "hideUnfocusedBanner", section: t("Goal behavior"), kind: "boolean" },
-	{ key: "hideUnfocusedPrompt", label: "hideUnfocusedPrompt", section: t("Goal behavior"), kind: "boolean" },
-	{ key: "disableContracts", label: "disableContracts", section: t("Goal behavior"), kind: "boolean" },
-	{ key: "strictExecutionContract", label: t("explicit execution contracts (opt-in)"), section: t("Goal behavior"), kind: "boolean" },
-	{ key: "maxAutonomousRuns", label: t("autonomous run allowance"), section: t("Goal behavior"), kind: "positiveInteger" },
-	{ key: "showAutonomousRuns", label: t("show autonomous runs line"), section: t("Goal behavior"), kind: "boolean" },
-	{ key: "showContextUsage", label: t("show context usage line"), section: t("Goal behavior"), kind: "boolean" },
-	{ key: "stallTimeoutMinutes", label: t("stall timeout (minutes)"), section: t("Goal behavior"), kind: "positiveInteger" },
-	{ key: "maxIdleTurns", label: t("pause after idle turns (0 = never)"), section: t("Goal behavior"), kind: "positiveInteger" },
-	{ key: "maxGoalMinutes", label: t("goal time limit (minutes, 0 = none)"), section: t("Goal behavior"), kind: "positiveInteger" },
-	{ key: "draftStyle", label: t("draft style"), section: t("Goal behavior"), kind: "choice", choices: ["ask", "propose"],
-		help: t("ask: the drafter asks questions first. propose: it drafts straight away and you tweak it.") },
-	{ key: "objectiveMaxChars", label: t("max objective length (0 = none)"), section: t("Goal behavior"), kind: "positiveInteger" },
-	{ key: "idleContinuationBackoff", label: t("slow repeated idle replies (opt-in)"), section: t("Advanced execution"), kind: "boolean",
-		help: t("Slows repeated replies without recognized work. May delay reasoning or custom tools. For a hard stop, set an autonomous run allowance.") },
-	{ key: "disableTasks", label: "disableTasks", section: t("Task tracking"), kind: "boolean" },
-	{ key: "subtaskDepth", label: "subtaskDepth", section: t("Task tracking"), kind: "positiveInteger" },
-	{ key: "disabled", label: t("auditor disabled"), section: t("Completion auditor"), kind: "boolean" },
-	{ key: "provider", label: "provider", section: t("Completion auditor"), kind: "modelSelector" },
-	{ key: "model", label: "model", section: t("Completion auditor"), kind: "modelSelector" },
-	{ key: "thinkingLevel", label: "thinking_level", section: t("Completion auditor"), kind: "thinking" },
-	{ key: "auditorTimeoutMinutes", label: t("audit time limit (minutes, 0 = none)"), section: t("Completion auditor"), kind: "positiveInteger" },
-	{ key: "auditorMaxToolCalls", label: t("audit tool call limit (0 = none)"), section: t("Completion auditor"), kind: "positiveInteger" },
-	// Issue #26: opt-in blocker Oracle. Disabled by default; provider/model
-	// must BOTH be set explicitly — the executor model is never used silently.
-	{ key: "oracleEnabled", label: t("oracle enabled"), section: t("Blocker Oracle"), kind: "boolean", path: ["oracle", "enabled"] },
-	{ key: "oracleProviderModel", label: t("oracle provider/model"), section: t("Blocker Oracle"), kind: "modelSelector", path: ["oracle"] },
-	{ key: "oracleThinkingLevel", label: t("oracle thinking_level"), section: t("Blocker Oracle"), kind: "thinking", path: ["oracle", "thinkingLevel"] },
-	{ key: "oracleProjectResources", label: t("oracle project resources"), section: t("Blocker Oracle"), kind: "boolean", path: ["oracle", "projectResources"] },
-	{ key: "oracleMaxFailedAttemptsPerBlocker", label: t("max failed attempts per blocker"), section: t("Blocker Oracle"), kind: "positiveInteger", path: ["oracle", "maxFailedAttemptsPerBlocker"] },
-	// Profiles and verify commands are written by hand in the settings file; the menu switches the profile and trusts verify commands.
-	...(Object.keys(config.profiles ?? {}).length ? [{ key: "profile", label: t("profile"), section: t("Profiles"), kind: "choice" as const, choices: [NO_PROFILE, ...Object.keys(config.profiles ?? {})] }] : []),
-	...(config.verify ? [{ key: "verify", label: "verify", section: t("Profiles"), kind: "verify" as const }] : []),
-];
+/** The settings paths a row reads and writes. A model is a provider and a model. */
+export const rowPaths = (row: SettingRow): string[][] => row.kind === "modelSelector"
+	? [[...(row.path ?? []), "provider"], [...(row.path ?? []), "model"]]
+	: [row.path ?? [String(row.key)]];
+
+export function valueAtPath(obj: unknown, path: string[]): unknown {
+	let cursor: unknown = obj;
+	for (const segment of path) {
+		if (!cursor || typeof cursor !== "object") return undefined;
+		cursor = (cursor as Record<string, unknown>)[segment];
+	}
+	return cursor;
+}
+
+/** Whether a switch shows as on. */
+export const isOn = (config: GoalSettings, row: SettingRow): boolean => (valueAtPath(config, rowPaths(row)[0]!) === true) !== !!row.inverted;
+
+/** Built when the screen opens, so labels follow the chosen language. */
+export const settingRows = (config: GoalSettings): SettingRow[] => {
+	const planning = t("Planning");
+	const checking = t("Completion check");
+	const pausing = t("When to pause");
+	const oracle = t("Help when blocked");
+	const focus = t("Focus and reminders");
+	const noLimit = t("no limit");
+	return [
+		{ key: "draftStyle", label: t("draft style"), section: planning, kind: "choice", choices: ["ask", "propose"],
+			help: t("ask: the drafter asks questions first. propose: it drafts straight away and you tweak it.") },
+		{ key: "disableTasks", label: t("task lists"), section: planning, kind: "boolean", inverted: true,
+			help: t("Plan a goal as a list of tasks and tick them off.") },
+		{ key: "subtaskDepth", label: t("subtask levels"), section: planning, kind: "positiveInteger", advanced: true,
+			help: t("How many levels of subtasks the agent can create.") },
+		{ key: "objectiveMaxChars", label: t("longest objective (characters)"), section: planning, kind: "positiveInteger", advanced: true, zero: noLimit },
+
+		{ key: "disabled", label: t("completion auditor"), section: checking, kind: "boolean", inverted: true,
+			help: t("A second agent checks the work before a goal is marked complete.") },
+		{ key: "provider", label: t("auditor model"), section: checking, kind: "modelSelector" },
+		{ key: "thinkingLevel", label: t("auditor thinking level"), section: checking, kind: "thinking" },
+		{ key: "disableContracts", label: t("completion requirements"), section: checking, kind: "boolean", inverted: true,
+			help: t("Goals and tasks can say what must be true, with evidence, before they count as done.") },
+		{ key: "auditorTimeoutMinutes", label: t("audit time limit (minutes)"), section: checking, kind: "positiveInteger", advanced: true, zero: noLimit },
+		{ key: "auditorMaxToolCalls", label: t("audit tool call limit"), section: checking, kind: "positiveInteger", advanced: true, zero: noLimit },
+
+		{ key: "maxIdleTurns", label: t("pause after idle turns"), section: pausing, kind: "positiveInteger", zero: t("off"),
+			help: t("Automatic turns in a row with no tool call.") },
+		{ key: "maxAutonomousRuns", label: t("automatic run limit"), section: pausing, kind: "positiveInteger", zero: t("no automatic runs"),
+			help: t("Runs the goal may start by itself before it waits for /goal-resume.") },
+		{ key: "maxGoalMinutes", label: t("goal time limit (minutes)"), section: pausing, kind: "positiveInteger", zero: noLimit },
+		{ key: "idleContinuationBackoff", label: t("slow repeated idle replies"), section: pausing, kind: "boolean", advanced: true,
+			help: t("Waits longer between idle replies instead of pausing. For a hard stop, set an automatic run limit.") },
+		{ key: "strictExecutionContract", label: t("agent must say ready or waiting"), section: pausing, kind: "boolean", advanced: true,
+			help: t("Lets the agent wait for something. After each run it has to say whether to carry on or wait.") },
+
+		// Off by default: provider and model must both be set, so the agent's own model is never used silently.
+		{ key: "oracleEnabled", label: t("blocker oracle"), section: oracle, kind: "boolean", path: ["oracle", "enabled"], advanced: true,
+			help: t("A second model advises before a goal is marked blocked. It needs a model below.") },
+		{ key: "oracleProviderModel", label: t("oracle model"), section: oracle, kind: "modelSelector", path: ["oracle"], advanced: true },
+		{ key: "oracleThinkingLevel", label: t("oracle thinking level"), section: oracle, kind: "thinking", path: ["oracle", "thinkingLevel"], advanced: true },
+		{ key: "oracleProjectResources", label: t("oracle uses project skills and extensions"), section: oracle, kind: "boolean", path: ["oracle", "projectResources"], advanced: true },
+		{ key: "oracleMaxFailedAttemptsPerBlocker", label: t("oracle tries per blocker (1-3)"), section: oracle, kind: "positiveInteger", path: ["oracle", "maxFailedAttemptsPerBlocker"], advanced: true },
+
+		{ key: "autoSelectSingleGoal", label: t("focus the only open goal"), section: focus, kind: "boolean", advanced: true },
+		{ key: "hideUnfocusedBanner", label: t("show a notice when no goal is focused"), section: focus, kind: "boolean", inverted: true, advanced: true, terminalOnly: true },
+		{ key: "hideUnfocusedPrompt", label: t("remind the agent of open goals"), section: focus, kind: "boolean", inverted: true, advanced: true },
+		{ key: "showContextUsage", label: t("tell the agent how full its context is"), section: focus, kind: "boolean", advanced: true },
+
+		// Profiles and verify commands are written by hand in the settings file; the screens switch the profile and trust verify commands.
+		...(Object.keys(config.profiles ?? {}).length ? [{ key: "profile", label: t("profile"), section: t("Profiles"), kind: "choice" as const, choices: [NO_PROFILE, ...Object.keys(config.profiles ?? {})] }] : []),
+		...(config.verify ? [{ key: "verify", label: t("verify commands"), section: t("Profiles"), kind: "verify" as const }] : []),
+	];
+};
 
 export const NO_PROFILE = "(none)";
-export const BOOLEAN_KEYS = new Set<string>([
-	"idleContinuationBackoff", "strictExecutionContract", "disabled", "disableTasks", "disableContracts", "autoSelectSingleGoal",
-	"auditorProjectResources", "hideUnfocusedBanner", "hideUnfocusedPrompt", "showAutonomousRuns", "showContextUsage",
-]);
-
-/** Integer settings whose minimum is 0; every other integer setting starts at 1. */
-export const ZERO_ALLOWED_KEYS = new Set<string>(["stallTimeoutMinutes", "objectiveMaxChars", "maxAutonomousRuns", "maxIdleTurns", "maxGoalMinutes", "auditorTimeoutMinutes", "auditorMaxToolCalls"]);
 
 /**
  * Writes one setting, then applies what the change affects right away: the goal

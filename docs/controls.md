@@ -1,6 +1,6 @@
 # Commands and keys
 
-Open `/goal-settings` and choose **Controls**, or run `/goal-settings controls`.
+Open `/goal-settings` and choose **Commands, keys and pause order**, or run `/goal-settings controls`.
 The screen has three sections: **Commands**, **Keys** and **Pausing**. Type to
 filter, use the arrow keys and Enter to edit, and Tab to switch sections.
 Page Up/Down moves through long lists; Home/End jumps to the first/last row.
