@@ -96,20 +96,18 @@ export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus, comm
 
 	const goalFocusItems = [
 		"For /goal, propose a normal goal in this shape when ready:",
-		"=== Goal ===",
 		"Objective: <one-sentence outcome>",
 		"Success criteria: <observable evidence the goal is done>",
 		"Boundaries: <in scope / out of scope>",
 		"Constraints: <hard rules>",
 		"Verification contract: <optional — what verification evidence is required before marking complete, e.g. 'Run npm test (0 failures), grep for remaining references, re-read requirements and confirm every item is addressed'. To have the extension run a check itself before the audit, add: Verify command: `npm test`. If the user names a command that checks the work, include it in exactly that form.>",
 		"If blocked: <default = stop and ask the user>",
-		"Put this whole block, headings included, in the objective argument of propose_goal_draft. The headings are not separate arguments.",
+		"Put this whole block, field names included, in the objective argument of propose_goal_draft. The fields are not separate arguments, and it needs no title line.",
 	];
 
 	const sisyphusFocusItems = [
 		"For /sisyphus, remember that Sisyphus is a prompt/criteria style, not a separate step-counter mechanism.",
 		"Propose a Sisyphus goal in this shape when ready:",
-		"=== Sisyphus Goal ===",
 		"Objective: <one-sentence outcome>",
 		"Success criteria: <observable evidence the whole ordered goal is done>",
 		"Boundaries: <in scope / out of scope>",
@@ -118,7 +116,7 @@ export function goalDraftingPrompt(topic: string, focus: GoalDraftingFocus, comm
 		"Ordered steps: <preserve the user's requested steps and ordering; do not add preflight or reconnaissance steps they did not ask for>",
 		"If blocked / unclear / failing: <default = stop and ask the user>",
 		"Sisyphus reminder: Work patiently and sequentially. No rushing, no unrequested preflight steps, no improvising around blockers.",
-		"Put this whole block, headings included, in the objective argument of propose_goal_draft. The headings are not separate arguments.",
+		"Put this whole block, field names included, in the objective argument of propose_goal_draft. The fields are not separate arguments, and it needs no title line.",
 	];
 
 	return [

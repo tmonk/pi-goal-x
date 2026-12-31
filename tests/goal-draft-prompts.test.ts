@@ -51,7 +51,7 @@ test("goalDraftingPrompt routes the complete presentation through the tool rende
 		assert.ok(!prompt.includes("propose_task_list"), `${focus} prompt must not name a removed tool`);
 		// Models otherwise pass the section headings as extra arguments, which
 		// the tool's schema rejects (#122).
-		assert.ok(prompt.includes("Put this whole block, headings included, in the objective argument"), `${focus} prompt must say where the block goes`);
+		assert.ok(prompt.includes("Put this whole block, field names included, in the objective argument"), `${focus} prompt must say where the block goes`);
 		assert.ok(!prompt.includes("sisyphus="), `${focus} prompt must not ask for the removed sisyphus argument`);
 	}
 });
