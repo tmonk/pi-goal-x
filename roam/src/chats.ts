@@ -114,6 +114,17 @@ export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: s
 	return chats.reverse();
 }
 
+/** A goal's first line, from its file in the project, open or archived. */
+export async function goalTitle(env: ExecutionEnv, folder: string, id: string, context: Context): Promise<string | undefined> {
+	for (const dir of [`${folder}/.pi/goals`, `${folder}/.pi/goals/archived`]) {
+		const listed = await env.listDir(dir, context);
+		const file = listed.ok ? listed.value.find((item) => item.name.endsWith(`_${id}.md`)) : undefined;
+		if (!file) continue;
+		const text = await env.readTextFile(`${dir}/${file.name}`, context);
+		return text.ok ? /^# Goal Prompt\s*\n(.+)$/m.exec(text.value)?.[1]?.trim() : undefined;
+	}
+}
+
 /** The goal pi's chat is on, while a pi process is in the middle of a run in it. */
 export async function piRun(env: ExecutionEnv, folder: string, file: string, context: Context): Promise<{ goalId?: string | null } | undefined> {
 	const { dir } = await chatFolder(env, folder, context);

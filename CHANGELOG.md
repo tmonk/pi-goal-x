@@ -4,20 +4,20 @@ All notable changes to pi-goal-x are documented here.
 
 ## [Unreleased]
 
-- A chat Pi Roam also has is read in as Roam adds to it, so a pi left open goes on from what was said there, and shows it. Words said in Roam while pi was working are kept too.
-- While a run lasts pi notes its process beside the goals, so Pi Roam can tell a killed pi from a working one.
-- A goal question or confirmation left open after the draft was finished elsewhere now closes by itself. While pi waits on one, Pi Roam can finish the draft and start the goal.
-- `/goal-clear` while the agent is working stops the turn, as `/goal-unfocus` does.
-- pi chats come into Pi Roam dated by their last message, so they list in order, and finished goal-only chats are titled by their goal.
+## [0.40.0] — 2026-12-31
 
 ### Added
 
+- Works with the new Pi Roam plugin, `pi-goal-x-roam` (released separately, see `roam/`). A chat and its goal are the same in pi and in Roam: what is said in one shows in the other, also while pi is left open. While pi is working in a chat, Roam only answers there.
 - An unfinished `/goal` or `/sisyphus` draft is kept in the project. `/goal` with no topic offers to continue it, from any session.
 - `docs/agents.md`: how to drive pi-goal-x from a script or another AI.
 - RPC and JSON runs get a `pi-goal-state` entry with the goal's status and whether another turn is coming. Nothing is sent to the model.
 
 ### Changed
 
+- A goal that stopped mid-step now says "Stopped mid-step" and to check what the last step did before `/goal-resume`.
+- A running audit's panel says to keep pi open until it ends.
+- `/goal-clear` while the agent is working stops the turn, as `/goal-unfocus` does.
 - `pi -p` and `--mode json -p` now keep running until the goal stops, say how it ended and exit with a matching code. Before, `/goal-direct` created the goal and exited without doing any work.
 - Goal commands show their messages in `-p` and JSON runs.
 - In the terminal, "Clear goal?" starts on "Keep goal".
@@ -25,6 +25,8 @@ All notable changes to pi-goal-x are documented here.
 
 ### Fixed
 
+- After answering a draft question, the tool result showed "No goal is set".
+- `/goal-settings` showed "(default) (default)" beside the autonomous run allowance.
 - On `mistral-bridge`, as on `claude-bridge`, no request ends with goal text the next one drops, so the prompt cache holds. Reported and checked by @gr00v1n (#324).
 - Writing to a goal that is already paused no longer records another "paused" event or runs `goal_paused` hooks and sinks again. Reported by @gr00v1n (#325).
 - A blocked report no longer fails when the Oracle sends its expected evidence as a sentence instead of a list.

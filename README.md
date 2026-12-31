@@ -23,7 +23,7 @@ The extension saves goal objectives, tasks, and progress across sessions. You ca
 pi install npm:pi-goal-x
 ```
 
-A Pi Roam plugin is being built; see [roam/README.md](roam/README.md).
+On Pi Roam: `pi-roam plugin install npm:pi-goal-x-roam`. See [roam/README.md](roam/README.md).
 
 ## Create a goal
 

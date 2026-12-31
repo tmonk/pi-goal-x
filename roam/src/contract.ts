@@ -1,5 +1,5 @@
 // What the Roam plugin's facets share. Data only.
-import { arr, method, obj, opt, participant, Server, Session, SessionId, str, unknown } from "@earendil-works/pi-roam/v1";
+import { arr, method, obj, opt, participant, Server, Session, SessionId, str, unknown, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { goalPlugin } from "./plugin.ts";
 
 /**
@@ -37,6 +37,16 @@ export const ChatsRemote = goalPlugin.remote("chats", {
 	admission: obj({}),
 	state: {},
 	methods: { open: method(obj({ chats: arr(obj({ file: str(), title: str() })), start: unknown() }), unknown()) },
+});
+
+/** The same for a place nobody has a session in yet, such as a folder just added: looked at from its new-session screen. */
+export const PlaceChatsRemote = goalPlugin.remote("place-chats", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: { open: method(obj({ location: unknown() }), unknown()) },
 });
 
 /**

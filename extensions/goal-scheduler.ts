@@ -167,7 +167,7 @@ export class GoalScheduler {
 			const s = goal.scheduler;
 			if (s.owner !== this.owner(ctx)) { ctx.ui.notify(commandInstructions(t("Goal owned by another session. Use /goal-resume to take ownership."), this.core.loadedCommands), "info"); return; }
 			if (["claimed", "running", "interrupted"].includes(s.phase)) {
-				this.pause(ctx, commandInstructions("Previous autonomous execution was interrupted. Use /goal-resume; its dispatch will not be replayed.", this.core.loadedCommands), commandInstructions(t("Previous autonomous execution was interrupted. Use /goal-resume; its dispatch will not be replayed."), this.core.loadedCommands));
+				this.pause(ctx, "Stopped mid-step. Nothing is repeated on its own: check what the last step did.", commandInstructions(t("Stopped mid-step. Check what the last step did, then /goal-resume."), this.core.loadedCommands));
 				return;
 			}
 			this.schedule(ctx);

@@ -22,7 +22,7 @@ import type { GoalToolProfile, SchedulerSlice, StateSlice } from "./goal-core-ty
 function settingsValue(config: GoalSettings, key: keyof GoalSettings | string): string {
 	if (BOOLEAN_KEYS.has(key)) return (config as Record<string, unknown>)[key] === true ? "true" : "false";
 	if (key === "subtaskDepth") return config.subtaskDepth !== undefined ? String(config.subtaskDepth) : "1";
-	if (key === "maxAutonomousRuns") return config.maxAutonomousRuns === 0 ? t("0 (disabled)") : String(config.maxAutonomousRuns ?? t("unlimited (default)"));
+	if (key === "maxAutonomousRuns") return config.maxAutonomousRuns === 0 ? t("0 (disabled)") : String(config.maxAutonomousRuns ?? t("unlimited"));
 	if (key === "stallTimeoutMinutes") return config.stallTimeoutMinutes !== undefined ? String(config.stallTimeoutMinutes) : "0";
 	if (key === "maxIdleTurns") return String(config.maxIdleTurns ?? 4);
 	if (key === "auditorTimeoutMinutes") return String(config.auditorTimeoutMinutes ?? 0);

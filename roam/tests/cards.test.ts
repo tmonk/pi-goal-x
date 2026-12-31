@@ -2,7 +2,7 @@
 // the card, and the call goes on with the answer.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -20,6 +20,7 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
@@ -36,7 +37,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { ChatsRemote, GoalRemote } from "../src/contract.ts";
+import { ChatsRemote, GoalRemote, PlaceChatsRemote } from "../src/contract.ts";
 
 type Snapshot = { goal?: { status: { code: string } } } | null;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -446,10 +447,38 @@ it("leaves a goal alone while pi is running it", { timeout: 60_000 }, async () =
 	await new Promise((done) => setTimeout(done, 500));
 	assert.equal(await readFile(join(folder, goal.activePath), "utf8"), before);
 
+	// That pi is auditing it: the Goal view says so.
+	await mkdir(join(folder, ".pi/goals/.locks"), { recursive: true });
+	await writeFile(join(folder, ".pi/goals/.locks/a-pi-session.pi"), `${process.pid} ${hostname()}\n`);
+	await appendFile(join(folder, ".pi/goals/goal_events.jsonl"), `${JSON.stringify({ v: 1, type: "audit_started", goalId: goal.id, at: new Date().toISOString() })}\n`);
+	await asOwner(async (ctx) => {
+		const remote = withTicks(await ctx.get(GoalRemote, { session }), "read")!;
+		await withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "chat.sync" }, ctx);
+		await until(remote.snapshot, (now) => (now as { piAuditing?: boolean } | null)?.piAuditing === true, within("pi's audit", ctx));
+	});
+
 	// That pi was killed: its goal is paused here, and nothing says it is still being worked on.
 	await mkdir(join(folder, ".pi/goals/.locks"), { recursive: true });
 	await writeFile(join(folder, ".pi/goals/.locks/a-pi-session.pi"), `999999999 ${hostname()}\n`);
 	await send(session, "Carry on.");
-	await until_(async () => /"status": "paused"[^]*execution was interrupted/.test(await readFile(join(folder, goal.activePath), "utf8")));
+	await until_(async () => /"status": "paused"[^]*Stopped mid-step/.test(await readFile(join(folder, goal.activePath), "utf8")));
 	assert.deepEqual(await readdir(join(folder, ".pi/goals/.locks")).then((files) => files.filter((file) => file.endsWith(".pi"))), []);
+});
+
+it("brings pi's chats into a folder nobody has a session in yet", { timeout: 60_000 }, async () => {
+	const agent = await mkdtemp(join(tmpdir(), "goal-pi-agent-"));
+	process.env.PI_CODING_AGENT_DIR = agent;
+	try {
+		const session = await sessionWith([]);
+		const start = (await asOwner(async (ctx) => withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "chat.sync" }, ctx))) as { start: { location: unknown } };
+		piChat("plain");
+		const place = await t.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: session })).info.value.parent!, context);
+		const look = () => asOwner(async (ctx) => (await ctx.get(PlaceChatsRemote, { workspace: place })).open!({ location: start.start.location }, ctx)) as Promise<string[]>;
+		assert.equal((await look()).length, 1);
+		// Looked at again, it has its session already.
+		assert.deepEqual(await look(), []);
+	} finally {
+		delete process.env.PI_CODING_AGENT_DIR;
+		await rm(agent, { recursive: true, force: true });
+	}
 });
