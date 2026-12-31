@@ -43,3 +43,14 @@ npm trust github pi-goal-x --repo tmonk/pi-goal-x --file publish.yml --allow-pub
 Use GitHub-hosted runners; npm currently does not support self-hosted runners for trusted publishing. Keep `id-token: write` on the publishing job and use an OIDC-capable npm CLI. No `NPM_TOKEN` secret is required. Do not configure stage-only publishing or required environment reviewers if releases must run unattended.
 
 Reference: https://docs.npmjs.com/trusted-publishers/
+
+## The Pi Roam plugin
+
+`pi-goal-x-roam` releases from `roam/` with its own version (`roam/package.json` and `roam/plugin.json`), changelog and `roam-vX.Y.Z` tags, through `publish-roam.yml`.
+
+npm can only trust a workflow for a package that exists, so the first version is published by hand from a signed-in machine (2FA once), then trust is set up for the tags that follow:
+
+```sh
+npm ci && npm publish ./roam --access public
+npm trust github pi-goal-x-roam --repo tmonk/pi-goal-x --file publish-roam.yml --allow-publish --yes
+```

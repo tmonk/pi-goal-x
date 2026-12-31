@@ -1,14 +1,15 @@
 // The goal in the Pi Roam page: a chip under the composer, and the Goal side view, both drawing pi's dashboard model
 // with Pi Roam's own components.
 import { Button, Chip, EmptyState, Heading, Meter, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, ChevronRightIcon, CloseSmallIcon, ErrorLine, TaskAltIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import type { GoalRpcSnapshot } from "../../extensions/goal-rpc.ts";
 import { useGoalCommands } from "./commands.tsx";
 import { SettingsForm } from "./settings-form.tsx";
-import { type ActionAnswer, ChatsRemote, GoalRemote, type SettingField } from "./contract.ts";
+import { type ActionAnswer, ChatsRemote, GoalRemote, PlaceChatsRemote, type SettingField } from "./contract.ts";
 import { plain } from "./plain.ts";
 import { Prose } from "./prose.tsx";
 import { GoalSide } from "./contract.web.ts";
@@ -17,7 +18,7 @@ const READ = ["snapshot"] as const;
 
 type Goal = NonNullable<GoalRpcSnapshot["goal"]>;
 /** The page's model: pi's, and the draft under way. */
-type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; form?: SettingField[]; countedAt?: number; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
+type Shown = GoalRpcSnapshot & { drafting?: { mode: "goal" | "sisyphus" | "tweak"; topic: string }; form?: SettingField[]; countedAt?: number; piAuditing?: boolean; unfinished?: { mode: "goal" | "sisyphus"; topic: string } };
 
 const TONE = {
 	running: "positive",
@@ -30,16 +31,29 @@ const TONE = {
 
 /** Under a session's composer: the focused goal's state, which opens the side view. */
 export function GoalChip({ where }: ComposerButtonProps) {
-	return where.session === undefined ? null : <ComposerChip session={where.session} />;
+	return where.session === undefined ? <PlaceChats key={where.workspace} workspace={where.workspace} /> : <ComposerChip session={where.session} />;
+}
+
+/** On a new-session screen: gives each chat pi has in the folder a session, before anything is sent there. */
+function PlaceChats({ workspace }: { workspace: WorkspaceId }) {
+	const nearest = useNearestDefaults(workspace);
+	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
+	const chats = useHeld(PlaceChatsRemote, { workspace }, [] as const);
+	const action = useAction(chats.kind === "ready" ? chats.held : undefined);
+	const open = chats.kind === "ready" ? chats.held.plain : undefined;
+	const location = defaults?.location;
+	useLooks(!!open && !!location, () => void action.run(async (ctx) => void (await open!.open({ location }, ctx))));
+	return null;
 }
 
 function ComposerChip({ session }: { session: SessionId }) {
 	const side = useSessionSide();
 	const hold = useHeld(GoalRemote, { session }, READ);
-	const goal = hold.kind === "ready" ? (hold.held.data.snapshot as GoalRpcSnapshot | null)?.goal : undefined;
+	const snapshot = hold.kind === "ready" ? (hold.held.data.snapshot as Shown | null) : undefined;
+	const goal = snapshot?.goal;
 	// Here because this part is on screen with every session, with or without a goal.
 	useGoalCommands(session, goal?.status.code);
-	useChats(session);
+	useChats(session, snapshot?.piAuditing);
 	if (!goal) return null;
 	const tasks = goal.taskProgress;
 	return (
@@ -49,7 +63,7 @@ function ComposerChip({ session }: { session: SessionId }) {
 			</Chip.Icon>
 			<Chip.Label>Goal</Chip.Label>
 			<Chip.Separator />
-			<Chip.Label>{`${goal.status.label}${tasks ? ` · ${tasks.completed}/${tasks.total}` : ""}`}</Chip.Label>
+			<Chip.Label>{snapshot?.piAuditing ? "Auditing in pi" : `${goal.status.label}${tasks ? ` · ${tasks.completed}/${tasks.total}` : ""}`}</Chip.Label>
 		</Chip.Root>
 	);
 }
@@ -58,7 +72,7 @@ function ComposerChip({ session }: { session: SessionId }) {
  * Keeps this chat and pi's in step while it is open, and gives each goal chat pi has in the folder a session of its
  * own. Looks when the session is opened and when the window is come back to.
  */
-function useChats(session: SessionId) {
+function useChats(session: SessionId, piAuditing?: boolean) {
 	const goals = useHeld(GoalRemote, { session }, READ);
 	const chats = useHeld(ChatsRemote, { session }, [] as const);
 	const action = useAction(chats.kind === "ready" ? chats.held : undefined);
@@ -72,9 +86,21 @@ function useChats(session: SessionId) {
 			await open.open({ chats: answer.chats, start: answer.start }, ctx);
 		});
 	};
+	useLooks(!!send && !!open, sync);
+	// pi's audit ends out of sight: looked for until it has.
 	const latest = useRef(sync);
 	latest.current = sync;
-	const ready = !!send && !!open;
+	useEffect(() => {
+		if (!piAuditing) return;
+		const timer = setInterval(() => latest.current(), 5000);
+		return () => clearInterval(timer);
+	}, [piAuditing]);
+}
+
+/** Runs `look` once `ready`, and again each time the window is come back to. */
+function useLooks(ready: boolean, look: () => void) {
+	const latest = useRef(look);
+	latest.current = look;
 	useEffect(() => {
 		if (!ready) return;
 		const look = () => latest.current();
@@ -223,6 +249,12 @@ function Pane({ session }: { session: SessionId }) {
 						<Text>{`${duration(seconds)} · ${count(goal.usage.tokens)} tokens`}</Text>
 					</Stack>
 					<Prose text={goal.objective} />
+					{snapshot.piAuditing && (
+						<Notice.Root live={false} semantic="information">
+							<Notice.Icon />
+							<Notice.Title>pi is auditing this goal. Keep pi open: the result shows here when it ends.</Notice.Title>
+						</Notice.Root>
+					)}
 					{stopped && goal.status.reason && (
 						<Notice.Root live={false} semantic={goal.status.code === "paused" ? "warning" : "negative"}>
 							<Notice.Icon />

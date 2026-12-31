@@ -17,8 +17,6 @@ export { savedDraft } from "../../extensions/storage/goal-draft-store.ts";
 export { send as sendOutbound } from "../../extensions/goal-outbound.ts";
 export { onGoalLedgerEvents } from "../../extensions/goal-ledger-sink.ts";
 export { invalidateGoalPoolCache } from "../../extensions/storage/goal-files.ts";
-export { parseGoalFileContent } from "../../extensions/storage/goal-file-format.ts";
-export { ARCHIVED_GOALS_DIR } from "../../extensions/storage/goal-paths.ts";
 export { goalStorageContext } from "../../extensions/storage/goal-root.ts";
 export { envOverrideFor, loadSettingsSnapshot } from "../../extensions/settings/resolve.ts";
 export { BOOLEAN_KEYS, NO_PROFILE, settingRows } from "../../extensions/settings/rows.ts";

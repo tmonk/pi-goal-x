@@ -32,7 +32,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { COMMANDS } from "./names.ts";
-import { type Here, hasPi, type Link, linkPi, newPiChats, piRun, sync } from "./chats.ts";
+import { goalTitle, type Here, hasPi, type Link, linkPi, newPiChats, piRun, sync } from "./chats.ts";
 import { type ActionAnswer, GoalRemote, Note } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
@@ -42,7 +42,6 @@ import { goalPlugin } from "./plugin.ts";
 
 const {
 	activeDraft,
-	ARCHIVED_GOALS_DIR,
 	archiveCompletedGoal,
 	assistantTurnTokens,
 	buildGoalRpcSnapshot,
@@ -52,7 +51,6 @@ const {
 	invalidateGoalPoolCache,
 	trustVerifyCommand,
 	onGoalLedgerEvents,
-	parseGoalFileContent,
 	sendOutbound,
 	gateToolCall,
 	goalContextParts,
@@ -418,7 +416,7 @@ function createSession() {
 		let said = "";
 		const ran = await at.env.exec(`read pid host < .pi/goals/.locks/${owner}.pi && [ "$host" = "$(hostname)" ] && ! kill -0 "$pid" && rm -f .pi/goals/.locks/${owner}.pi && echo gone`, { cwd: at.folder, onOutput: (text) => void (said += text) }, context);
 		if (!ran.ok || !said.includes("gone")) return;
-		const reason = "Previous autonomous execution was interrupted. Use /goal-resume; its dispatch will not be replayed.";
+		const reason = "Stopped mid-step. Nothing is repeated on its own: check what the last step did.";
 		core.goalService.apply(ctx() as never, {
 			expectedGoalId: goal.id,
 			mutate: (now) => ({ ...now, status: "paused", autoContinue: false, stopReason: "agent", pauseReason: reason, scheduler: now.scheduler && { ...now.scheduler, generation: randomUUID(), phase: "idle", decision: undefined, dispatch: undefined, wait: undefined } }),
@@ -426,6 +424,16 @@ function createSession() {
 		});
 		await saved();
 		changed();
+	};
+
+	/** Whether a pi is auditing the goal: the audit stays with that process until it ends. */
+	const inPiAudit = async (context: Context) => {
+		const goal = core.state.goal;
+		const owner = goal?.scheduler?.owner;
+		if (!at || !goal || !owner || owner === sessionId || !/^[\w-]+$/.test(owner) || !/^[\w-]+$/.test(goal.id)) return false;
+		let said = "";
+		await at.env.exec(`read pid host < .pi/goals/.locks/${owner}.pi && [ "$host" = "$(hostname)" ] && kill -0 "$pid" && grep -F '"goalId":"${goal.id}"' .pi/goals/goal_events.jsonl | grep -F '"type":"audit_' | tail -n 1`, { cwd: at.folder, onOutput: (text) => void (said += text) }, context);
+		return said.includes('"type":"audit_started"');
 	};
 
 	/** A run starts: the core's own dispatch, or something a person or another plugin said. */
@@ -548,7 +556,7 @@ function createSession() {
 					const run = inPi ? "pi" : active()!.scheduler!.generation;
 					if (told !== run) {
 						told = run;
-						await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: inPi ? "pi is working in this chat: answering only" : "Another session is working on the goal: answering only" } })), context);
+						await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: (await inPiAudit(context)) ? "pi is auditing the goal: answering only" : inPi ? "pi is working in this chat: answering only" : "Another session is working on the goal: answering only" } })), context);
 					}
 					await saved();
 					const note = inPi
@@ -671,10 +679,11 @@ function createSession() {
 		const shown = buildGoalRpcSnapshot(core as never, ctx() as never);
 		const kept = !shown.goal && !draft ? (savedDraft(ctx() as never, "goal") ?? savedDraft(ctx() as never, "sisyphus")) : undefined;
 		const unfinished = kept && { mode: kept.mode, topic: kept.originalTopic };
+		const piAuditing = await inPiAudit(context);
 		// Time still being counted: the page goes on counting it, also while a command runs.
 		const ticking = running && !!active();
 		if (ticking && shown.goal) shown.goal.usage.activeSeconds += core.accounting.liveSeconds();
-		return JSON.parse(JSON.stringify({ ...shown, countedAt: ticking ? Date.now() : undefined, drafting, unfinished, form: settingsFields(cwd) })) as JsonValue;
+		return JSON.parse(JSON.stringify({ ...shown, countedAt: ticking ? Date.now() : undefined, drafting, unfinished, piAuditing, form: settingsFields(cwd) })) as JsonValue;
 	};
 
 	/** A control pressed on the page. */
@@ -752,20 +761,7 @@ function createSession() {
 		const location = await harness()!.location(conversationKey(MAIN), context);
 		const { model, thinkingLevel } = await (await harness()!.durable.conversation(MAIN, context))!.agent(context);
 		const start = { location: location && { kind: "folder", location }, model: model && { provider: model.provider, model: model.modelId, thinking: thinkingLevel } };
-		return { notices, chats: await newPiChats(env, folder, (id) => objectiveOf(env, id, context), context), start };
-	};
-
-	/** A goal's first line, for one still open or since archived. */
-	const objectiveOf = async (env: ExecutionEnv, id: string, context: Context) => {
-		let goal = core.state.goalsById.get(id);
-		if (!goal) {
-			const folder = `${at!.folder}/${ARCHIVED_GOALS_DIR}`;
-			const listed = await env.listDir(folder, context);
-			const file = listed.ok ? listed.value.find((item) => item.name.endsWith(`_${id}.md`)) : undefined;
-			const text = file && (await env.readTextFile(`${folder}/${file.name}`, context));
-			if (text?.ok) goal = parseGoalFileContent(text.value) ?? undefined;
-		}
-		return goal?.objective.split("\n")[0];
+		return { notices, chats: await newPiChats(env, folder, async (id) => core.state.goalsById.get(id)?.objective.split("\n")[0] ?? (await goalTitle(env, folder, id, context)), context), start };
 	};
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {

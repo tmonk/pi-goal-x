@@ -15,7 +15,7 @@ export function renderGoalResult(result: { details?: unknown; content: Array<{ t
 		// keystroke away in the expanded tool-result detail view.
 		return new Text(`${firstText}\n${details.resultDetail}`, 0, 0);
 	}
-	if (!details || typeof details !== "object" || !("goal" in details)) {
+	if (!details || typeof details !== "object" || !("goal" in details) || !details.goal) {
 		return new Text(firstText, 0, 0);
 	}
 	if (

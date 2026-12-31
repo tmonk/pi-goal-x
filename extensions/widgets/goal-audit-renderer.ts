@@ -56,7 +56,7 @@ export function renderAuditorDashboard(
 	}
 
 	const interruptKey = opts.interruptKey ?? "escape";
-	if (model.active && bindingKeys(interruptKey).length) lines.push(box.blank(), box.footer(t("{key}: stop audit", { key: formatGoalKeybinding(interruptKey) })));
+	if (model.active && bindingKeys(interruptKey).length) lines.push(box.blank(), box.footer(t("{key}: stop audit · keep pi open until it ends", { key: formatGoalKeybinding(interruptKey) })));
 	return [...box.top(), ...lines, ...box.bottom()];
 }
 
