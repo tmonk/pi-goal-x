@@ -84,8 +84,8 @@ const append = async (env: ExecutionEnv, path: string, entries: PiEntry[], conte
 };
 const focusOf = (path: PiEntry[]) => (path.findLast((entry) => entry.type === "custom" && entry.customType === "pi-goal-focus")?.data as { focusedGoalId?: string | null } | undefined)?.focusedGoalId;
 
-/** pi's chats that work on an open goal and that no Roam session keeps yet, newest first. */
-export async function newPiChats(env: ExecutionEnv, folder: string, open: (goalId: string) => boolean, context: Context): Promise<PiChat[]> {
+/** pi's chats that no Roam session keeps yet, among the newest fifty, newest first. */
+export async function newPiChats(env: ExecutionEnv, folder: string, context: Context): Promise<PiChat[]> {
 	const { cwd, dir, own } = await chatFolder(env, folder, context);
 	const listed = await env.listDir(dir, context);
 	if (!listed.ok) {
@@ -94,11 +94,14 @@ export async function newPiChats(env: ExecutionEnv, folder: string, open: (goalI
 	}
 	const chats: PiChat[] = [];
 	for (const file of listed.value.filter((item) => item.name.endsWith(".jsonl")).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 50)) {
-		const entries = lines(await read(env, `${dir}/${file.name}`, context));
-		if ((!own && entries[0]?.cwd !== cwd) || entries.some((entry) => entry.customType === LINKED)) continue;
+		const text = await read(env, `${dir}/${file.name}`, context);
+		// A chat Roam already has is known without reading it through.
+		if (text.includes(`"customType":"${LINKED}"`)) continue;
+		const entries = lines(text);
+		if (!own && entries[0]?.cwd !== cwd) continue;
 		const path = branch(entries);
-		const goalId = focusOf(path);
-		if (!goalId || !open(goalId) || !path.some((entry) => entry.type === "message")) continue;
+		// A chat is worth keeping once the agent has answered in it, as for one started in Roam.
+		if (!path.some((entry) => (entry.message as Message | undefined)?.role === "assistant")) continue;
 		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(message.content)] : [])).find((text) => text.trim());
 		// A chat that a goal ran by itself has nothing typed in it: its first answer names it.
 		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();

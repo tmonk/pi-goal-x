@@ -1,9 +1,9 @@
 // A chat of pi's own, made and read with pi's session code, for the Pi Roam tests. Usage:
-// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | run | ran | ask | read
+// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | run | ran | ask | plain | read
 // `more` goes on with the newest chat, as pi would after /resume; `read` answers what pi makes of it.
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
-const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "run" | "ran" | "ask" | "read", string?];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "run" | "ran" | "ask" | "plain" | "read", string?];
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = (content: unknown[], stopReason = "stop") => ({ role: "assistant" as const, content, api: "anthropic-messages", provider: "anthropic", model: "claude", usage, stopReason, timestamp: Date.now() });
 
@@ -19,6 +19,12 @@ if (action === "write") {
 	chat.appendCompaction("Earlier, pi talked about the weather.", kept, 100);
 	chat.appendMessage(said([{ type: "text", text: "Petrichor, said pi." }]) as never);
 	chat.appendCustomEntry("pi-goal-focus", { version: 1, focusedGoalId: goalId, reason: "selected" });
+	found = chat.getSessionFile();
+} else if (action === "plain") {
+	// A chat with no goal at all.
+	const chat = SessionManager.create(cwd);
+	chat.appendMessage({ role: "user", content: "Name a wind word.", timestamp: Date.now() });
+	chat.appendMessage(said([{ type: "text", text: "Zephyr." }]) as never);
 	found = chat.getSessionFile();
 } else {
 	const listed = (await SessionManager.list(cwd)).sort((a, b) => b.modified.getTime() - a.modified.getTime());

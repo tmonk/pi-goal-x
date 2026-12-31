@@ -732,12 +732,11 @@ function createSession() {
 		await mirror(context);
 		changed();
 		if (name !== "chat.sync" || !(await hasPi(env, folder, context))) return { notices };
-		const unfinished = (goalId: string) => (core.state.goalsById.get(goalId)?.status ?? "complete") !== "complete";
 		// What a session made for one of them starts with: the folder and model of this one.
 		const location = await harness()!.location(conversationKey(MAIN), context);
 		const { model, thinkingLevel } = await (await harness()!.durable.conversation(MAIN, context))!.agent(context);
 		const start = { location: location && { kind: "folder", location }, model: model && { provider: model.provider, model: model.modelId, thinking: thinkingLevel } };
-		return { notices, chats: await newPiChats(env, folder, unfinished, context), start };
+		return { notices, chats: await newPiChats(env, folder, context), start };
 	};
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {

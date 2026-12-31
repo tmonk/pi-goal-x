@@ -409,6 +409,14 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		const [made] = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: chats!, start }, ctx))) as SessionId[];
 		await view(made!, /Name a rain word in pi.*Petrichor, said pi.*Chat from pi/);
 		assert.deepEqual((await sync(session)).chats, []);
+
+		// So does a chat that has no goal.
+		piChat("plain");
+		const found = await sync(session);
+		assert.deepEqual(found.chats!.map((chat) => chat.title), ["Name a wind word."]);
+		const [plain] = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: found.chats!, start: found.start }, ctx))) as SessionId[];
+		await view(plain!, /Name a wind word\..*Zephyr\./);
+		assert.deepEqual((await sync(session)).chats, []);
 		await until_(async () => asOwner(async (ctx) => {
 			const shown = withTicks(await ctx.get(GoalRemote, { session: made! }), "read")!;
 			return !!(await until(shown.snapshot, (now) => (now as Snapshot)?.goal !== undefined, within("its goal", ctx)));
