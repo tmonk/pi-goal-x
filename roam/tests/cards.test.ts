@@ -431,6 +431,14 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		// A chat that only drafted a goal is named after the goal, not after the note about drafting.
 		piChat("drafted", goal.id);
 		assert.deepEqual((await sync(session)).chats!.map((chat) => chat.title), ["Write three haiku about the weather."]);
+
+		// A pi killed in the middle of a command: the command comes over too, as cut off.
+		const cut = piChat("plain") as unknown as string;
+		piChat("run");
+		await writeFile(`${cut}.running`, `999999999 ${hostname()}\n`);
+		const after = await sync(session);
+		const opened = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: after.chats!, start: after.start }, ctx))) as SessionId[];
+		await view(opened.at(-1)!, /sleep 60.*Stopped before it finished/);
 	} finally {
 		delete process.env.PI_CODING_AGENT_DIR;
 		await rm(agent, { recursive: true, force: true });

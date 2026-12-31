@@ -10,7 +10,7 @@ import { goalCommands } from "./commands.tsx";
 import { GoalSide } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { plain } from "./plain.ts";
-import { Prose } from "./prose.tsx";
+import { inline, Prose } from "./prose.tsx";
 import { CommandSource, SendGoalCommand } from "./send.tsx";
 import { GoalChip, GoalPane } from "./panel.tsx";
 import { goalPlugin } from "./plugin.ts";
@@ -33,7 +33,7 @@ function DialogForm({ input, canAnswer, pending, answer, status }: Props) {
 			{input.choices ? (
 				input.choices.map((choice) => (
 					<Button key={choice} disabled={disabled} onClick={() => void answer({ text: choice })} style={WRAP}>
-						{choice}
+						{inline(choice)}
 					</Button>
 				))
 			) : (

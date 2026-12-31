@@ -20,6 +20,8 @@ export interface GoalDisplayRecordLike {
 
 export { truncateText };
 
+export const withoutHeading = (s: string) => s.replace(/^=+.*=+\n+/, "");
+
 export function displayObjectiveTitle(objective: string): string {
 	const lines = objective.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
 	const sectionHeader = /^(success criteria|boundaries|constraints|steps|order rules|don'ts|if blocked|if blocked \/ unclear \/ failing|sisyphus reminder)\s*[:：]/i;
@@ -86,11 +88,11 @@ export function footerStatus(goal: GoalDisplayRecordLike): string {
 	if (goal.usage.tokensUsed > 0) usageBits.push(formatTokenValue(goal.usage.tokensUsed).split(" ")[0]!);
 	const usage = usageBits.length > 0 ? ` [${usageBits.join(" ")}]` : "";
 	const prefix = goal.sisyphus ? "goal✊" : "goal";
-	return `${prefix}: ${displayStatusLabel(goal)}${usage} - ${truncateText(goal.objective, 60)}`;
+	return `${prefix}: ${displayStatusLabel(goal)}${usage} - ${truncateText(withoutHeading(goal.objective), 60)}`;
 }
 
 export function oneLineSummary(goal: GoalSummary | null): string {
 	if (!goal) return t("No goal is set.");
 	const tail = goal.usage.tokensUsed > 0 ? ` [${formatTokenValue(goal.usage.tokensUsed).split(" ")[0]}]` : "";
-	return `${displayStatusLabel(goal)}${tail} - ${truncateText(goal.objective)}`;
+	return `${displayStatusLabel(goal)}${tail} - ${truncateText(withoutHeading(goal.objective))}`;
 }

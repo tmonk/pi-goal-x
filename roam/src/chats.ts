@@ -136,6 +136,23 @@ export async function piRun(env: ExecutionEnv, folder: string, file: string, con
 	return { goalId: focusOf(branch(lines(await read(env, `${dir}/${file}`, context)))) };
 }
 
+/** Whether pi was killed in the middle of a run in this chat: its mark is left, and the process is gone. */
+async function killed(env: ExecutionEnv, folder: string, path: string, context: Context) {
+	const quoted = `'${path.replaceAll("'", `'\\''`)}'`;
+	return (await shell(env, folder, `read pid host < ${quoted}.running && [ "$host" = "$(hostname)" ] && ! kill -0 "$pid" 2>/dev/null && echo dead || true`, context)).trim() === "dead";
+}
+
+/** Results for the calls a killed pi never answered, so that what was cut off can be seen. */
+function cutOff(path: PiEntry[], brought: ReturnType<typeof fromPi>) {
+	const at = path.findLastIndex((entry) => (entry.message as Message | undefined)?.role === "assistant");
+	const calls = ((path[at]?.message as { content?: (Part & { id?: string; name?: string })[] } | undefined)?.content ?? []).filter((part) => part.type === "toolCall");
+	const answered = new Set(path.slice(at + 1).map((entry) => (entry.message as { toolCallId?: string } | undefined)?.toolCallId));
+	const after = brought.findLastIndex((entry) => entry.from === path[at]?.id);
+	if (after < 0) return;
+	const stopped = calls.filter((call) => !answered.has(call.id)).map((call) => ({ from: `stopped-${call.id}`, kind: KINDS.toolResult!, data: { diagnostics: [] }, model: [{ role: "toolResult", toolCallId: call.id, toolName: call.name, content: [{ type: "text", text: "Stopped before it finished." }], isError: true, timestamp: Date.now() } as unknown as Message] }));
+	brought.splice(after + 1, 0, ...stopped);
+}
+
 /** A `/goal` or `/goal-tweak` in pi writes the agent its instructions as a message; Roam gets what was asked for. */
 function asked(content: Message["content"]) {
 	const said = textOf(content);
@@ -294,13 +311,16 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	const seen = new Set(link.seen);
 	// Its copies of Roam's own words, kept on its way, are not new.
 	const copies = new Set(pi.flatMap((entry) => (entry.customType === "pi-goal-x-roam-copy" ? (entry.data as { ids: string[] }).ids : [])));
-	const shown = new Set(settled(pi).map((entry) => entry.id));
+	const held = settled(pi);
+	const dead = held.length < pi.length && (await killed(env, folder, path, context));
+	const shown = new Set((dead ? pi : held).map((entry) => entry.id));
 	const waiting = new Set(pi.flatMap((entry) => (shown.has(entry.id) || seen.has(entry.id!) ? [] : [entry.id!])));
 	const fresh = pi.filter((entry) => !seen.has(entry.id!) && !copies.has(entry.id!) && !waiting.has(entry.id!));
 	const unsent = records.slice(link.count);
 	// The person as Roam already names them here, if it does.
 	const known = records.flatMap((record) => record.model ?? []).map((message) => (typeof message.content === "string" ? "" : (message.content[0]?.text ?? "")));
 	const brought = fromPi(fresh, known.findLast((text) => text.startsWith('<sender kind="person"') && !text.includes('person="pi"')) ?? PERSON);
+	if (dead) cutOff(pi, brought);
 	let goalId = focusOf(fresh);
 	// pi holds back what waits on an answer, so the question is brought over by itself, once.
 	const waits = [...waiting].length ? question(pi) : undefined;

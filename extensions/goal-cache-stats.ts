@@ -60,7 +60,7 @@ export class CacheStats {
 		this.badStreak++;
 		if (this.badStreak < 2 || this.warned) return undefined;
 		this.warned = true;
-		return t("Prompt cache hits fell to {percent}% on two requests in a row, after working well. Something early in the prompt changed: another extension, a model or provider switch, compaction, or the cache expired.", { percent: Math.round(ratio * 100) });
+		return t("Prompt cache hits fell to {percent}% on two requests in a row.", { percent: Math.round(ratio * 100) });
 	}
 
 	/** The request behind the last warning, for the ledger. */
