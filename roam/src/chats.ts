@@ -23,7 +23,7 @@ const TYPED = { kind: "pi.harness.input", data: { author: { kind: "plugin", plug
  */
 const sent = (content: Message["content"], by = PLUGIN): Part[] => [{ type: "text", text: by }, ...(typeof content === "string" ? [{ type: "text", text: content }] : content)];
 const PLUGIN = '<sender kind="plugin" name="From pi"/>';
-const PERSON = '<sender kind="person" person="pi" name="The user, in pi"/>';
+const PERSON = '<sender kind="person" person="pi" name="The same user, writing in pi"/>';
 const KINDS: Record<string, string> = { user: TYPED.kind, assistant: "pi.assistant", toolResult: "pi.tool-result" };
 /** In a pi file, the Roam session that keeps it in step. */
 const LINKED = "pi-goal-x-roam";
@@ -84,8 +84,11 @@ const append = async (env: ExecutionEnv, path: string, entries: PiEntry[], conte
 };
 const focusOf = (path: PiEntry[]) => (path.findLast((entry) => entry.type === "custom" && entry.customType === "pi-goal-focus")?.data as { focusedGoalId?: string | null } | undefined)?.focusedGoalId;
 
-/** pi's chats that no Roam session keeps yet, among the newest fifty, newest first. */
-export async function newPiChats(env: ExecutionEnv, folder: string, context: Context): Promise<PiChat[]> {
+/**
+ * pi's chats that no Roam session keeps yet, among the newest fifty. Oldest first: sessions made in that order list the
+ * newest on top. `goal` names a goal, for a chat nothing was typed in.
+ */
+export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: string) => string | undefined, context: Context): Promise<PiChat[]> {
 	const { cwd, dir, own } = await chatFolder(env, folder, context);
 	const listed = await env.listDir(dir, context);
 	if (!listed.ok) {
@@ -102,12 +105,22 @@ export async function newPiChats(env: ExecutionEnv, folder: string, context: Con
 		const path = branch(entries);
 		// A chat is worth keeping once the agent has answered in it, as for one started in Roam.
 		if (!path.some((entry) => (entry.message as Message | undefined)?.role === "assistant")) continue;
-		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(message.content)] : [])).find((text) => text.trim());
-		// A chat that a goal ran by itself has nothing typed in it: its first answer names it.
-		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
+		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(role === "user" ? asked(message.content) : message.content)] : [])).find((text) => text.trim());
+		// A chat that a goal ran by itself has nothing typed in it: the goal names it.
+		const on = focusOf(path);
+		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || (on && goal(on)) || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
 		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title });
 	}
-	return chats;
+	return chats.reverse();
+}
+
+/** The goal pi's chat is on, while a pi process is in the middle of a run in it. */
+export async function piRun(env: ExecutionEnv, folder: string, file: string, context: Context): Promise<{ goalId?: string | null } | undefined> {
+	const { dir } = await chatFolder(env, folder, context);
+	const quoted = `'${`${dir}/${file}`.replaceAll("'", `'\\''`)}'`;
+	const running = await shell(env, folder, `read pid host < ${quoted}.running && [ "$host" = "$(hostname)" ] && kill -0 "$pid" && echo busy || true`, context);
+	if (running.trim() !== "busy") return undefined;
+	return { goalId: focusOf(branch(lines(await read(env, `${dir}/${file}`, context)))) };
 }
 
 /** A `/goal` or `/goal-tweak` in pi writes the agent its instructions as a message; Roam gets what was asked for. */

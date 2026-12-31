@@ -20,6 +20,18 @@ export function keepDraft(ctx: GoalStorageContext, draft: ActiveGoalDraft): void
 
 export const isDraftKept = (ctx: GoalStorageContext, draft: ActiveGoalDraft): boolean => fs.existsSync(goalStoragePath(ctx, draftPath(draft.startedAt)));
 
+/** For a dialog about the draft: aborts it once the draft is finished elsewhere. `stop` when the dialog closes. */
+export function watchDraft(ctx: GoalStorageContext, draft: ActiveGoalDraft): { close: AbortSignal; stop(): void } {
+	const closer = new AbortController();
+	if (!isDraftKept(ctx, draft)) return { close: closer.signal, stop: () => {} };
+	const file = goalStoragePath(ctx, draftPath(draft.startedAt));
+	const look = () => {
+		if (!fs.existsSync(file)) closer.abort();
+	};
+	fs.watchFile(file, { interval: 500, persistent: false }, look);
+	return { close: closer.signal, stop: () => fs.unwatchFile(file, look) };
+}
+
 /** The newest draft of this kind kept in the project. */
 export function savedDraft(ctx: GoalStorageContext, mode: GoalDraftMode, targetGoalId?: string): ActiveGoalDraft | undefined {
 	try {

@@ -39,7 +39,7 @@ The session needs a folder, on any machine Pi Roam can reach, because goals are 
 
 A chat is the same chat in both. Once the agent has answered, a Roam chat is in pi's `/resume` list, and it stays up to date. A pi chat (the newest fifty in the folder) appears in Roam as a session beside the one you have open, when you open a session in that folder or come back to the window. What you add on either side is on the other the next time you open it, with the goal it is on. A pi left open reads in what is added in Roam as it arrives. This needs pi on the session's machine.
 
-An audit or Oracle check that is running stays where it is. A question pi is waiting on shows in the chat here, and `/goal` continues the draft behind it. While pi is running a goal, the agent here only answers; if that pi is killed, the goal is paused here as pi would pause it.
+An audit or Oracle check that is running stays where it is. A question pi is waiting on shows in the chat here, and `/goal` continues the draft behind it. While pi is in the middle of a run, in this chat or on its goal, the agent here only answers; if that pi is killed, the goal is paused here as pi would pause it.
 
 A goal made in pi can be resumed here and taken back. Its tasks, budget, time and tokens used, and audit history go with it. Taking over a running goal keeps its wait and the runs it has used.
 

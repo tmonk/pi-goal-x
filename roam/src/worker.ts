@@ -32,7 +32,7 @@ import { HarnessPlugins, SessionHarness, type OpenHarness } from "@earendil-work
 import * as built from "../dist/core.js";
 import { type AuditCall, runAudit } from "./auditor.ts";
 import { COMMANDS } from "./names.ts";
-import { type Here, hasPi, type Link, linkPi, newPiChats, sync } from "./chats.ts";
+import { type Here, hasPi, type Link, linkPi, newPiChats, piRun, sync } from "./chats.ts";
 import { type ActionAnswer, GoalRemote, Note } from "./contract.ts";
 import { createDialogs } from "./dialogs.ts";
 import { settingsFields } from "./settings.ts";
@@ -393,14 +393,17 @@ function createSession() {
 		// A finished goal waits for the run's end to be archived, and the disk's active goals no longer list it.
 		const goal = core.state.goal;
 		if (goal?.status !== "complete" || goal.archivedPath) core.reconcileFocusedGoalFromDisk(ctx() as never);
-		if (held()) await release(context);
+		if (!inPi && held()) await release(context);
 		return true;
 	};
 
 	const main = (api: { conversationId: ConversationId }) => api.conversationId === MAIN;
 	const active = () => (core.state.goal?.status === "active" && core.state.goal.autoContinue ? core.state.goal : undefined);
-	/** A goal whose run another session, pi or Roam, is in the middle of. Working on it here would do its work twice. */
+	/** pi in the middle of a run in this chat, as of the last request. */
+	let inPi: { goalId?: string | null } | undefined;
+	/** A run another session, pi or Roam, is in the middle of, here or of the goal. Doing its work here would do it twice. */
 	const held = () => {
+		if (inPi) return true;
 		const scheduler = active()?.scheduler;
 		return !running && !!scheduler && scheduler.owner !== sessionId && (scheduler.phase === "claimed" || scheduler.phase === "running");
 	};
@@ -529,15 +532,26 @@ function createSession() {
 				if (!main(api) || !(await ready(context))) return undefined;
 				// Also while the agent works: a command typed then reaches the run as a message.
 				const ran = await typed(request.messages.at(-1) as never);
+				const linked = running ? null : await linkOf(context);
+				inPi = linked ? await piRun(at!.env, at!.folder, linked.file, context) : undefined;
 				if (held()) {
+					const goalId = inPi?.goalId;
+					if (goalId && !core.state.goalsById.has(goalId)) {
+						invalidateGoalPoolCache();
+						await core.focus.load(ctx() as never);
+					}
+					const goal = (goalId && core.state.goalsById.get(goalId)) || active();
+					const name = goal?.objective.split("\n")[0]!.slice(0, 120);
 					// Said in the chat once for each of that session's runs, so the person knows why the goal is not worked on here.
-					const run = active()!.scheduler!.generation;
+					const run = inPi ? "pi" : active()!.scheduler!.generation;
 					if (told !== run) {
 						told = run;
-						await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: "Another session is working on the goal: answering only" } })), context);
+						await harness()!.durable.commit(async (tx) => void (await tx.appendEntry(MAIN, { kind: Note.kind, data: { title: inPi ? "pi is working in this chat: answering only" : "Another session is working on the goal: answering only" } })), context);
 					}
 					await saved();
-					const note = `Another session is working on the goal "${active()!.objective.split("\n")[0]!.slice(0, 120)}" right now. Do not do that goal's work or change the goal: only answer the message. /goal-resume here takes the goal over.`;
+					const note = inPi
+						? `pi is in the middle of a run in this chat right now${name ? `, on the goal "${name}"` : ""}. Do not do the work asked for there or change its goal: only answer the new message.`
+						: `Another session is working on the goal "${name}" right now. Do not do that goal's work or change the goal: only answer the message. /goal-resume here takes the goal over.`;
 					return { messages: [...worded(request.messages as never) as typeof request.messages, { role: "user" as const, content: [ran, note].filter(Boolean).join("\n"), timestamp: 0 }] };
 				}
 				// The time the last step's tools took is the goal's too, as in pi.
@@ -736,7 +750,7 @@ function createSession() {
 		const location = await harness()!.location(conversationKey(MAIN), context);
 		const { model, thinkingLevel } = await (await harness()!.durable.conversation(MAIN, context))!.agent(context);
 		const start = { location: location && { kind: "folder", location }, model: model && { provider: model.provider, model: model.modelId, thinking: thinkingLevel } };
-		return { notices, chats: await newPiChats(env, folder, context), start };
+		return { notices, chats: await newPiChats(env, folder, (id) => core.state.goalsById.get(id)?.objective.split("\n")[0], context), start };
 	};
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {

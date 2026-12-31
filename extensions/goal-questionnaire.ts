@@ -71,7 +71,7 @@ export function proposalDialogFailureMessage(error: unknown): string {
  * the internal draft-confirm prompt. This keeps pi-goal self-contained and
  * avoids depending on external question/questionnaire packages.
  */
-export async function runGoalQuestionnaire(ctx: ExtensionContext, rawQuestions: GoalQuestionnaireQuestion[], auditorToggleInit?: { defaultEnabled: boolean }): Promise<GoalQuestionnaireResult> {
+export async function runGoalQuestionnaire(ctx: ExtensionContext, rawQuestions: GoalQuestionnaireQuestion[], auditorToggleInit?: { defaultEnabled: boolean }, close?: AbortSignal): Promise<GoalQuestionnaireResult> {
 	if (!ctx.hasUI) {
 		return { questions: [], answers: [], cancelled: true };
 	}
@@ -149,6 +149,8 @@ export async function runGoalQuestionnaire(ctx: ExtensionContext, rawQuestions: 
 			ctx.ui.setWorkingVisible(true);
 			done({ questions, answers: orderedAnswers(state), cancelled, auditorEnabled: auditorToggleInit ? state.auditorEnabled : undefined });
 		}
+
+		close?.addEventListener("abort", () => submit(true), { once: true });
 
 		const keys = createQuestionnaireKeys({
 			state,
@@ -231,6 +233,7 @@ export async function showProposalDialog(
 	confirmationText: string,
 	focus: GoalDraftingFocus,
 	defaultAuditorEnabled?: boolean,
+	close?: AbortSignal,
 ): Promise<{ decision: ProposalDecision; auditorEnabled: boolean; unavailable: boolean }> {
 	const headerTitle = focus === "sisyphus" ? t("Confirm Sisyphus Goal Draft") : t("Confirm Goal Draft");
 	const englishOptions = ["Confirm — create this goal now", "Continue chatting — keep refining", "Cancel — discard this draft"];
@@ -242,7 +245,7 @@ export async function showProposalDialog(
 		options,
 		recommended: 0,
 		allowCustom: false,
-	}], defaultAuditorEnabled !== undefined ? { defaultEnabled: defaultAuditorEnabled } : undefined);
+	}], defaultAuditorEnabled !== undefined ? { defaultEnabled: defaultAuditorEnabled } : undefined, close);
 	const decision = proposalDecisionFromQuestionnaireResult({
 		cancelled: result.cancelled,
 		// Decide on the English option text, whatever language the dialog showed.

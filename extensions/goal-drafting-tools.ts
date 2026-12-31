@@ -47,7 +47,7 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	ProgressSlice<"begin"> &
 	RuntimeSlice<"armPostBudgetReminder" | "consumePostBudgetReminder"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
-import { isDraftKept, keepDraft } from "./storage/goal-draft-store.ts";
+import { isDraftKept, keepDraft, watchDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
 import { defineTool, PROPOSE_DRAFT_SPEC, QUESTIONNAIRE_SPEC } from "./goal-tool-specs.ts";
@@ -267,7 +267,8 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 			try {
 				const draft = activeDraft(core)!;
 				const kept = isDraftKept(ctx, draft);
-				const result = await runGoalQuestionnaire(ctx, questions);
+				const watch = watchDraft(ctx, draft);
+				const result = await runGoalQuestionnaire(ctx, questions, undefined, watch.close).finally(watch.stop);
 				if (kept && !isDraftKept(ctx, draft)) {
 					clearGoalDrafting(core, ctx);
 					return reply(ELSEWHERE);
@@ -326,11 +327,13 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			} else {
 				core.state.enterModal();
 				kept = isDraftKept(ctx, draft);
+				const watch = watchDraft(ctx, draft);
 				try {
-					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled);
+					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled, watch.close);
 				} catch (error) {
 					return reply(`${proposalDialogFailureMessage(error)} Do not retry the dialog until the host issue is resolved.`);
 				} finally {
+					watch.stop();
 					core.state.exitModal();
 				}
 			}
