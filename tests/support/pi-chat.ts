@@ -1,9 +1,9 @@
 // A chat of pi's own, made and read with pi's session code, for the Pi Roam tests. Usage:
-// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | run | ran | ask | plain | read
+// node pi-chat.ts <folder> write <goal id> | more <words> | stale <words> | goal <goal id> | copy | run | ran | ask | plain | drafted <goal id> | read
 // `more` goes on with the newest chat, as pi would after /resume; `read` answers what pi makes of it.
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
-const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "run" | "ran" | "ask" | "plain" | "read", string?];
+const [cwd, action, goalId] = process.argv.slice(2) as [string, "write" | "more" | "stale" | "goal" | "copy" | "run" | "ran" | "ask" | "plain" | "drafted" | "read", string?];
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const said = (content: unknown[], stopReason = "stop") => ({ role: "assistant" as const, content, api: "anthropic-messages", provider: "anthropic", model: "claude", usage, stopReason, timestamp: Date.now() });
 
@@ -25,6 +25,13 @@ if (action === "write") {
 	const chat = SessionManager.create(cwd);
 	chat.appendMessage({ role: "user", content: "Name a wind word.", timestamp: Date.now() });
 	chat.appendMessage(said([{ type: "text", text: "Zephyr." }]) as never);
+	found = chat.getSessionFile();
+} else if (action === "drafted") {
+	// A chat that only drafted a goal: nothing in it is the person's own words.
+	const chat = SessionManager.create(cwd);
+	chat.appendMessage({ role: "user", content: "[GOAL CONFIRMATION focus=goal]\nSteps.", timestamp: Date.now() });
+	chat.appendMessage(said([{ type: "text", text: "Drafted." }]) as never);
+	chat.appendCustomEntry("pi-goal-focus", { version: 1, focusedGoalId: goalId, reason: "selected" });
 	found = chat.getSessionFile();
 } else {
 	const listed = (await SessionManager.list(cwd)).sort((a, b) => b.modified.getTime() - a.modified.getTime());

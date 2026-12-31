@@ -427,6 +427,10 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 			const shown = withTicks(await ctx.get(GoalRemote, { session: made! }), "read")!;
 			return !!(await until(shown.snapshot, (now) => (now as Snapshot)?.goal !== undefined, within("its goal", ctx)));
 		}));
+
+		// A chat that only drafted a goal is named after the goal, not after the note about drafting.
+		piChat("drafted", goal.id);
+		assert.deepEqual((await sync(session)).chats!.map((chat) => chat.title), ["Write three haiku about the weather."]);
 	} finally {
 		delete process.env.PI_CODING_AGENT_DIR;
 		await rm(agent, { recursive: true, force: true });

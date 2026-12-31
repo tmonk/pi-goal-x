@@ -105,10 +105,12 @@ export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: s
 		const path = branch(entries);
 		// A chat is worth keeping once the agent has answered in it, as for one started in Roam.
 		if (!path.some((entry) => (entry.message as Message | undefined)?.role === "assistant")) continue;
-		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(role === "user" ? asked(message.content) : message.content)] : [])).find((text) => text.trim());
-		// A chat that a goal ran by itself has nothing typed in it: the goal names it.
+		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [message.content] : []));
+		// A chat that a goal ran by itself, or that drafted one, has nothing of its own typed in it: the goal names it.
+		const typed = said("user").find((content) => asked(content) === content && textOf(content).trim());
 		const on = focusOf(path.filter((entry) => focusOf([entry])));
-		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || (on && (await goal(on))) || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
+		const other = () => [...said("user").map((content) => textOf(asked(content))), ...said("assistant").map((content) => textOf(content))].find((text) => text.trim());
+		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || textOf(typed) || (on && (await goal(on))) || other() || "Chat from pi").replace(/\s+/g, " ").trim();
 		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title });
 	}
 	return chats.reverse();
