@@ -17,7 +17,7 @@ const until=async(check,label,timeout=15000)=>{
  while(Date.now()<deadline){if(await check())return;await delay(70);}
  throw new Error(`Timed out: ${label}`);
 };
-const ESC='\x1b',ENTER='\r',DOWN='\x1b[B',TAB='\t',F6='\x1b[17~';
+const ESC='\x1b',ENTER='\r',DOWN='\x1b[B',UP='\x1b[A',TAB='\t',F6='\x1b[17~';
 async function boot(label,settings={},scenario='normal'){
  const name=`${label}-${process.pid}-${Date.now()}`;
  const cwd=path.join(output,name);
@@ -86,7 +86,7 @@ async function boot(label,settings={},scenario='normal'){
 async function controlsWalkthrough(){
  const h=await boot('controls-ui');
  try{
-  await h.send('/goal-settings\r');await h.expect('Goal settings');await h.keys(DOWN,DOWN,ENTER);await h.expect('Goal controls');
+  await h.send('/goal-settings\r');await h.expect('Goal settings');await h.keys(...Array(30).fill(DOWN),UP,ENTER);await h.expect('Goal controls');
   await h.capture('01-controls-wide');
   await h.keys('Revise',ENTER,DOWN,ENTER,'/goal edit',ENTER);
   await h.saved(c=>c.commands?.['goal-tweak'],['goal-tweak','goal edit']);
@@ -166,7 +166,7 @@ async function editorWalkthrough(){
  try{
   const draft='Keep this unsent draft while changing goal controls.';
   await h.send(draft);await h.send('\x1b[21~');await h.expect('Goal settings');
-  await h.keys(DOWN,DOWN,ENTER);await h.expect('Goal controls');
+  await h.keys(...Array(30).fill(DOWN),UP,ENTER);await h.expect('Goal controls');
   await h.keys('Resume',ENTER,ENTER,'\x15','work continue',ENTER);
   await h.expect('/reload applies command changes');
   await h.keys(ESC,ESC,ESC);await h.expect(draft);await h.capture('editor-preserved');
