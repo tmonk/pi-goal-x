@@ -449,9 +449,13 @@ export function goalCommandInvoker(core: GoalCommandsCore): GoalCommandInvoker["
 			ctx.ui.notify(t("Goal changed while confirming; nothing was cleared."), "warning");
 			return;
 		}
+		// As unfocusing does: the turn under way was working on this goal, a running command included.
+		const wasBusy = !ctx.isIdle();
+		if (wasBusy) core.runtime.markTurnStopped(target.id);
 		const archived = core.lifecycle.archive(ctx, "user");
 		const didArchive = !!archived;
 		core.focus.setGoal(null, ctx, true, "cleared");
+		if (wasBusy) ctx.abort?.();
 		const msg = clearGoalCommandMessage({ archived: didArchive });
 		ctx.ui.notify(msg, didArchive ? "info" : "warning");
 	}

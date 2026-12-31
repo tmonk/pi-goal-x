@@ -42,6 +42,7 @@ import { goalPlugin } from "./plugin.ts";
 
 const {
 	activeDraft,
+	ARCHIVED_GOALS_DIR,
 	archiveCompletedGoal,
 	assistantTurnTokens,
 	buildGoalRpcSnapshot,
@@ -51,6 +52,7 @@ const {
 	invalidateGoalPoolCache,
 	trustVerifyCommand,
 	onGoalLedgerEvents,
+	parseGoalFileContent,
 	sendOutbound,
 	gateToolCall,
 	goalContextParts,
@@ -750,7 +752,20 @@ function createSession() {
 		const location = await harness()!.location(conversationKey(MAIN), context);
 		const { model, thinkingLevel } = await (await harness()!.durable.conversation(MAIN, context))!.agent(context);
 		const start = { location: location && { kind: "folder", location }, model: model && { provider: model.provider, model: model.modelId, thinking: thinkingLevel } };
-		return { notices, chats: await newPiChats(env, folder, (id) => core.state.goalsById.get(id)?.objective.split("\n")[0], context), start };
+		return { notices, chats: await newPiChats(env, folder, (id) => objectiveOf(env, id, context), context), start };
+	};
+
+	/** A goal's first line, for one still open or since archived. */
+	const objectiveOf = async (env: ExecutionEnv, id: string, context: Context) => {
+		let goal = core.state.goalsById.get(id);
+		if (!goal) {
+			const folder = `${at!.folder}/${ARCHIVED_GOALS_DIR}`;
+			const listed = await env.listDir(folder, context);
+			const file = listed.ok ? listed.value.find((item) => item.name.endsWith(`_${id}.md`)) : undefined;
+			const text = file && (await env.readTextFile(`${folder}/${file.name}`, context));
+			if (text?.ok) goal = parseGoalFileContent(text.value) ?? undefined;
+		}
+		return goal?.objective.split("\n")[0];
 	};
 
 	const act = async (name: string, params: Record<string, unknown>, context: Context): Promise<ActionAnswer> => {

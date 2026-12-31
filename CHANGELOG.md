@@ -6,7 +6,9 @@ All notable changes to pi-goal-x are documented here.
 
 - A chat Pi Roam also has is read in as Roam adds to it, so a pi left open goes on from what was said there, and shows it. Words said in Roam while pi was working are kept too.
 - While a run lasts pi notes its process beside the goals, so Pi Roam can tell a killed pi from a working one.
-- A goal question or confirmation left open after the draft was finished elsewhere now closes by itself.
+- A goal question or confirmation left open after the draft was finished elsewhere now closes by itself. While pi waits on one, Pi Roam can finish the draft and start the goal.
+- `/goal-clear` while the agent is working stops the turn, as `/goal-unfocus` does.
+- pi chats come into Pi Roam in order, and finished goal-only chats are titled by their goal.
 
 ### Added
 

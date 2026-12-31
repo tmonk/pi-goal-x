@@ -8,7 +8,7 @@
 
 import { createExtensionHarness } from "./support/extension-harness.ts";
 import * as fs from "node:fs";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1461,10 +1461,15 @@ test("a dialog left open after the draft was finished elsewhere closes, creates 
 		const tui = { getShowHardwareCursor: () => false, setShowHardwareCursor: () => {}, requestRender: () => {} };
 		const theme = { fg: (_c: string, text: string) => text, bg: (_c: string, text: string) => text, bold: (text: string) => text };
 		(h.ctx as { ui: { custom: unknown } }).ui.custom = (factory: (...args: unknown[]) => unknown) => new Promise((done) => { factory(tui, theme, {}, done); opened(); });
+		// pi's run is not marked while it waits, so that Pi Roam can finish the draft.
+		const chat = path.join(h.ctx.cwd, "chat.jsonl");
+		Object.assign((h.ctx as { sessionManager: object }).sessionManager, { getSessionFile: () => chat });
+		writeFileSync(`${chat}.running`, "1 here\n");
 		// The watch does not keep the process up; the test has to.
 		const alive = setInterval(() => {}, 1000);
 		const pending = runProposal(h, proposalParams("Ship a small feature.\nSuccess criteria: tests pass."));
 		await open;
+		assert.equal(existsSync(`${chat}.running`), false);
 		// Pi Roam continued the draft and confirmed it: the project's copy is gone.
 		rmSync(path.join(cwd, ".pi", "goals", "drafts"), { recursive: true, force: true });
 		assert.match((await pending).content[0].text, /finished this draft in another session/);
