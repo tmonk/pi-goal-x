@@ -15,17 +15,16 @@ export default defineFacet((host, self) => {
 				const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 				const things = await ctx.get(Things, {});
 				const beside = (await ctx.get(Workspace, { workspace: session })).info.value.parent ?? (await things.pi({}, ctx));
-				const out: string[] = [];
+				const out: { session: string; file: string }[] = [];
+				// Made one at a time, so they list in the order given; each then reads its own chat in, all at once.
 				for (const chat of chats as PiChat[]) {
 					if (made.has(chat.file)) continue;
 					made.add(chat.file);
 					const { workspace } = await makeWorkspace(things, SessionWorkspace, { workspace: beside, name: chat.title, input: start as never, by: { kind: "person", person } }, ctx);
-					// The new session's own worker reads the chat in.
-					const session = sessionOf(workspace);
-					await withTicks(await ctx.get(GoalRemote, { session }), "send")!.action({ name: "chat.link", params: { file: chat.file } }, ctx);
-					out.push(session);
+					out.push({ session: sessionOf(workspace), file: chat.file });
 				}
-				return out;
+				await Promise.all(out.map(async ({ session, file }) => withTicks(await ctx.get(GoalRemote, { session: session as never }), "send")!.action({ name: "chat.link", params: { file } }, ctx)));
+				return out.map(({ session }) => session);
 			},
 		}),
 		{ admit: admitOwner },

@@ -411,12 +411,17 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		assert.deepEqual((await sync(session)).chats, []);
 
 		// So does a chat that has no goal.
-		piChat("plain");
+		const plainFile = piChat("plain") as unknown as string;
 		const found = await sync(session);
 		assert.deepEqual(found.chats!.map((chat) => chat.title), ["Name a wind word."]);
 		const [plain] = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: found.chats!, start: found.start }, ctx))) as SessionId[];
 		await view(plain!, /Name a wind word\..*Zephyr\./);
 		assert.deepEqual((await sync(session)).chats, []);
+
+		// While pi is in the middle of a run there, with no goal about it, the agent here only answers.
+		await writeFile(`${plainFile}.running`, `${process.pid} ${hostname()}\n`);
+		await send(plain!, "Are you there?");
+		await view(plain!, /pi is working in this chat: answering only/);
 		await until_(async () => asOwner(async (ctx) => {
 			const shown = withTicks(await ctx.get(GoalRemote, { session: made! }), "read")!;
 			return !!(await until(shown.snapshot, (now) => (now as Snapshot)?.goal !== undefined, within("its goal", ctx)));

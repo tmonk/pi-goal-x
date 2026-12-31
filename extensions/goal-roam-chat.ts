@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionContext, SessionManager } from "@earendil-works/pi-coding-agent";
 import { isStaleExtensionContextError } from "./goal-session-safety.ts";
 import { t } from "./i18n/index.ts";
@@ -58,19 +58,24 @@ function shown({ message }: Added): string[] {
 }
 
 /**
- * Which process has this session's run, for as long as it lasts. A killed pi leaves it behind, and that is how Pi Roam
- * knows the goal's run was cut off and is not still going.
+ * Which process has this session's run, for as long as it lasts: beside the chat, so that Pi Roam does not do the same
+ * work while pi is at it, and beside the goals, where a killed pi leaves it and so is known from a working one.
  */
 function runner(ctx: ExtensionContext, running: boolean): void {
 	const goals = join(ctx.cwd, ".pi", "goals");
-	if (!existsSync(goals)) return;
-	const file = join(goals, ".locks", `${ctx.sessionManager.getSessionId()}.pi`);
-	try {
-		if (!running) return rmSync(file, { force: true });
-		mkdirSync(join(goals, ".locks"), { recursive: true });
-		writeFileSync(file, `${process.pid} ${hostname()}\n`);
-	} catch {
-		// A folder that cannot be written to has no goals to carry on anywhere.
+	const chat = ctx.sessionManager.getSessionFile();
+	const files = [chat && `${chat}.running`, existsSync(goals) && join(goals, ".locks", `${ctx.sessionManager.getSessionId()}.pi`)];
+	for (const file of files) {
+		if (!file) continue;
+		try {
+			if (!running) rmSync(file, { force: true });
+			else {
+				mkdirSync(dirname(file), { recursive: true });
+				writeFileSync(file, `${process.pid} ${hostname()}\n`);
+			}
+		} catch {
+			// A folder that cannot be written to has nothing Roam could add to it either.
+		}
 	}
 }
 

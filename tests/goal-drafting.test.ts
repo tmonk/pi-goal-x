@@ -1449,20 +1449,28 @@ test("an unfinished draft is kept in the project and another session can continu
 	}
 });
 
-test("a dialog left open after the draft was finished elsewhere creates nothing and asks nothing more", async () => {
+test("a dialog left open after the draft was finished elsewhere closes, creates nothing and asks nothing more", { timeout: 20_000 }, async () => {
 	const cwd = tempDir("goal-draft-elsewhere-");
 	try {
 		const h = createHarness(cwd, { hasUI: true });
 		await h.sessionStart();
 		await h.commands.get("goal")!.handler("Ship a small feature", h.ctx);
+		// pi draws the dialog, and it stays until something closes it.
+		let opened = () => {};
+		const open = new Promise<void>((resolve) => { opened = resolve; });
+		const tui = { getShowHardwareCursor: () => false, setShowHardwareCursor: () => {}, requestRender: () => {} };
+		const theme = { fg: (_c: string, text: string) => text, bg: (_c: string, text: string) => text, bold: (text: string) => text };
+		(h.ctx as { ui: { custom: unknown } }).ui.custom = (factory: (...args: unknown[]) => unknown) => new Promise((done) => { factory(tui, theme, {}, done); opened(); });
+		// The watch does not keep the process up; the test has to.
+		const alive = setInterval(() => {}, 1000);
 		const pending = runProposal(h, proposalParams("Ship a small feature.\nSuccess criteria: tests pass."));
-		assert.ok(await h.dialogOpened(), "confirmation dialog must open");
+		await open;
 		// Pi Roam continued the draft and confirmed it: the project's copy is gone.
 		rmSync(path.join(cwd, ".pi", "goals", "drafts"), { recursive: true, force: true });
-		h.dialogResult({ questions: [], answers: [{ id: "confirm", question: "Confirm Goal Draft", answer: CONFIRM_ANSWER, wasCustom: false }], cancelled: false });
 		assert.match((await pending).content[0].text, /finished this draft in another session/);
 		assert.equal(activeGoalFiles(cwd).length, 0, "no second goal");
 		assert.equal(h.drafting(), false);
+		clearInterval(alive);
 	} finally {
 		removeDir(cwd);
 	}
