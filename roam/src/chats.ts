@@ -298,11 +298,12 @@ export async function sync(env: ExecutionEnv, folder: string, link: Link | null,
 	if (brought.length) {
 		const places = new Map(brought.map((entry, place) => [entry.from, place]));
 		const roam = new Map([...ids].map(([id, own]) => [own, id]));
+		// The note goes first: Roam dates a chat by its newest entry, which has to be pi's message, with pi's time on it.
 		const added = await here.add([
-			...brought.map(({ from, head, ...entry }) => ({ ...entry, ...(head !== undefined && { head: head === "self" ? head : places.has(head) ? { at: places.get(head)! } : (roam.get(head) ?? "self") }) })),
 			{ kind: NOTE, data: { title: link.seen.length ? "Continued in pi" : "Chat from pi" } },
+			...brought.map(({ from, head, ...entry }) => ({ ...entry, ...(head !== undefined && { head: head === "self" ? head : places.has(head) ? { at: places.get(head)! + 1 } : (roam.get(head) ?? "self") }) })),
 		]);
-		brought.forEach((entry, place) => ids.set(added[place]!, entry.from));
+		brought.forEach((entry, place) => ids.set(added[place + 1]!, entry.from));
 		records = await here.records();
 	}
 	let leaf = pi.at(-1)?.id ?? null;

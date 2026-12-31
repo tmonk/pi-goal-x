@@ -328,7 +328,7 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		// pi goes on with it: Roam has that the next time the session is looked at.
 		piChat("more", "Heard in pi?");
 		await sync(session);
-		await view(session, /Heard in pi\?.*pi heard: Heard in pi\?.*Continued in pi/);
+		await view(session, /Continued in pi.*Heard in pi\?.*pi heard: Heard in pi\?/);
 		await send(session, "And back in Roam.");
 		await view(session, /And back in Roam\..*Seen\./);
 		await until_(async () => /pi heard: Heard in pi\?.*And back in Roam\./.test(JSON.stringify(piChat("read").messages)));
@@ -407,7 +407,7 @@ it("keeps one chat in pi and in Roam, without a button", { timeout: 90_000 }, as
 		const { chats, start } = await sync(session);
 		assert.equal(chats!.length, 1);
 		const [made] = (await asOwner(async (ctx) => (await ctx.get(ChatsRemote, { session })).open!({ chats: chats!, start }, ctx))) as SessionId[];
-		await view(made!, /Name a rain word in pi.*Petrichor, said pi.*Chat from pi/);
+		await view(made!, /Chat from pi.*Name a rain word in pi.*Petrichor, said pi/);
 		assert.deepEqual((await sync(session)).chats, []);
 
 		// So does a chat that has no goal.
