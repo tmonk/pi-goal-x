@@ -47,6 +47,7 @@ type DraftingToolsCore = HostSlice<"registerTool" | "appendEntry"> &
 	ProgressSlice<"begin"> &
 	RuntimeSlice<"armPostBudgetReminder" | "consumePostBudgetReminder"> &
 	SchedulerSlice<"declare" | "cancelTimer" | "schedule">;
+import { runner } from "./goal-roam-chat.ts";
 import { isDraftKept, keepDraft, watchDraft } from "./storage/goal-draft-store.ts";
 import { activeDraft, clearGoalDrafting, setActiveDraft, type ActiveGoalDraft } from "./goal-drafting.ts";
 import { convertFlatTasks, countTasks, mergeTasksWithExisting, type FlatTaskInput } from "./goal-task-tree.ts";
@@ -267,8 +268,7 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 			try {
 				const draft = activeDraft(core)!;
 				const kept = isDraftKept(ctx, draft);
-				const watch = watchDraft(ctx, draft);
-				const result = await runGoalQuestionnaire(ctx, questions, undefined, watch.close).finally(watch.stop);
+				const result = await whileAsking(ctx, draft, (close) => runGoalQuestionnaire(ctx, questions, undefined, close));
 				if (kept && !isDraftKept(ctx, draft)) {
 					clearGoalDrafting(core, ctx);
 					return reply(ELSEWHERE);
@@ -289,6 +289,25 @@ function registerQuestionnaireTool(core: DraftingToolsCore): void {
 }
 
 /** A dialog can stay open while the draft is finished elsewhere, in Pi Roam say: the copy in the project is then gone. */
+/**
+ * Asks the user about a draft. The dialog closes by itself once the draft is finished elsewhere. While it is open pi is
+ * not working, so Pi Roam may: it is how the draft gets finished there.
+ */
+async function whileAsking<T>(ctx: ExtensionContext, draft: ActiveGoalDraft, ask: (close: AbortSignal) => Promise<T>): Promise<T> {
+	const kept = isDraftKept(ctx, draft);
+	const watch = watchDraft(ctx, draft);
+	// Only pi keeps a chat file, and only there is a run marked.
+	const marked = !!ctx.sessionManager?.getSessionFile?.();
+	if (marked) runner(ctx, false);
+	try {
+		return await ask(watch.close);
+	} finally {
+		watch.stop();
+		// Answered here, pi goes on working.
+		if (marked && (!kept || isDraftKept(ctx, draft))) runner(ctx, true);
+	}
+}
+
 const ELSEWHERE = "The user finished this draft in another session, so there is nothing left to ask or confirm here. Tell them that in one short sentence.";
 
 function registerProposeTool(core: DraftingToolsCore): void {
@@ -327,13 +346,11 @@ function registerProposeTool(core: DraftingToolsCore): void {
 			} else {
 				core.state.enterModal();
 				kept = isDraftKept(ctx, draft);
-				const watch = watchDraft(ctx, draft);
 				try {
-					confirmation = await showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled, watch.close);
+					confirmation = await whileAsking(ctx, draft, (close) => showProposalDialog(ctx, proposalText(draft, objective, params.auto_continue !== false, taskResult.value, target ?? undefined, params.token_budget), draft.mode === "sisyphus" ? "sisyphus" : "goal", draft.auditorEnabled, close));
 				} catch (error) {
 					return reply(`${proposalDialogFailureMessage(error)} Do not retry the dialog until the host issue is resolved.`);
 				} finally {
-					watch.stop();
 					core.state.exitModal();
 				}
 			}

@@ -51,3 +51,17 @@ for (const [choice, cleared] of [[undefined, false], ["Keep goal", false], ["Cle
 		await h.emit("session_shutdown", {});
 	});
 }
+
+test("/goal-clear while the agent works stops the turn", async (t) => {
+	const cwd = tempDir("goal-clear-busy-");
+	t.after(() => removeDir(cwd));
+	let stopped = 0;
+	const h = createExtensionHarness({ cwd, hasUI: true, mode: "tui", ui: { select: async (_title: string, options: string[]) => options[1] } });
+	await h.sessionStart();
+	await h.runCommand("goal-direct", "Ship it");
+	Object.assign(h.ctx, { isIdle: () => false, abort: () => void stopped++ });
+	await h.runCommand("goal-clear");
+	assert.equal(h.core.state.goal, null);
+	assert.equal(stopped, 1);
+	await h.emit("session_shutdown", {});
+});

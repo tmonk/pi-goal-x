@@ -88,7 +88,7 @@ const focusOf = (path: PiEntry[]) => (path.findLast((entry) => entry.type === "c
  * pi's chats that no Roam session keeps yet, among the newest fifty. Oldest first: sessions made in that order list the
  * newest on top. `goal` names a goal, for a chat nothing was typed in.
  */
-export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: string) => string | undefined, context: Context): Promise<PiChat[]> {
+export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: string) => Promise<string | undefined>, context: Context): Promise<PiChat[]> {
 	const { cwd, dir, own } = await chatFolder(env, folder, context);
 	const listed = await env.listDir(dir, context);
 	if (!listed.ok) {
@@ -107,8 +107,8 @@ export async function newPiChats(env: ExecutionEnv, folder: string, goal: (id: s
 		if (!path.some((entry) => (entry.message as Message | undefined)?.role === "assistant")) continue;
 		const said = (role: string) => path.map((entry) => entry.message as Message | undefined).flatMap((message) => (message?.role === role ? [textOf(role === "user" ? asked(message.content) : message.content)] : [])).find((text) => text.trim());
 		// A chat that a goal ran by itself has nothing typed in it: the goal names it.
-		const on = focusOf(path);
-		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || (on && goal(on)) || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
+		const on = focusOf(path.filter((entry) => focusOf([entry])));
+		const title = ((path.findLast((entry) => entry.type === "session_info")?.name as string | undefined) || said("user") || (on && (await goal(on))) || said("assistant") || "Chat from pi").replace(/\s+/g, " ").trim();
 		chats.push({ file: file.name, title: title.length > 80 ? `${title.slice(0, 79)}…` : title });
 	}
 	return chats.reverse();

@@ -61,9 +61,9 @@ function shown({ message }: Added): string[] {
  * Which process has this session's run, for as long as it lasts: beside the chat, so that Pi Roam does not do the same
  * work while pi is at it, and beside the goals, where a killed pi leaves it and so is known from a working one.
  */
-function runner(ctx: ExtensionContext, running: boolean): void {
+export function runner(ctx: ExtensionContext, running: boolean): void {
 	const goals = join(ctx.cwd, ".pi", "goals");
-	const chat = ctx.sessionManager.getSessionFile();
+	const chat = ctx.sessionManager.getSessionFile?.();
 	const files = [chat && `${chat}.running`, existsSync(goals) && join(goals, ".locks", `${ctx.sessionManager.getSessionId()}.pi`)];
 	for (const file of files) {
 		if (!file) continue;

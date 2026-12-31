@@ -16,14 +16,14 @@ export default defineFacet((host, self) => {
 				const things = await ctx.get(Things, {});
 				const beside = (await ctx.get(Workspace, { workspace: session })).info.value.parent ?? (await things.pi({}, ctx));
 				const out: { session: string; file: string }[] = [];
-				// Made one at a time, so they list in the order given; each then reads its own chat in, all at once.
+				// One at a time, oldest first: Roam lists the session it last heard from on top.
 				for (const chat of chats as PiChat[]) {
 					if (made.has(chat.file)) continue;
 					made.add(chat.file);
 					const { workspace } = await makeWorkspace(things, SessionWorkspace, { workspace: beside, name: chat.title, input: start as never, by: { kind: "person", person } }, ctx);
 					out.push({ session: sessionOf(workspace), file: chat.file });
 				}
-				await Promise.all(out.map(async ({ session, file }) => withTicks(await ctx.get(GoalRemote, { session: session as never }), "send")!.action({ name: "chat.link", params: { file } }, ctx)));
+				for (const { session, file } of out) await withTicks(await ctx.get(GoalRemote, { session: session as never }), "send")!.action({ name: "chat.link", params: { file } }, ctx);
 				return out.map(({ session }) => session);
 			},
 		}),
