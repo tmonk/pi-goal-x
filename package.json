@@ -1,7 +1,7 @@
 {
   "name": "pi-goal-x",
   "version": "0.40.0",
-  "description": "Adds /goal to pi: conversational goal planning, flexible or ordered goals, persistent progress, and an independent completion auditor.",
+  "description": "Adds /goal to pi: conversational goal planning, flexible or ordered goals, persistent progress, and an independent completion auditor. For Pi Roam, see pi-goal-x-roam.",
   "license": "MIT",
   "author": "pi-goal-x contributors",
   "type": "module",

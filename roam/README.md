@@ -2,6 +2,8 @@
 
 Goals for Pi Roam: say what should be done, and the agent keeps working until it is. It runs the same goal logic as the [pi extension](../README.md).
 
+![A goal running in Pi Roam, with its tasks and recent activity in the Goal view](https://raw.githubusercontent.com/tmonk/pi-goal-x/main/assets/roam/goal.png)
+
 ## Install
 
 `pi-roam plugin install npm:pi-goal-x-roam`, or **Add plugin** on the Plugins page.

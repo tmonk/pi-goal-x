@@ -13,17 +13,29 @@
 
 # pi-goal-x
 
-Adds `/goal` functionality to [pi](https://pi.dev). The agent helps you define a goal and plan, continues working on it automatically, and submits the result to an optional independent completion auditor.
+Adds `/goal` functionality to [pi](https://pi.dev), and to Pi Roam through the [pi-goal-x-roam](#pi-goal-x-on-pi-roam) plugin. The agent helps you define a goal and plan, continues working on it automatically, and submits the result to an optional independent completion auditor.
 
 The extension saves goal objectives, tasks, and progress across sessions. You can pause, resume, revise, or switch goals as your work changes.
 
 ## Install
 
-```bash
-pi install npm:pi-goal-x
-```
+| Where you work | Package | Install |
+| --- | --- | --- |
+| pi | [`pi-goal-x`](https://www.npmjs.com/package/pi-goal-x) | `pi install npm:pi-goal-x` |
+| Pi Roam | [`pi-goal-x-roam`](https://www.npmjs.com/package/pi-goal-x-roam) | `pi-roam plugin install npm:pi-goal-x-roam` |
 
-On Pi Roam: `pi-roam plugin install npm:pi-goal-x-roam`. See [roam/README.md](roam/README.md).
+## pi-goal-x on Pi Roam
+
+`pi-goal-x-roam` is the Pi Roam plugin. It runs the same goal logic as the pi extension, in Roam's own interface, on desktop and phone.
+
+![A goal running in Pi Roam, with its tasks and recent activity in the Goal view](assets/roam/goal.png)
+
+- A Goal chip under the message box shows status and progress, and opens the Goal view.
+- Draft a goal with the agent, or type `/goal` as you would in pi. The agent keeps working until it is done, and the completion auditor checks it.
+- Your chats and goals are the same in pi and Roam. Start in one and carry on in the other, with nothing to move by hand.
+- It also works in sessions on other machines.
+
+You need Pi Roam 1.11.0 or newer. You can also install it with **Add plugin** on Roam's Plugins page; it appears there as `pi-goal-x`. The [plugin README](roam/README.md) has the details. The rest of this page describes the pi extension.
 
 ## Create a goal
 
